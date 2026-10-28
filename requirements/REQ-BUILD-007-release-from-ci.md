@@ -3,7 +3,7 @@ id: REQ-BUILD-007
 title: Releases are published from CI on a version tag
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: user decision 2026-10-27; approved 2026-10-27
 depends_on: ["REQ-BUILD-005", "REQ-BUILD-006"]
 supersedes: null
@@ -61,6 +61,13 @@ registry. Introduced after M1B; implemented in M2A, first exercised at the
       approving the npm release — the section is cut by an awk program that
       the unit test runs against the 0.1.0 entry; `--draft` since
       STEP-M2B-080 (2026-10-28).
+- [x] A pre-release version (one with a hyphen, such as `0.2.1-rc.1`) is
+      staged under the dist-tag `rc` — npm requires an explicit tag for a
+      pre-release (docs.npmjs.com, "npm stage") — and its draft release is
+      marked pre-release, with the changelog section of the final version
+      as notes; a final version is staged under `latest` — user rule
+      2026-10-28 (release candidates first), STEP-M2B-080: the unit test
+      runs the workflow's shell step for both kinds.
 - [x] The workflow holds no device credentials and runs no integration or
       attended test (as REQ-BUILD-005).
 - [x] A unit test in the style of `tests/unit/ci.node.test.ts` checks the
@@ -72,9 +79,13 @@ registry. Introduced after M1B; implemented in M2A, first exercised at the
       needed. Open: whether a staged publish counts as the first successful
       publish that validates a new trusted publisher within two days
       (docs.npmjs.com, "Trusted publishers") — recorded at the first run.
-- [ ] (M2B) Pushing the 0.2.0 tag stages 0.2.0 on npm and creates its draft
-      GitHub Release; after the user's approval `npm view` shows 0.2.0 —
-      the first live run of the workflow. First attempt
+- [ ] (M2B) Pushing the tag `v0.2.1-rc.1` stages 0.2.1-rc.1 under `rc` and
+      creates its draft pre-release; after the user's approval the package
+      installs from the registry as `@kajtomato/encedo-hem-sdk@rc` — the
+      first live run of the workflow (STEP-M2B-080).
+- [ ] (M2B) Pushing the tag `v0.2.1` stages 0.2.1 under `latest`; after the
+      user's approval `npm view` shows 0.2.1 (STEP-M2B-090). First attempt
+      of a release
       2026-10-28 (tag `v0.2.0` on `main`): checks passed, the provenance
       statement was signed and logged, then `npm publish` was refused with
       `403 OIDC permission denied for this action`. Two documented causes
@@ -84,4 +95,5 @@ registry. Introduced after M1B; implemented in M2A, first exercised at the
       publisher created after 2026-09-03 allows only `npm stage publish`
       unless direct `npm publish` was chosen at creation, and a connection
       cannot be edited, only replaced — the user chose staged publishing
-      instead (2026-10-28).
+      instead (2026-10-28), 0.2.0 is skipped because tags are never moved,
+      and a release candidate goes first.

@@ -250,8 +250,14 @@ during M1A and then frozen by the additive-API rule (D13).
   token scope it needs and the milestone that introduced it [BRIEF G23];
   operations that exist only on mass-storage hardware say so [BRIEF G20].
 - **Versioning.** Semantic versioning. Releases are cut at B gates: 0.1.0
-  after M1B, 0.2.0 after M2B, 1.0.0 after M3B. The public surface only
-  grows between them.
+  after M1B, 0.2.1 after M2B (0.2.0 was tagged but never published), 1.0.0
+  after M3B. Every final version is preceded by at least one release
+  candidate `X.Y.Z-rc.N`, tagged `vX.Y.Z-rc.N`, that goes through the same
+  release workflow (staged on npm under the dist-tag `rc`, draft
+  pre-release on GitHub), is approved by the user and installs from the
+  registry before the final tag is created. Pushed tags are never moved or
+  deleted; a version whose tag cannot be released is skipped (user rules
+  2026-10-28). The public surface only grows between releases.
 
 ## 5. Auth & session
 
@@ -632,7 +638,9 @@ strict sequence (D8). Scope comes from [BRIEF] §3–§5.
   the rerun passed. After the gate, STEP-M2B-075 (user decision: the
   library defaults `SECP*` keys to mode `ECDH`) added quirk 21 and left
   one `(M2B)` box of REQ-KEY-009 open for the user (the device derives no
-  `SECP*` key); 0.2.0 cut (STEP-M2B-080).
+  `SECP*` key). Release: 0.2.0 was tagged on 2026-10-28 but npm refused the
+  workflow's publish; the workflow now stages, a release candidate
+  0.2.1-rc.1 goes first (STEP-M2B-080) and 0.2.1 follows (STEP-M2B-090).
 - **M3A — full specification: implementation and unit tests.**
   Provisioning; config write with user-key rotation, TLS import, CSR and
   wipe; mobile-app pairing; attestation; firmware and dashboard upgrade;

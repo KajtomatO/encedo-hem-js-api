@@ -4,11 +4,16 @@ All notable changes to `@kajtomato/encedo-hem-sdk`. Releases are cut at the
 B gate of each milestone (ARCHITECTURE.md §10); versions follow semantic
 versioning and the public surface only grows between releases.
 
-## 0.2.0 — 2026-10-27
+## 0.2.1 — 2026-10-28
 
 Milestone M2, daily usage and audit logs: implemented and unit-tested in
 M2A and verified against a development Encedo HEM (firmware 1.2.2-DIAG) in
 M2B. The public surface of 0.1.0 is unchanged; 159 entries are added.
+
+Version 0.2.0 was tagged on 2026-10-28 but never published: npm refused the
+first run of the release workflow, and tags are never moved, so the number
+is skipped; 0.2.1 has the same content. Release candidates (`0.2.1-rc.1`)
+are staged under the npm dist-tag `rc` and have no entry of their own.
 
 ### Operations
 
