@@ -3,7 +3,7 @@ id: REQ-SYS-020
 title: Firmware image upload
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point §5; start_point M3.5; ref/api/hem-api-1.2.2.yaml
 depends_on: ["REQ-SYS-017", "REQ-API-011", "REQ-NET-009"]
 supersedes: null
@@ -23,15 +23,15 @@ device takes the raw image with a `Content-Disposition` header naming it
 `firmware.bin` or `firmware.hex` [YAML]. Introduced in M3.
 
 **Acceptance criteria:**
-- [ ] The body is the raw image with `Content-Type:
+- [x] The body is the raw image with `Content-Type:
       application/octet-stream` and the required `Content-Disposition`
       header; the scope used is `system:upgrade`.
-- [ ] An image larger than 3 MiB, or a file name other than the two allowed,
+- [x] An image larger than 3 MiB, or a file name other than the two allowed,
       raises `HemValidationError` before sending, because the device closes
       the connection without answering in those cases [YAML].
-- [ ] A stream body is sent without being buffered where the runtime
+- [x] A stream body is sent without being buffered where the runtime
       supports it; where it does not, the documentation says so.
-- [ ] The documentation states that the operation needs mass-storage
+- [x] The documentation states that the operation needs mass-storage
       hardware.
 - [ ] (M3B) attended: an image is uploaded only if the user provides one and
       decides to.

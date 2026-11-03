@@ -35,6 +35,41 @@ export interface CallOptions {
   timeoutMs?: number | undefined;
 }
 
+/** A request body as a caller may give it: bytes, a `Blob`, or a stream of bytes. */
+export type BodySource = Uint8Array | Blob | ReadableStream<Uint8Array>;
+
+/**
+ * The whole body as bytes. A `Blob` or a stream is read to the end first:
+ * the device needs a `Content-Length` it recognises and closes the
+ * connection on a chunked request, and a browser's `fetch` cannot stream a
+ * request body to an HTTP/1.1 server at all, so no runtime sends an upload
+ * unbuffered.
+ */
+export async function bodyBytes(body: BodySource, parameter: string): Promise<Uint8Array> {
+  if (body instanceof Uint8Array) return body;
+  if (typeof Blob !== 'undefined' && body instanceof Blob) return new Uint8Array(await body.arrayBuffer());
+  if (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream) {
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const reader = body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) throw new HemValidationError(`Invalid ${parameter}: the stream must yield Uint8Array chunks`, { parameter });
+      chunks.push(value);
+      total += value.byteLength;
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return out;
+  }
+  throw new HemValidationError(`Invalid ${parameter}: must be a Uint8Array, a Blob or a ReadableStream of bytes`, { parameter });
+}
+
 /** The `fetch` signature the library calls: `(url, init)`. */
 export type FetchFunction = (input: string, init: RequestInit) => Promise<Response>;
 

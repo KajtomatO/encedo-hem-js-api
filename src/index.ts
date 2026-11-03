@@ -75,6 +75,8 @@ export type {
   ConfigUpdateResult,
   CsrResult,
   DeviceConfig,
+  FirmwareFilename,
+  FirmwareUploadOptions,
   HealthReport,
   RepositoryStats,
   SelftestResult,
@@ -85,12 +87,12 @@ export type {
   TlsCertificate,
   TlsImportResult,
 } from './api/system.js';
-export { TLS_BUNDLE_KEY_LENGTH } from './api/system.js';
+export { FIRMWARE_FILENAMES, MAX_DASHBOARD_BYTES, MAX_FIRMWARE_BYTES, TLS_BUNDLE_KEY_LENGTH } from './api/system.js';
 export type { RestartResult } from './api/core.js';
 export { EncedoCheckinRelay, ENCEDO_CHECKIN_URL } from './relay/checkin.js';
 export type { CheckinRelay, EncedoCheckinRelayOptions } from './relay/checkin.js';
 export type { RelayCallOptions } from './relay/http.js';
-export type { CallOptions, FetchFunction } from './transport/transport.js';
+export type { BodySource, CallOptions, FetchFunction } from './transport/transport.js';
 export { createNodeFetch } from './transport/node-https.js';
 export type { NodeFetchOptions } from './transport/node-https.js';
 export type {

@@ -1,7 +1,7 @@
 /**
  * System bindings: status, version, health and check-in (M1); config read
- * (M2); config write, CSR, TLS import, self-test, attestation, reboot and
- * shutdown (M3).
+ * (M2); config write, CSR, TLS import, self-test, attestation, firmware and
+ * dashboard upload, reboot and shutdown (M3).
  *
  * @packageDocumentation
  */
@@ -9,7 +9,7 @@ import { bytesToBase64 } from '../codec/base64.js';
 import { HemAbortError, HemError, HemProtocolError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
 import type { CheckinRelay } from '../relay/checkin.js';
 import { guardRelay, isString } from '../relay/http.js';
-import type { CallOptions } from '../transport/transport.js';
+import { type BodySource, type CallOptions, bodyBytes } from '../transport/transport.js';
 import {
   type BindingContext,
   type OperationSpec,
@@ -165,6 +165,26 @@ export const SYSTEM_ATTESTATION_WRITE: OperationSpec = {
   mscOnly: true,
 };
 
+/** Uploads: the raw file with `Content-Disposition`, staged on mass-storage hardware [YAML]. */
+export const SYSTEM_UPLOAD_FIRMWARE: OperationSpec = {
+  name: 'system.uploadFirmware',
+  group: 'system',
+  method: 'POST',
+  path: '/api/system/upgrade/upload_fw',
+  scope: 'system:upgrade',
+  tlsOnly: false,
+  required: [],
+  emptyResponse: true,
+  mscOnly: true,
+  freshDevice: true,
+};
+
+export const SYSTEM_UPLOAD_DASHBOARD: OperationSpec = {
+  ...SYSTEM_UPLOAD_FIRMWARE,
+  name: 'system.uploadDashboard',
+  path: '/api/system/upgrade/upload_ui',
+};
+
 export const SYSTEM_REBOOT: OperationSpec = {
   name: 'system.reboot',
   group: 'system',
@@ -202,6 +222,8 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
   SYSTEM_SELFTEST,
   SYSTEM_ATTESTATION,
   SYSTEM_ATTESTATION_WRITE,
+  SYSTEM_UPLOAD_FIRMWARE,
+  SYSTEM_UPLOAD_DASHBOARD,
   SYSTEM_REBOOT,
   SYSTEM_SHUTDOWN,
 ];
@@ -292,6 +314,21 @@ export interface AttestationCertificate {
   genuine: string;
   /** DER certificate; it must embed the secure element's slot-0 public key. */
   crt: Uint8Array;
+}
+
+/** Largest firmware image the device stages, in bytes (3 MiB) [YAML]. */
+export const MAX_FIRMWARE_BYTES = 3 * 1024 * 1024;
+/** Largest dashboard archive the device accepts, in bytes (16 MiB) [YAML]. */
+export const MAX_DASHBOARD_BYTES = 16 * 1024 * 1024;
+/** File names the device accepts for a firmware image; the later check looks for one of them. */
+export const FIRMWARE_FILENAMES = Object.freeze(['firmware.bin', 'firmware.hex'] as const);
+/** A firmware image file name. */
+export type FirmwareFilename = (typeof FIRMWARE_FILENAMES)[number];
+
+/** Options of {@link SystemApi.uploadFirmware}. */
+export interface FirmwareUploadOptions extends CallOptions {
+  /** The file name sent in `Content-Disposition`; default `firmware.bin`. */
+  filename?: FirmwareFilename | undefined;
 }
 
 /** Result of {@link SystemApi.updateConfig}. */
@@ -762,6 +799,46 @@ export interface SystemApi {
   writeAttestationCertificate(certificate: AttestationCertificate, options?: CallOptions): Promise<void>;
 
   /**
+   * Upload a firmware image to the device's staging area, as bytes, a
+   * `Blob` or a stream of bytes. The body is the raw image with
+   * `Content-Type: application/octet-stream` and `Content-Disposition:
+   * attachment; filename="firmware.bin"` (or `firmware.hex`). An image
+   * larger than 3 MiB, or another file name, is refused before sending,
+   * because the device then closes the connection without answering. A
+   * `Blob` or a stream is read to the end before the request goes out: the
+   * device needs a `Content-Length` and a browser's `fetch` cannot stream a
+   * request body to it, so no runtime sends it unbuffered. Exists only on
+   * mass-storage hardware (`HemUnsupportedError` elsewhere); on a
+   * factory-fresh device the call is sent without a token. Nothing is
+   * verified or installed by this call: continue with
+   * {@link SystemApi.checkFirmware}.
+   *
+   * Device call: `POST /api/system/upgrade/upload_fw`.
+   *
+   * @throws HemOperationFailedError (406) when the body ended early.
+   * @throws HemPayloadTooLargeError (413) when the device refused the size.
+   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   */
+  uploadFirmware(image: BodySource, options?: FirmwareUploadOptions): Promise<void>;
+
+  /**
+   * Upload a signed dashboard archive (`webroot.tar`) to the device's
+   * staging area, as bytes, a `Blob` or a stream of bytes; the same
+   * mechanics as {@link SystemApi.uploadFirmware}, with the file name
+   * `webroot.tar` and a limit of 16 MiB. Validation happens later, in
+   * {@link SystemApi.checkDashboard}. Exists only on mass-storage hardware
+   * (`HemUnsupportedError` elsewhere); on a factory-fresh device the call
+   * is sent without a token.
+   *
+   * Device call: `POST /api/system/upgrade/upload_ui`.
+   *
+   * @throws HemOperationFailedError (406) when the body ended early.
+   * @throws HemPayloadTooLargeError (413) when the device refused the size.
+   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   */
+  uploadDashboard(archive: BodySource, options?: CallOptions): Promise<void>;
+
+  /**
    * Reboot the device. It answers 200, closes the connection and restarts
    * about two seconds later; a connection that drops after the request was
    * sent is reported as success with `acknowledged: false`, not as an
@@ -982,6 +1059,25 @@ export class SystemApiImpl implements SystemApi {
     if (typeof genuine !== 'string' || genuine === '') invalid('genuine', 'must be the non-empty proof token from system.attestation');
     const crt = bytesToBase64(requireBytes(certificate.crt, 'crt'));
     await invoke(this.#context, SYSTEM_ATTESTATION_WRITE, { body: { genuine, crt } }, options);
+  }
+
+  // implements: REQ-SYS-020
+  async uploadFirmware(image: BodySource, options: FirmwareUploadOptions = {}): Promise<void> {
+    const filename = options.filename ?? 'firmware.bin';
+    if (!(FIRMWARE_FILENAMES as readonly string[]).includes(filename)) invalid('filename', `must be one of ${FIRMWARE_FILENAMES.join(', ')}`);
+    const rawBody = await bodyBytes(image, 'image');
+    // The device closes the connection without a response on an oversize image (ARCHITECTURE.md §6 quirk 13).
+    if (rawBody.byteLength > MAX_FIRMWARE_BYTES) invalid('image', `must be at most ${MAX_FIRMWARE_BYTES} bytes`);
+    if (rawBody.byteLength === 0) invalid('image', 'must not be empty');
+    await invoke(this.#context, SYSTEM_UPLOAD_FIRMWARE, { rawBody, contentDisposition: `attachment; filename="${filename}"` }, options);
+  }
+
+  // implements: REQ-SYS-023
+  async uploadDashboard(archive: BodySource, options?: CallOptions): Promise<void> {
+    const rawBody = await bodyBytes(archive, 'archive');
+    if (rawBody.byteLength > MAX_DASHBOARD_BYTES) invalid('archive', `must be at most ${MAX_DASHBOARD_BYTES} bytes`);
+    if (rawBody.byteLength === 0) invalid('archive', 'must not be empty');
+    await invoke(this.#context, SYSTEM_UPLOAD_DASHBOARD, { rawBody, contentDisposition: 'attachment; filename="webroot.tar"' }, options);
   }
 
   // implements: REQ-SYS-029

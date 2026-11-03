@@ -3,7 +3,7 @@ id: REQ-SYS-023
 title: Dashboard archive upload
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point §5; start_point M3.5; ref/api/hem-api-1.2.2.yaml
 depends_on: ["REQ-SYS-017", "REQ-API-011", "REQ-NET-009"]
 supersedes: null
@@ -22,12 +22,12 @@ archive; the same upload mechanics as for firmware apply [YAML]. Introduced
 in M3.
 
 **Acceptance criteria:**
-- [ ] The body is the raw archive with `Content-Type:
+- [x] The body is the raw archive with `Content-Type:
       application/octet-stream` and `Content-Disposition` naming
       `webroot.tar`; the scope used is `system:upgrade`.
-- [ ] An archive larger than the device's 16 MiB upload limit raises
+- [x] An archive larger than the device's 16 MiB upload limit raises
       `HemValidationError` before sending.
-- [ ] The documentation states that the operation needs mass-storage
+- [x] The documentation states that the operation needs mass-storage
       hardware.
 - [ ] (M3B) attended: an archive is uploaded only if the user provides one
       and decides to.

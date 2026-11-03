@@ -163,6 +163,10 @@ export interface Invocation {
   readonly params?: Readonly<Record<string, string>>;
   /** JSON request body. */
   readonly body?: Readonly<Record<string, unknown>>;
+  /** Raw request body (`application/octet-stream`), for uploads; not size-checked here. */
+  readonly rawBody?: Uint8Array;
+  /** `Content-Disposition` of an upload. */
+  readonly contentDisposition?: string;
 }
 
 /**
@@ -203,7 +207,7 @@ export async function invokeRaw(context: BindingContext, spec: OperationSpec, in
   }
   const params = invocation.params ?? {};
   const path = fillTemplate(spec.path, params, true);
-  const body = invocation.body === undefined ? undefined : validateBodySize(JSON.stringify(invocation.body));
+  const body = invocation.rawBody ?? (invocation.body === undefined ? undefined : validateBodySize(JSON.stringify(invocation.body)));
   const send = (bearer: string | undefined): Promise<TransportResponse> =>
     context.transport.send({
       operation: spec.name,
@@ -212,6 +216,7 @@ export async function invokeRaw(context: BindingContext, spec: OperationSpec, in
       body,
       bearer,
       tlsOnly: spec.tlsOnly,
+      contentDisposition: invocation.contentDisposition,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

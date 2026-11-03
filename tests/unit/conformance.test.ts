@@ -53,6 +53,8 @@ function device(): FakeFetch {
     .always('GET', '/api/system/selftest', { body: SELFTEST })
     .always('GET', '/api/system/config/attestation', { body: { genuine: 'tok', crt: 'AQI=' } })
     .always('POST', '/api/system/config/provisioning', { status: 200 })
+    .always('POST', '/api/system/upgrade/upload_fw', { status: 200 })
+    .always('POST', '/api/system/upgrade/upload_ui', { status: 200 })
     .always('GET', '/api/system/reboot', { status: 200 })
     .always('GET', '/api/system/shutdown', { status: 200 })
     .always('POST', '/api/keymgmt/create', { body: { kid: KID } })
@@ -87,6 +89,7 @@ interface Sample {
   run(client: HemClient): Promise<unknown>;
   /** Path the request goes to. */
   path: string;
+  /** The JSON body, or `{ raw }` for an octet-stream upload. */
   body: unknown;
   result?: unknown;
 }
@@ -186,6 +189,18 @@ const samples: Record<string, Sample> = {
     run: (c) => c.system.writeAttestationCertificate({ genuine: 'tok', crt: Uint8Array.from([1, 2]) }),
     path: '/api/system/config/provisioning',
     body: { genuine: 'tok', crt: 'AQI=' },
+    result: undefined,
+  },
+  'system.uploadFirmware /api/system/upgrade/upload_fw': {
+    run: (c) => c.system.uploadFirmware(Uint8Array.from([1, 2, 3])),
+    path: '/api/system/upgrade/upload_fw',
+    body: { raw: Uint8Array.from([1, 2, 3]) },
+    result: undefined,
+  },
+  'system.uploadDashboard /api/system/upgrade/upload_ui': {
+    run: (c) => c.system.uploadDashboard(Uint8Array.from([4, 5])),
+    path: '/api/system/upgrade/upload_ui',
+    body: { raw: Uint8Array.from([4, 5]) },
     result: undefined,
   },
   'system.reboot /api/system/reboot': { run: (c) => c.system.reboot(), path: '/api/system/reboot', body: undefined, result: { acknowledged: true } },
@@ -357,6 +372,8 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'system.selftest': 'system:config',
   'system.attestation': 'system:config',
   'system.writeAttestationCertificate': null,
+  'system.uploadFirmware': 'system:upgrade',
+  'system.uploadDashboard': 'system:upgrade',
   'system.reboot': 'system:config',
   'system.shutdown': 'system:shutdown',
   'keys.create': 'keymgmt:gen',
@@ -391,7 +408,16 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
 // and authenticated afterwards (REQ-SYS-017): config write, attestation,
 // self-test, reboot, USB mode, and firmware and dashboard upload, check and
 // install. Shutdown always needs a token. Grows as the M3 steps land.
-const FRESH_DEVICE_OPERATIONS = new Set(['system.updateConfig', 'system.generateCsr', 'system.importTls', 'system.selftest', 'system.attestation', 'system.reboot']);
+const FRESH_DEVICE_OPERATIONS = new Set([
+  'system.updateConfig',
+  'system.generateCsr',
+  'system.importTls',
+  'system.selftest',
+  'system.attestation',
+  'system.uploadFirmware',
+  'system.uploadDashboard',
+  'system.reboot',
+]);
 
 // Operations after which the device closes the connection and restarts
 // (REQ-API-013): firmware install, reboot, shutdown, wipe, USB mode.
@@ -426,9 +452,14 @@ describe('every operation', () => {
     for (const name of names) expect(ALLOWED_HEADERS, `${key}: header ${name}`).toContain(name);
     expect(names.includes('content-type'), `${key}: Content-Type only with a body`).toBe(request.body !== undefined);
     expect(names.includes('authorization'), `${key}: Authorization only with a scope`).toBe(spec.scope !== null);
+    const raw = (sample.body as { raw?: Uint8Array } | undefined)?.raw;
     if (sample.body === 'proof') expect(Object.keys(request.json() as object)).toEqual(['auth']);
     else if (sample.body === 'init') expect(Object.keys(request.json() as object)).toEqual(['init']);
-    else expect(request.json()).toEqual(sample.body);
+    else if (raw instanceof Uint8Array) {
+      expect(request.body).toEqual(raw);
+      expect(request.headers['content-type']).toBe('application/octet-stream');
+      expect(request.headers['content-disposition']).toMatch(/^attachment; filename="[a-z.]+"$/);
+    } else expect(request.json()).toEqual(sample.body);
     if (!isLoginStep(spec.name)) expect(result).toEqual(sample.result);
   });
 });
@@ -617,6 +648,10 @@ const LIMITS: Limit[] = [
   { name: 'provision masterPassphrase: not empty', parameter: 'masterPassphrase', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: PROVISION_CONFIG }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: '', config: PROVISION_CONFIG }) },
   { name: 'provision config.user: 32 characters, not 33', parameter: 'config.user', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, user: chars(32) } }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, user: chars(33) } }) },
   { name: 'provision config.ctx: 0, not -1', parameter: 'config.ctx', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, ctx: 0 } }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, ctx: -1 } }) },
+  { name: 'firmware image: 3 MiB, not more', parameter: 'image', atLimit: (c) => c.system.uploadFirmware(bytes(3 * 1024 * 1024)), pastLimit: (c) => c.system.uploadFirmware(bytes(3 * 1024 * 1024 + 1)) },
+  { name: 'firmware image: not empty', parameter: 'image', atLimit: (c) => c.system.uploadFirmware(bytes(1)), pastLimit: (c) => c.system.uploadFirmware(bytes(0)) },
+  { name: 'firmware filename: firmware.bin or firmware.hex', parameter: 'filename', atLimit: (c) => c.system.uploadFirmware(bytes(1), { filename: 'firmware.hex' }), pastLimit: (c) => c.system.uploadFirmware(bytes(1), { filename: 'fw.bin' as never }) },
+  { name: 'dashboard archive: 16 MiB, not more', parameter: 'archive', atLimit: (c) => c.system.uploadDashboard(bytes(16 * 1024 * 1024)), pastLimit: (c) => c.system.uploadDashboard(bytes(16 * 1024 * 1024 + 1)) },
   { name: 'log list offset: 0, not -1', parameter: 'offset', atLimit: (c) => c.logger.list({ offset: 0 }), pastLimit: (c) => c.logger.list({ offset: -1 }) },
   { name: 'log file id: 8 hex characters, not 9', parameter: 'file', atLimit: (c) => c.logger.download('0000a1b2'), pastLimit: (c) => c.logger.download('0000a1b20') },
   { name: 'log file id: 8 hex characters, not 7', parameter: 'file', atLimit: (c) => c.logger.download('0000A1B2'), pastLimit: (c) => c.logger.download('0000a1b') },
@@ -649,6 +684,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['access', 'authreply', 'body', 'config.ctx', 'config.user', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'genuine', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['access', 'archive', 'authreply', 'body', 'config.ctx', 'config.user', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'filename', 'genuine', 'image', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
   });
 });

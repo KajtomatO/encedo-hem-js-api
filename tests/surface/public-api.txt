@@ -49,6 +49,7 @@ AuthApi.requestApproval	requestApproval(params:ApprovalRequestParams,options?:Ca
 AuthApi.role	readonly role:Role|undefined
 AuthApi.waitForApproval	waitForApproval(pending:PendingApproval,options?:WaitOptions):Promise<SessionInfo>
 AuthApi.waitForPairing	waitForPairing(pending:PendingPairing,options?:PairingWaitOptions):Promise<PairingOutcome>
+BodySource	export type BodySource=Uint8Array|Blob|ReadableStream<Uint8Array>
 CIPHER_ALGORITHMS	export declare const CIPHER_ALGORITHMS:readonly["AES128-ECB","AES128-CBC","AES128-GCM","AES192-ECB","AES192-CBC","AES192-GCM","AES256-ECB","AES256-CBC","AES256-GCM"]
 CallOptions	export interface CallOptions
 CallOptions.signal	signal?:AbortSignal|undefined
@@ -193,7 +194,11 @@ EncryptResult	export interface EncryptResult
 EncryptResult.ciphertext	readonly ciphertext:Uint8Array
 EncryptResult.iv	readonly iv?:Uint8Array
 EncryptResult.tag	readonly tag?:Uint8Array
+FIRMWARE_FILENAMES	export declare const FIRMWARE_FILENAMES:readonly["firmware.bin","firmware.hex"]
 FetchFunction	export type FetchFunction=(input:string,init:RequestInit)=>Promise<Response>
+FirmwareFilename	export type FirmwareFilename=(typeof FIRMWARE_FILENAMES)[number]
+FirmwareUploadOptions	export interface FirmwareUploadOptions extends CallOptions
+FirmwareUploadOptions.filename	filename?:FirmwareFilename|undefined
 HASH_ALGORITHMS	export declare const HASH_ALGORITHMS:readonly["SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512"]
 HEM_API_VERSION	export declare const HEM_API_VERSION="1.2.2"
 HashAlgorithm	export type HashAlgorithm=(typeof HASH_ALGORITHMS)[number]
@@ -395,6 +400,8 @@ LoggerKey.key	readonly key:Uint8Array
 LoggerKey.nonce	readonly nonce:Uint8Array
 LoggerKey.nonceSigned	readonly nonceSigned:Uint8Array
 MAX_CONTEXT_BYTES	export declare const MAX_CONTEXT_BYTES=255
+MAX_DASHBOARD_BYTES	export declare const MAX_DASHBOARD_BYTES:number
+MAX_FIRMWARE_BYTES	export declare const MAX_FIRMWARE_BYTES:number
 MAX_HKDF_CONTEXT_BYTES	export declare const MAX_HKDF_CONTEXT_BYTES=64
 MAX_LOG_IDS_PER_PAGE	export declare const MAX_LOG_IDS_PER_PAGE=128
 MAX_MAC_BYTES	export declare const MAX_MAC_BYTES=64
@@ -554,6 +561,8 @@ SystemApi.selftest	selftest(options?:CallOptions):Promise<SelftestResult>
 SystemApi.shutdown	shutdown(options?:CallOptions):Promise<RestartResult>
 SystemApi.status	status(options?:CallOptions):Promise<SystemStatus>
 SystemApi.updateConfig	updateConfig(settings:ConfigUpdate,options?:CallOptions):Promise<ConfigUpdateResult>
+SystemApi.uploadDashboard	uploadDashboard(archive:BodySource,options?:CallOptions):Promise<void>
+SystemApi.uploadFirmware	uploadFirmware(image:BodySource,options?:FirmwareUploadOptions):Promise<void>
 SystemApi.version	version(options?:CallOptions):Promise<SystemVersion>
 SystemApi.writeAttestationCertificate	writeAttestationCertificate(certificate:AttestationCertificate,options?:CallOptions):Promise<void>
 SystemStatus	export interface SystemStatus
