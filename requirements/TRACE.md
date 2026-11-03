@@ -2,7 +2,7 @@
 
 # Traceability matrix
 
-Generated: STEP-M2B-090 in progress (2026-11-03): version 0.2.1 cut, waiting for the tag v0.2.1
+Generated: STEP-M2B-090 in progress (2026-11-03): 0.2.1 published as latest, draft GitHub Release pending
 
 Scan inputs: 122 REQ files (`requirements/`), 65 step files (`workplan/{todo,doing,done}/`: 5 in `todo/`, 1 in `doing/`, 59 in `done/`). Code tags (`implements: REQ-`) scanned across `src/`; test tags (`verifies:`/`supports: REQ-`) scanned across `tests/`. Build/CI, test-infrastructure and README requirements are realised outside `src/` per REQUIREMENTS-MANAGEMENT.md §4.2, so `implements:` tags are also scanned in `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`. Locations present: `src/`, `tests/`, `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`. Unit suite: passed (`npm run check`, 99 files, 2111 tests) at generation.
 
