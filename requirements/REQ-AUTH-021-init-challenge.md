@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-021
 title: Provisioning challenge
-status: approved
+status: verified
 priority: must
 revision: 2
 source: start_point §5; ref/api/hem-api-1.2.2.yaml
