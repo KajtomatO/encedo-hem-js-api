@@ -1,7 +1,7 @@
 ---
 id: REQ-API-014
 title: Coverage document for all 58 operations
-status: approved
+status: verified
 priority: must
 revision: 2
 source: start_point §5; start_point G23; ref/api/hem-api-1.2.2.yaml
