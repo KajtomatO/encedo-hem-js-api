@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#7-transport"]
 depends_on: ["STEP-M3A-010"]
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["2c5d083"]
+  tests: ["verifies: REQ-SYS-020 (tests/unit/system-upload.test.ts, tests/unit/conformance.test.ts)", "verifies: REQ-SYS-023 (tests/unit/system-upload.test.ts, tests/unit/conformance.test.ts)"]
+  notes: "npm run check on 2026-11-03: 117 files, 2667 tests passed in Node v24.21.0 and headless Chromium (2615 before). Surface snapshot: 9 additions, nothing changed (BodySource, FirmwareFilename, FirmwareUploadOptions, FIRMWARE_FILENAMES, MAX_FIRMWARE_BYTES, MAX_DASHBOARD_BYTES, SystemApi.uploadFirmware/uploadDashboard). Decision, deviating from the step note and open to the user: no runtime streams an upload — a Blob or a ReadableStream is read to the end (bodyBytes in src/transport/transport.ts) before the limit check and the request, because the device needs a Content-Length it recognises (411 otherwise, quirk 18) and a browser's fetch cannot stream a request body to an HTTP/1.1 server; REQ-SYS-020's stream criterion is met by the documentation saying so. Invocation gained rawBody and contentDisposition; invokeRaw skips the JSON size check for raw bodies. Limits before sending: firmware 3 MiB and the two file names (quirk 13), dashboard 16 MiB, both non-empty. Both operations are fresh-optional and mass-storage only. The exported file-name list had to be frozen (client.test guards exported mutables), and the surface snapshot had to be regenerated from the committed baseline after that. The (M3B) boxes stay open."
 reopened: []
 cancelled: null
 ---
@@ -42,15 +42,15 @@ cancelled: null
 - No install or check is triggered by an upload (REQ-SYS-022).
 
 **Definition of done**
-- [ ] Both uploads: method, path, scope, both headers, raw body for bytes,
+- [x] Both uploads: method, path, scope, both headers, raw body for bytes,
       `Blob` and stream (Node transport test with a real local server from
       `tests/fixtures/tls`); mass-storage note in the TSDoc.
-- [ ] Size and filename limits raise before sending; stream handling
+- [x] Size and filename limits raise before sending; stream handling
       documented per runtime.
-- [ ] Each operation has unit tests asserting method, path, headers, body
+- [x] Each operation has unit tests asserting method, path, headers, body
       and response mapping (Node 24 and the browser run), and TSDoc stating
       scope and milestone (`Introduced in M3.`).
-- [ ] `implements:` and `verifies:` tags exist for the REQs above; the
+- [x] `implements:` and `verifies:` tags exist for the REQs above; the
       non-`(M3B)` acceptance boxes this step closes are ticked in the REQ
       files (revision bumped).
-- [ ] `npm run surface:update` adds entries only; `npm run check` passes.
+- [x] `npm run surface:update` adds entries only; `npm run check` passes.
