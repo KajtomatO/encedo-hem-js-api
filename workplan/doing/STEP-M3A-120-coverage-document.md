@@ -41,10 +41,10 @@ cancelled: null
   030 through the A-gate condition.
 
 **Definition of done**
-- [ ] `docs/COVERAGE.md` with all 58 rows, variants grouped, exclusions
+- [x] `docs/COVERAGE.md` with all 58 rows, variants grouped, exclusions
       stated.
-- [ ] The unit test passes and fails when a row is removed (checked once
+- [x] The unit test passes and fails when a row is removed (checked once
       by hand, noted in evidence).
-- [ ] `implements:` (the document) and `verifies:` tags exist; the
+- [x] `implements:` (the document) and `verifies:` tags exist; the
       acceptance boxes of REQ-API-014 are ticked (revision bumped).
-- [ ] `npm run check` passes.
+- [x] `npm run check` passes.

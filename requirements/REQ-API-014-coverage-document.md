@@ -3,7 +3,7 @@ id: REQ-API-014
 title: Coverage document for all 58 operations
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point §5; start_point G23; ref/api/hem-api-1.2.2.yaml
 depends_on: []
 supersedes: null
@@ -23,8 +23,8 @@ variants), so coverage has to be shown explicitly rather than counted.
 Introduced in M3.
 
 **Acceptance criteria:**
-- [ ] A unit test reads the operation ids from the reference and fails if
+- [x] A unit test reads the operation ids from the reference and fails if
       any is missing from the document.
-- [ ] Path variants covered by one call are listed under that call.
-- [ ] The document states what is excluded and why: everything under
+- [x] Path variants covered by one call are listed under that call.
+- [x] The document states what is excluded and why: everything under
       `/api/diag/`, and endpoints not in the 1.2.2 reference.
