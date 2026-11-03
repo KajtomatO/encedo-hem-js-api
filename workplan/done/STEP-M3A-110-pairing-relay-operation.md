@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#53-mobile-approval", "ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#3-component-overview"]
 depends_on: ["STEP-M3A-100"]
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["97165ea"]
+  tests: ["verifies: REQ-AUTH-026 (tests/unit/pairing.test.ts, tests/unit/pairing-relay.test.ts)"]
+  notes: "npm run check on 2026-11-03: 113 files, 2539 tests passed in Node v24.21.0 and headless Chromium (2491 before). Surface snapshot: 47 additions, nothing changed (PairingRelay and its four calls, EncedoPairingRelay, the relay types, PendingPairing, PairOptions, PairingWaitOptions, PairingOutcome, the two default constants, HemClientOptions.pairingRelay, AuthApi.beginPairing/waitForPairing/pair). Shape chosen: begin/wait like mobile approval plus pair({onReady}) — the hand-over is the resolved PendingPairing, so no callback is needed with begin/wait. The configuration read of the operation uses scope auth:ext:pair (the reference lists it among the scopes the read accepts), so one token serves the whole operation; the (M3B) box confirms the device accepts it. The payload is the Manager's compact JSON {link, hash, user, email, hostname} with hash = standard base64 of 97165ea-256 over the request (vector test with 97165ea-256('abc')); the relay key comes from the device-bound POST /session {eid} as the C SDK found necessary. Only the relay's check leg is retried while waiting; a device failure or a failed finalise ends the wait, the latter as HemRelayError whose message names the stored key id. Timeout raises HemApprovalTimeoutError (operation auth.waitForPairing). sha256 added to the Web Crypto shim. The (M3B) box stays open."
 reopened: []
 cancelled: null
 ---
@@ -50,14 +50,14 @@ cancelled: null
   broker responses; a browser-safe SHA-256 through the Web Crypto shim.
 
 **Definition of done**
-- [ ] Relay interface, default relay with the four broker calls and their
+- [x] Relay interface, default relay with the four broker calls and their
       status handling, client option; relay failures are `HemRelayError`.
-- [ ] Pairing operation: order, hand-over data and payload bytes (test
+- [x] Pairing operation: order, hand-over data and payload bytes (test
       vector built from fixed inputs), wait with timeout and abort,
       finalise, `kid` on a failed finalise.
-- [ ] Unit tests (Node 24 and the browser run); TSDoc stating scope and
+- [x] Unit tests (Node 24 and the browser run); TSDoc stating scope and
       milestone (`Introduced in M3.`) on every public operation.
-- [ ] `implements:` and `verifies:` tags exist for the REQ above; the
+- [x] `implements:` and `verifies:` tags exist for the REQ above; the
       non-`(M3B)` acceptance boxes this step closes are ticked in the REQ
       file (revision bumped).
-- [ ] `npm run surface:update` adds entries only; `npm run check` passes.
+- [x] `npm run surface:update` adds entries only; `npm run check` passes.
