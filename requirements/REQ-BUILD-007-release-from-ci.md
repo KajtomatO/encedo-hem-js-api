@@ -1,7 +1,7 @@
 ---
 id: REQ-BUILD-007
 title: Releases are published from CI on a version tag
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: user decision 2026-10-27; approved 2026-10-27
