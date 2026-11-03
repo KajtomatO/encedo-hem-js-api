@@ -4,7 +4,7 @@ TypeScript client for the REST API of the **Encedo HEM** hardware security
 module. One package runs in Node.js and in browsers. It needs no runtime
 dependencies and uses only `fetch` and Web Crypto.
 
-> **Status:** version 0.2.0 — milestones M1 and M2 (daily usage and audit
+> **Status:** version 0.2.1 — milestones M1 and M2 (daily usage and audit
 > logs) implemented, unit-tested and **verified against a development
 > device** (firmware 1.2.2) in October 2026; published to npm as
 > `@kajtomato/encedo-hem-sdk`. Milestone M3 (the full specification:

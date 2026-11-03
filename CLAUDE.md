@@ -17,7 +17,10 @@ AI-assisted requirements and workplan process.
   every commit subject during a step starts with `[STEP-<ID>]`.
 - Git: **never push**. Work on branch `development`; only stable releases are
   merged into `main`, by the user (user decision 2026-10-27). Commit only while
-  implementing milestone steps or when the user asks directly. Keep commit messages short, and never reference Claude/AI
+  implementing milestone steps or when the user asks directly. Never move,
+  re-point or delete a tag; every release is preceded by a release candidate
+  `vX.Y.Z-rc.N` through the release workflow (user rules 2026-10-28). Keep
+  commit messages short, and never reference Claude/AI
   in them (no `Co-Authored-By` or "Generated with" lines).
 - Tag code `// implements: REQ-…` and tests `// verifies: REQ-…`;
   `requirements/TRACE.md` is generated, never hand-edited.
