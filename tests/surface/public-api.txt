@@ -34,9 +34,11 @@ AuthApi	export interface AuthApi
 AuthApi.approvalRelay	readonly approvalRelay:ApprovalRelay|null
 AuthApi.approve	approve(scope:string,details?:ApprovalDetails,options?:WaitOptions):Promise<SessionInfo>
 AuthApi.beginApproval	beginApproval(scope:string,details?:ApprovalDetails,options?:CallOptions):Promise<PendingApproval>
+AuthApi.beginPairing	beginPairing(options?:CallOptions):Promise<PendingPairing>
 AuthApi.identityProof	identityProof(epk:Uint8Array,options?:CallOptions):Promise<IdentityProof>
 AuthApi.login	login(scope:string,options?:CallOptions):Promise<SessionInfo>
 AuthApi.logout	logout():void
+AuthApi.pair	pair(options?:PairOptions):Promise<PairingOutcome>
 AuthApi.pairingReply	pairingReply(params:PairingReplyParams,options?:CallOptions):Promise<PairingResult>
 AuthApi.pairingRequest	pairingRequest(epk:Uint8Array,options?:CallOptions):Promise<PairingRequest>
 AuthApi.pollApproval	pollApproval(pending:PendingApproval,options?:CallOptions):Promise<{status:'pending';}|{status:'approved';session:SessionInfo;}>
@@ -44,6 +46,7 @@ AuthApi.redeemApproval	redeemApproval(params:RedeemApprovalParams,options?:CallO
 AuthApi.requestApproval	requestApproval(params:ApprovalRequestParams,options?:CallOptions):Promise<ApprovalRequest>
 AuthApi.role	readonly role:Role|undefined
 AuthApi.waitForApproval	waitForApproval(pending:PendingApproval,options?:WaitOptions):Promise<SessionInfo>
+AuthApi.waitForPairing	waitForPairing(pending:PendingPairing,options?:PairingWaitOptions):Promise<PairingOutcome>
 CIPHER_ALGORITHMS	export declare const CIPHER_ALGORITHMS:readonly["AES128-ECB","AES128-CBC","AES128-GCM","AES192-ECB","AES192-CBC","AES192-GCM","AES256-ECB","AES256-CBC","AES256-GCM"]
 CallOptions	export interface CallOptions
 CallOptions.signal	signal?:AbortSignal|undefined
@@ -96,6 +99,8 @@ CryptoApi.wrap	wrap(params:WrapParams,options?:CallOptions):Promise<Uint8Array>
 CsrResult	export interface CsrResult
 CsrResult.csr	readonly csr:string
 CsrResult.genuine	readonly genuine?:string
+DEFAULT_PAIRING_POLL_INTERVAL_MS	export declare const DEFAULT_PAIRING_POLL_INTERVAL_MS=5000
+DEFAULT_PAIRING_TIMEOUT_MS	export declare const DEFAULT_PAIRING_TIMEOUT_MS=300000
 DERIVABLE_KEY_TYPES	export declare const DERIVABLE_KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","SECP256K1","CURVE25519","CURVE448","ED25519","ED448","SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512","AES128","AES192","AES256"]
 DecryptParams	export interface DecryptParams
 DecryptParams.aad	aad?:Uint8Array|undefined
@@ -164,6 +169,17 @@ EncedoCheckinRelayOptions	export interface EncedoCheckinRelayOptions
 EncedoCheckinRelayOptions.fetch	fetch?:FetchFunction|undefined
 EncedoCheckinRelayOptions.timeoutMs	timeoutMs?:number|undefined
 EncedoCheckinRelayOptions.url	url?:string|undefined
+EncedoPairingRelay	export declare class EncedoPairingRelay implements PairingRelay
+EncedoPairingRelay.check	check(rid:string,options?:RelayCallOptions):Promise<PairingCheck>
+EncedoPairingRelay.constructor	constructor(options?:EncedoPairingRelayOptions)
+EncedoPairingRelay.finalise	finalise(rid:string,confirmation:PairingConfirmation,options?:RelayCallOptions):Promise<void>
+EncedoPairingRelay.getKey	getKey(eid:string,options?:RelayCallOptions):Promise<string>
+EncedoPairingRelay.register	register(registration:PairingRegistration,options?:RelayCallOptions):Promise<PairingHandle>
+EncedoPairingRelay.url	readonly url:string
+EncedoPairingRelayOptions	export interface EncedoPairingRelayOptions
+EncedoPairingRelayOptions.fetch	fetch?:FetchFunction|undefined
+EncedoPairingRelayOptions.timeoutMs	timeoutMs?:number|undefined
+EncedoPairingRelayOptions.url	url?:string|undefined
 EncryptParams	export interface EncryptParams
 EncryptParams.aad	aad?:Uint8Array|undefined
 EncryptParams.alg	alg:CipherAlgorithm
@@ -215,6 +231,7 @@ HemClientOptions.fetch	fetch?:FetchFunction|undefined
 HemClientOptions.minIntervalMs	minIntervalMs?:number|undefined
 HemClientOptions.mobileApproval	mobileApproval?:true|MobileApprovalOptions|undefined
 HemClientOptions.now	now?:Clock|undefined
+HemClientOptions.pairingRelay	pairingRelay?:PairingRelay|null|undefined
 HemClientOptions.passphrase	passphrase?:string|undefined
 HemClientOptions.timeoutMs	timeoutMs?:number|undefined
 HemClientOptions.tokenLifetimeSeconds	tokenLifetimeSeconds?:number|undefined
@@ -403,6 +420,27 @@ NodeFetchOptions	export interface NodeFetchOptions
 NodeFetchOptions.ca	ca?:string|Uint8Array|readonly(string|Uint8Array)[]|undefined
 NodeFetchOptions.rejectUnauthorized	rejectUnauthorized?:boolean|undefined
 NodeFetchOptions.servername	servername?:string|undefined
+PairOptions	export interface PairOptions extends PairingWaitOptions
+PairOptions.onReady	onReady?:((pending:PendingPairing)=>void)|undefined
+PairingCheck	export type PairingCheck={readonly status:'pending';}|{readonly status:'completed';readonly pid:string;readonly reply:string;}
+PairingConfirmation	export interface PairingConfirmation
+PairingConfirmation.code	readonly code:string
+PairingConfirmation.kid	readonly kid:string
+PairingHandle	export interface PairingHandle
+PairingHandle.link	readonly link:string
+PairingHandle.rid	readonly rid:string
+PairingOutcome	export interface PairingOutcome
+PairingOutcome.code	readonly code:Uint8Array
+PairingOutcome.kid	readonly kid:string
+PairingRegistration	export interface PairingRegistration
+PairingRegistration.eid	readonly eid:string
+PairingRegistration.epk	readonly epk:string
+PairingRegistration.request	readonly request:string
+PairingRelay	export interface PairingRelay
+PairingRelay.check	check(rid:string,options?:RelayCallOptions):Promise<PairingCheck>
+PairingRelay.finalise	finalise(rid:string,confirmation:PairingConfirmation,options?:RelayCallOptions):Promise<void>
+PairingRelay.getKey	getKey(eid:string,options?:RelayCallOptions):Promise<string>
+PairingRelay.register	register(registration:PairingRegistration,options?:RelayCallOptions):Promise<PairingHandle>
 PairingReplyParams	export interface PairingReplyParams
 PairingReplyParams.pid	pid:Uint8Array
 PairingReplyParams.reply	reply:string
@@ -412,9 +450,18 @@ PairingRequest.request	readonly request:string
 PairingResult	export interface PairingResult
 PairingResult.code	readonly code:Uint8Array
 PairingResult.kid	readonly kid:string
+PairingWaitOptions	export interface PairingWaitOptions
+PairingWaitOptions.intervalMs	intervalMs?:number|undefined
+PairingWaitOptions.signal	signal?:AbortSignal|undefined
+PairingWaitOptions.timeoutMs	timeoutMs?:number|undefined
 PendingApproval	export interface PendingApproval
 PendingApproval.handle	readonly handle:string
 PendingApproval.scope	readonly scope:string
+PendingPairing	export interface PendingPairing extends PairingHandle
+PendingPairing.device	readonly device:{readonly user:string;readonly email:string;readonly hostname:string;}
+PendingPairing.eid	readonly eid:Uint8Array
+PendingPairing.payload	readonly payload:string
+PendingPairing.request	readonly request:string
 RedeemApprovalParams	export interface RedeemApprovalParams
 RedeemApprovalParams.authreply	authreply:string
 RedeemApprovalParams.scope	scope:string

@@ -5,6 +5,9 @@
  * @packageDocumentation
  */
 import { ApprovalEngine, type ApprovalDetails, type PendingApproval, type WaitOptions } from '../auth/approval.js';
+import { type PairOptions, type PairingOutcome, type PairingWaitOptions, type PendingPairing, PairingEngine } from '../auth/pairing.js';
+import type { PairingRelay } from '../relay/pairing.js';
+import { SYSTEM_CONFIG } from './system.js';
 import type { Clock } from '../auth/login.js';
 import type { ClockRecovery } from '../auth/recovery.js';
 import type { ApprovalRelay } from '../relay/approval.js';
@@ -246,6 +249,50 @@ export interface AuthApi {
    * @remarks Token scope: `auth:ext:pair`. Introduced in M3.
    */
   identityProof(epk: Uint8Array, options?: CallOptions): Promise<IdentityProof>;
+
+  /**
+   * Start pairing a mobile app through the client's pairing relay: read
+   * the device's identity and owner details, obtain the relay key bound to
+   * this device, ask the device for its pairing request
+   * ({@link AuthApi.pairingRequest}) and register it with the relay. The
+   * result holds what the phone must be shown — `payload` as a QR code —
+   * and nothing waits yet; continue with {@link AuthApi.waitForPairing}.
+   * The device demands the user role, so a mobile-mode client cannot pair.
+   *
+   * Device calls: `GET /api/system/config` (read with this scope; the
+   * reference lists it among the accepted ones) and `POST /api/auth/ext/init`.
+   *
+   * @throws HemUnsupportedError when the client has no pairing relay.
+   * @remarks Token scope: `auth:ext:pair`. Introduced in M3.
+   */
+  beginPairing(options?: CallOptions): Promise<PendingPairing>;
+
+  /**
+   * Wait for the app to answer a pairing begun with
+   * {@link AuthApi.beginPairing}: check the relay at the interval until it
+   * reports the app's reply, submit the reply to the device
+   * ({@link AuthApi.pairingReply}) and tell the relay the pairing is
+   * stored. Resolves with the stored key id and the confirmation code to
+   * compare with the app's display. If the relay's final step fails after
+   * the device stored the key, the error names that key id, so the key can
+   * be deleted to undo the pairing. A relay or transport failure of one
+   * check does not end the wait; the time limit raises
+   * `HemApprovalTimeoutError` and the signal `HemAbortError`.
+   *
+   * Device call: `POST /api/auth/ext/validate`.
+   *
+   * @remarks Token scope: `auth:ext:pair`. Introduced in M3.
+   */
+  waitForPairing(pending: PendingPairing, options?: PairingWaitOptions): Promise<PairingOutcome>;
+
+  /**
+   * Pair a mobile app in one call: {@link AuthApi.beginPairing}, then
+   * `onReady` with what the phone must be shown, then
+   * {@link AuthApi.waitForPairing}.
+   *
+   * @remarks Token scope: `auth:ext:pair`. Introduced in M3.
+   */
+  pair(options?: PairOptions): Promise<PairingOutcome>;
 }
 
 /** @internal Implementation of {@link AuthApi}. */
@@ -259,6 +306,7 @@ export class AuthApiImpl implements AuthApi {
   readonly #relay: ApprovalRelay | null;
   /** @internal The approval engine, also used by mobile login mode. */
   readonly engine: ApprovalEngine;
+  readonly #pairing: PairingEngine;
 
   /** @internal */
   constructor(
@@ -268,6 +316,7 @@ export class AuthApiImpl implements AuthApi {
     mobileMode: boolean,
     recovery: ClockRecovery,
     relay: ApprovalRelay | null,
+    pairingRelay: PairingRelay | null,
     now: Clock,
   ) {
     this.#session = session;
@@ -276,6 +325,11 @@ export class AuthApiImpl implements AuthApi {
     this.#mobileMode = mobileMode;
     this.#recovery = recovery;
     this.#relay = relay;
+    this.#pairing = new PairingEngine(pairingRelay, {
+      identity: (options) => this.#pairingIdentity(options),
+      request: (epk, options) => this.pairingRequest(epk, options),
+      reply: (params, options) => this.pairingReply(params, options),
+    });
     this.engine = new ApprovalEngine(
       relay,
       {
@@ -394,6 +448,34 @@ export class AuthApiImpl implements AuthApi {
       throw error;
     }
     return { kid: readKid(spec, r), code: readBase64(spec, r, 'code') };
+  }
+
+  /**
+   * The device identity and owner details a pairing needs, read with the
+   * pairing scope so one token serves the whole operation: the reference
+   * lists `auth:ext:pair` among the scopes the configuration read accepts.
+   */
+  async #pairingIdentity(options: CallOptions): Promise<{ eid: string; user: string; email: string; hostname: string }> {
+    const spec: OperationSpec = { ...SYSTEM_CONFIG, name: 'auth.beginPairing', scope: 'auth:ext:pair', required: ['eid', 'user', 'email', 'hostname'] };
+    const r = await invoke(this.#pairingContext(spec), spec, {}, options);
+    return { eid: readString(spec, r, 'eid'), user: readString(spec, r, 'user'), email: readString(spec, r, 'email'), hostname: readString(spec, r, 'hostname') };
+  }
+
+  // implements: REQ-AUTH-026
+  beginPairing(options?: CallOptions): Promise<PendingPairing> {
+    return this.#pairing.begin(options);
+  }
+
+  // implements: REQ-AUTH-026
+  waitForPairing(pending: PendingPairing, options?: PairingWaitOptions): Promise<PairingOutcome> {
+    return this.#pairing.wait(pending, options);
+  }
+
+  // implements: REQ-AUTH-026
+  async pair(options: PairOptions = {}): Promise<PairingOutcome> {
+    const pending = await this.beginPairing({ signal: options.signal });
+    options.onReady?.(pending);
+    return this.waitForPairing(pending, options);
   }
 
   // implements: REQ-AUTH-025

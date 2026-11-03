@@ -3,7 +3,7 @@ id: REQ-AUTH-026
 title: Pairing through a replaceable relay
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point §5; https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-023", "REQ-AUTH-024", "REQ-AUTH-016"]
 supersedes: null
@@ -35,12 +35,12 @@ learns the pairing link from a QR code; drawing it is the caller's job, so
 the operation returns the data and waits. Introduced in M3.
 
 **Acceptance criteria:**
-- [ ] With in-memory fakes for device and relay, the calls happen in the
+- [x] With in-memory fakes for device and relay, the calls happen in the
       stated order and the values are passed on unchanged.
-- [ ] The caller receives the link and the device details to display before
+- [x] The caller receives the link and the device details to display before
       the wait begins.
-- [ ] If the final relay step fails, the error names the key id the device
+- [x] If the final relay step fails, the error names the key id the device
       has already stored, so the caller can remove it.
-- [ ] Removing a pairing is a key delete of that key id (REQ-KEY-007).
+- [x] Removing a pairing is a key delete of that key id (REQ-KEY-007).
 - [ ] (M3B) attended: a real phone is paired through the default relay and
       then approves a request.

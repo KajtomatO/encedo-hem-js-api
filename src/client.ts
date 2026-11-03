@@ -16,6 +16,7 @@ import { type StorageApi, StorageApiImpl } from './api/storage.js';
 import { type SystemApi, SystemApiImpl } from './api/system.js';
 import { type ApprovalRelay, EncedoApprovalRelay } from './relay/approval.js';
 import { type CheckinRelay, EncedoCheckinRelay } from './relay/checkin.js';
+import { EncedoPairingRelay, type PairingRelay } from './relay/pairing.js';
 import { type FetchFunction, Transport } from './transport/transport.js';
 
 /** Options of {@link HemClient}. */
@@ -54,6 +55,13 @@ export interface HemClientOptions {
    * mobile approval (the two device calls still work).
    */
   approvalRelay?: ApprovalRelay | null | undefined;
+  /**
+   * Relay for mobile-app pairing. Default: an {@link EncedoPairingRelay}
+   * for the Encedo notification broker (`https://api.encedo.com/notify`)
+   * with the global `fetch`. Pass your own implementation, or `null` to
+   * disable the pairing operation (the three device calls still work).
+   */
+  pairingRelay?: PairingRelay | null | undefined;
   /**
    * Passphrase for unattended login. It is used once, with the first login
    * challenge, to derive the login key (PBKDF2-HMAC-SHA256, 600 000
@@ -195,7 +203,9 @@ export class HemClient {
     const context: BindingContext = { transport, tokens: session };
     const approvalRelay =
       options.approvalRelay === undefined ? new EncedoApprovalRelay() : checkRelay(options.approvalRelay, 'approvalRelay', ['getKey', 'submit', 'check']);
-    auth = new AuthApiImpl(session, publicContext, context, options.mobileApproval !== undefined, recovery, approvalRelay, now);
+    const pairingRelay =
+      options.pairingRelay === undefined ? new EncedoPairingRelay() : checkRelay(options.pairingRelay, 'pairingRelay', ['getKey', 'register', 'check', 'finalise']);
+    auth = new AuthApiImpl(session, publicContext, context, options.mobileApproval !== undefined, recovery, approvalRelay, pairingRelay, now);
     this.auth = auth;
     this.system = new SystemApiImpl(context, checkinRelay);
     this.keys = new KeysApiImpl(context);

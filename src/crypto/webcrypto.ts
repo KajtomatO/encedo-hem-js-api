@@ -1,6 +1,6 @@
 /**
  * Thin wrappers over Web Crypto (`globalThis.crypto.subtle`): PBKDF2,
- * X25519 and HMAC-SHA256. No primitive is implemented here.
+ * X25519, SHA-256 and HMAC-SHA256. No primitive is implemented here.
  *
  * @packageDocumentation
  */
@@ -35,6 +35,11 @@ export async function pbkdf2Sha256(password: Uint8Array, salt: Uint8Array, itera
   const key = await subtle().importKey('raw', bytes(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await subtle().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(salt), iterations }, key, lengthBytes * 8);
   return new Uint8Array(bits);
+}
+
+/** SHA-256 of `data`. */
+export async function sha256(data: Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(await subtle().digest('SHA-256', bytes(data)));
 }
 
 /** HMAC-SHA256 of `data` under the raw `key`. */

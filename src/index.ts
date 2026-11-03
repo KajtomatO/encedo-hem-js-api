@@ -48,6 +48,10 @@ export type { ApprovalCheck, ApprovalRelay, ApprovalSubmission, EncedoApprovalRe
 export type { Role, SessionInfo } from './auth/session.js';
 export type { Clock } from './auth/login.js';
 export type { ApprovalDetails, ApprovalPoll, PendingApproval, WaitOptions } from './auth/approval.js';
+export type { PairOptions, PairingOutcome, PairingWaitOptions, PendingPairing } from './auth/pairing.js';
+export { DEFAULT_PAIRING_POLL_INTERVAL_MS, DEFAULT_PAIRING_TIMEOUT_MS } from './auth/pairing.js';
+export { EncedoPairingRelay } from './relay/pairing.js';
+export type { EncedoPairingRelayOptions, PairingCheck, PairingConfirmation, PairingHandle, PairingRegistration, PairingRelay } from './relay/pairing.js';
 export type { HemClientOptions, MobileApprovalOptions } from './client.js';
 export type {
   AttestationCertificate,
