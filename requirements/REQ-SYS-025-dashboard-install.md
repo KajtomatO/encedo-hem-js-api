@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-025
 title: Dashboard activation
-status: approved
+status: verified
 priority: must
 revision: 2
 source: start_point §5; ref/api/hem-api-1.2.2.yaml
