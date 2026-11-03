@@ -7,7 +7,7 @@ traces:
   architecture: ["ARCHITECTURE.md#4-public-api--conventions", "ARCHITECTURE.md#8-testing-policy"]
 depends_on: ["STEP-M2B-090"]
 evidence:
-  commits: []
+  commits: ["c66c8db"]
   tests: ["tests/unit/release.node.test.ts"]
   notes: "2026-11-03: release.yml reads the tag object through the GitHub API (gh api git/ref/tags → type must be tag → git/tags/<sha> message, signature block stripped) into release-notes.md right after the tag check and before npm stage publish; after staging it appends the install block (npm install <name>@<version>, dist-tag, integrity from npm pack --dry-run --json) and runs gh release create without --draft, --prerelease for a hyphenated version. Unit test: the annotation step runs against a stubbed gh (annotated, annotated+signature, lightweight → exit 1 with the ::error:: line and no file, empty message → fail); the awk/CHANGELOG test is gone. Local check: npm pack --dry-run integrity of this tree equals the registry dist.integrity of 0.2.1 (same tarball), so the block will show the registry hash. npm run check: 99 files, 2113 tests. Not exercised live: the first annotated tag is the next rc (open (M2B) box of REQ-BUILD-007); the user decides whether that is 0.2.2-rc.1 now or 1.0.0-rc.1 after M3B."
 reopened: []
