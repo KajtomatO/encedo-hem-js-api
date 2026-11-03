@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#52-session-behaviour", "ARCHITECTURE.md#51-passphrase-login"]
 depends_on: ["STEP-M3A-020"]
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["1a20b59"]
+  tests: ["verifies: REQ-SYS-016 (tests/unit/wipe-passphrase.test.ts, tests/unit/conformance.test.ts)", "verifies: REQ-SYS-013 (tests/unit/wipe-passphrase.test.ts, tests/unit/conformance.test.ts)"]
+  notes: "REQ-SYS-013 approved by the user on 2026-11-03 (revision 3) before the step started. npm run check on 2026-11-03: 125 files, 2828 tests passed in Node v24.21.0 and headless Chromium (2786 before). Surface snapshot: 2 additions, nothing changed (SystemApi.wipe, AuthApi.changePassphrase). Wipe: SYSTEM_WIPE is restart-class on POST /api/system/config with body exactly {wipeout: true}; after invokeRestart the binding calls tokens.logout() (TokenProvider gained logout), so credential and cache are gone. Passphrase change: AUTH_USERKEY_ROTATE (name auth.changePassphrase, group system, scope system:config); the configuration is read through the authenticated context for eid, spk and nonce; the new key is deriveLoginKey(newPassphrase, eid); userkey_hmac = HMAC-1a20b59256(X25519(new private key, spk), decoded nonce); the three fields go in one body; on success Session.replaceCredential(key) swaps the PassphraseLogin's derived key (new PassphraseLogin.replace, TokenSource.replace optional) and empties the cache, and the test shows the next login proof's iss is the new public key. Vector recorded in tests/support/vectors.ts (passphraseChangeVector), computed on 2026-11-03 with Web Crypto alone along Encedo Manager's steps, independent of the library code. The conformance CONFIG fixture's spk is now a 32-byte key. README, CHANGELOG and docs/COVERAGE.md mention both calls; the dedicated-calls test now requires system.wipe. REQ-API-012 box 2 and REQ-API-013 box 1 ticked (all five restart/dedicated calls exist). The (M3B) boxes stay open."
 reopened: []
 cancelled: null
 ---
@@ -45,15 +45,15 @@ cancelled: null
   client raises before any request.
 
 **Definition of done**
-- [ ] Wipe: body, scope, restart handling, 406 mapping; credential and
+- [x] Wipe: body, scope, restart handling, 406 mapping; credential and
       cache empty afterwards; no other method accepts `wipeout`.
-- [ ] Passphrase change: config read, derivation, HMAC and body as above;
+- [x] Passphrase change: config read, derivation, HMAC and body as above;
       vector test passes in Node 24 and the browser run; the next call
       logs in with the new credential; 406 mapping.
-- [ ] Each operation has unit tests asserting method, path, headers, body
+- [x] Each operation has unit tests asserting method, path, headers, body
       and response mapping (Node 24 and the browser run), and TSDoc stating
       scope and milestone (`Introduced in M3.`).
-- [ ] `implements:` and `verifies:` tags exist for the REQs above; the
+- [x] `implements:` and `verifies:` tags exist for the REQs above; the
       non-`(M3B)` acceptance boxes this step closes are ticked in the REQ
       files (revision bumped).
-- [ ] `npm run surface:update` adds entries only; `npm run check` passes.
+- [x] `npm run surface:update` adds entries only; `npm run check` passes.
