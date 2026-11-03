@@ -550,6 +550,7 @@ StorageApi.lock	lock(slot:StorageSlot,options?:CallOptions):Promise<void>
 StorageApi.unlock	unlock(slot:StorageSlot,access:StorageAccess,options?:CallOptions):Promise<void>
 StorageSlot	export type StorageSlot=0|1
 SystemApi	export interface SystemApi
+SystemApi.activateDashboard	activateDashboard(options?:CallOptions):Promise<void>
 SystemApi.attestation	attestation(options?:CallOptions):Promise<AttestationMaterial>
 SystemApi.checkDashboard	checkDashboard(options?:UpgradeCheckOptions):Promise<UpgradeCheckResult>
 SystemApi.checkFirmware	checkFirmware(options?:UpgradeCheckOptions):Promise<UpgradeCheckResult>
@@ -559,8 +560,10 @@ SystemApi.generateCsr	generateCsr(options?:CallOptions):Promise<CsrResult>
 SystemApi.getCheckin	getCheckin(options?:CallOptions):Promise<string>
 SystemApi.health	health(options?:CallOptions):Promise<HealthReport>
 SystemApi.importTls	importTls(material:TlsCertificate|TlsBundle,options?:CallOptions):Promise<TlsImportResult>
+SystemApi.installFirmware	installFirmware(options?:CallOptions):Promise<RestartResult>
 SystemApi.postCheckin	postCheckin(checked:string,options?:CallOptions):Promise<CheckinResult>
 SystemApi.reboot	reboot(options?:CallOptions):Promise<RestartResult>
+SystemApi.rebootIntoUsbMode	rebootIntoUsbMode(options?:CallOptions):Promise<RestartResult>
 SystemApi.selftest	selftest(options?:CallOptions):Promise<SelftestResult>
 SystemApi.shutdown	shutdown(options?:CallOptions):Promise<RestartResult>
 SystemApi.status	status(options?:CallOptions):Promise<SystemStatus>

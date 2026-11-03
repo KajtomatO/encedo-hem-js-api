@@ -1,7 +1,8 @@
 /**
  * System bindings: status, version, health and check-in (M1); config read
  * (M2); config write, CSR, TLS import, self-test, attestation, firmware and
- * dashboard upload and verification, reboot and shutdown (M3).
+ * dashboard upload, verification and install, USB mode, reboot and shutdown
+ * (M3).
  *
  * @packageDocumentation
  */
@@ -207,6 +208,49 @@ export const SYSTEM_CHECK_DASHBOARD: OperationSpec = {
   path: '/api/system/upgrade/check_ui',
 };
 
+/** Install the verified firmware: the device reboots into its bootloader, no further HTTP traffic [YAML]. */
+export const SYSTEM_INSTALL_FIRMWARE: OperationSpec = {
+  name: 'system.installFirmware',
+  group: 'system',
+  method: 'GET',
+  path: '/api/system/upgrade/install_fw',
+  scope: 'system:upgrade',
+  tlsOnly: false,
+  required: [],
+  emptyResponse: true,
+  mscOnly: true,
+  freshDevice: true,
+  restarts: true,
+};
+
+/** Activate the verified dashboard: answers normally, no restart [YAML]. */
+export const SYSTEM_INSTALL_DASHBOARD: OperationSpec = {
+  name: 'system.activateDashboard',
+  group: 'system',
+  method: 'GET',
+  path: '/api/system/upgrade/install_ui',
+  scope: 'system:upgrade',
+  tlsOnly: false,
+  required: [],
+  emptyResponse: true,
+  mscOnly: true,
+  freshDevice: true,
+};
+
+/** Reboot into USB mode: the device leaves the network [YAML]. */
+export const SYSTEM_USB_MODE: OperationSpec = {
+  name: 'system.rebootIntoUsbMode',
+  group: 'system',
+  method: 'GET',
+  path: '/api/system/upgrade/usbmode',
+  scope: 'system:upgrade',
+  tlsOnly: false,
+  required: [],
+  emptyResponse: true,
+  freshDevice: true,
+  restarts: true,
+};
+
 export const SYSTEM_REBOOT: OperationSpec = {
   name: 'system.reboot',
   group: 'system',
@@ -248,6 +292,9 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
   SYSTEM_UPLOAD_DASHBOARD,
   SYSTEM_CHECK_FIRMWARE,
   SYSTEM_CHECK_DASHBOARD,
+  SYSTEM_INSTALL_FIRMWARE,
+  SYSTEM_INSTALL_DASHBOARD,
+  SYSTEM_USB_MODE,
   SYSTEM_REBOOT,
   SYSTEM_SHUTDOWN,
 ];
@@ -944,6 +991,57 @@ export interface SystemApi {
   checkDashboard(options?: UpgradeCheckOptions): Promise<UpgradeCheckResult>;
 
   /**
+   * Install the verified firmware image: the device answers 200, closes the
+   * connection and reboots into its bootloader to flash the image; no
+   * further HTTP traffic follows and the step cannot be undone. A
+   * connection that drops after the request was sent is reported as
+   * success with `acknowledged: false`. Every cached token is dropped; the
+   * credential is kept. This is a call of its own: neither
+   * {@link SystemApi.uploadFirmware} nor {@link SystemApi.checkFirmware}
+   * installs anything. Exists only on mass-storage hardware; on a
+   * factory-fresh device the call is sent without a token.
+   *
+   * Device call: `GET /api/system/upgrade/install_fw`.
+   *
+   * @throws HemOperationFailedError (406) when no verified image is staged.
+   * @throws HemDeviceStateError (409) when another install is in progress.
+   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   */
+  installFirmware(options?: CallOptions): Promise<RestartResult>;
+
+  /**
+   * Activate the verified dashboard archive. Unlike a firmware install the
+   * device answers normally and does not restart. Exists only on
+   * mass-storage hardware; on a factory-fresh device the call is sent
+   * without a token.
+   *
+   * Device call: `GET /api/system/upgrade/install_ui`.
+   *
+   * @throws HemOperationFailedError (406) when no verified dashboard is staged.
+   * @throws HemDeviceStateError (409) when an install is in progress.
+   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   */
+  activateDashboard(options?: CallOptions): Promise<void>;
+
+  /**
+   * Reboot the device into its USB mode, after which it no longer answers
+   * on the network: the reference calls the target USB mass-storage mode;
+   * the API documentation repository describes it as a serial mode for
+   * uploading firmware. What the device then presents over USB is recorded
+   * at M3B. A connection that drops after the request was sent is reported
+   * as success with `acknowledged: false`. Every cached token is dropped;
+   * the credential is kept. On a factory-fresh device the call is sent
+   * without a token.
+   *
+   * Device call: `GET /api/system/upgrade/usbmode`.
+   *
+   * @throws HemOperationFailedError (406) when the device did not take the reboot branch.
+   * @throws HemDeviceStateError (409) when an install is in progress.
+   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   */
+  rebootIntoUsbMode(options?: CallOptions): Promise<RestartResult>;
+
+  /**
    * Reboot the device. It answers 200, closes the connection and restarts
    * about two seconds later; a connection that drops after the request was
    * sent is reported as success with `acknowledged: false`, not as an
@@ -1218,6 +1316,21 @@ export class SystemApiImpl implements SystemApi {
       if (remaining <= 0) throw new HemTimeoutError(`${spec.name}: the verification did not finish within ${limit} ms`, { operation: spec.name });
       await pollSleep(Math.min(interval, remaining), spec.name, options.signal);
     }
+  }
+
+  // implements: REQ-SYS-022, REQ-API-012 — a dedicated call; upload and check never install.
+  installFirmware(options?: CallOptions): Promise<RestartResult> {
+    return invokeRestart(this.#context, SYSTEM_INSTALL_FIRMWARE, {}, options);
+  }
+
+  // implements: REQ-SYS-025
+  async activateDashboard(options?: CallOptions): Promise<void> {
+    await invoke(this.#context, SYSTEM_INSTALL_DASHBOARD, {}, options);
+  }
+
+  // implements: REQ-SYS-026
+  rebootIntoUsbMode(options?: CallOptions): Promise<RestartResult> {
+    return invokeRestart(this.#context, SYSTEM_USB_MODE, {}, options);
   }
 
   // implements: REQ-SYS-029

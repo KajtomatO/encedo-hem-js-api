@@ -57,6 +57,7 @@ function device(): FakeFetch {
     .always('POST', '/api/system/upgrade/upload_ui', { status: 200 })
     .always('GET', '/api/system/upgrade/check_fw', { status: 200 })
     .always('GET', '/api/system/upgrade/check_ui', { status: 200 })
+    .always('GET', /^\/api\/system\/upgrade\/(install_fw|install_ui|usbmode)$/, { status: 200 })
     .always('GET', '/api/system/reboot', { status: 200 })
     .always('GET', '/api/system/shutdown', { status: 200 })
     .always('POST', '/api/keymgmt/create', { body: { kid: KID } })
@@ -207,6 +208,9 @@ const samples: Record<string, Sample> = {
   },
   'system.checkFirmware /api/system/upgrade/check_fw': { run: (c) => c.system.checkFirmware(), path: '/api/system/upgrade/check_fw', body: undefined, result: { verified: true } },
   'system.checkDashboard /api/system/upgrade/check_ui': { run: (c) => c.system.checkDashboard(), path: '/api/system/upgrade/check_ui', body: undefined, result: { verified: true } },
+  'system.installFirmware /api/system/upgrade/install_fw': { run: (c) => c.system.installFirmware(), path: '/api/system/upgrade/install_fw', body: undefined, result: { acknowledged: true } },
+  'system.activateDashboard /api/system/upgrade/install_ui': { run: (c) => c.system.activateDashboard(), path: '/api/system/upgrade/install_ui', body: undefined, result: undefined },
+  'system.rebootIntoUsbMode /api/system/upgrade/usbmode': { run: (c) => c.system.rebootIntoUsbMode(), path: '/api/system/upgrade/usbmode', body: undefined, result: { acknowledged: true } },
   'system.reboot /api/system/reboot': { run: (c) => c.system.reboot(), path: '/api/system/reboot', body: undefined, result: { acknowledged: true } },
   'system.shutdown /api/system/shutdown': { run: (c) => c.system.shutdown(), path: '/api/system/shutdown', body: undefined, result: { acknowledged: true } },
   'keys.create /api/keymgmt/create': {
@@ -380,6 +384,9 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'system.uploadDashboard': 'system:upgrade',
   'system.checkFirmware': 'system:upgrade',
   'system.checkDashboard': 'system:upgrade',
+  'system.installFirmware': 'system:upgrade',
+  'system.activateDashboard': 'system:upgrade',
+  'system.rebootIntoUsbMode': 'system:upgrade',
   'system.reboot': 'system:config',
   'system.shutdown': 'system:shutdown',
   'keys.create': 'keymgmt:gen',
@@ -424,12 +431,15 @@ const FRESH_DEVICE_OPERATIONS = new Set([
   'system.uploadDashboard',
   'system.checkFirmware',
   'system.checkDashboard',
+  'system.installFirmware',
+  'system.activateDashboard',
+  'system.rebootIntoUsbMode',
   'system.reboot',
 ]);
 
 // Operations after which the device closes the connection and restarts
 // (REQ-API-013): firmware install, reboot, shutdown, wipe, USB mode.
-const RESTART_OPERATIONS = new Set(['system.reboot', 'system.shutdown']);
+const RESTART_OPERATIONS = new Set(['system.installFirmware', 'system.rebootIntoUsbMode', 'system.reboot', 'system.shutdown']);
 
 const operations = ALL_OPERATIONS.map((spec) => ({ spec, key: `${spec.name} ${spec.path}` }));
 const isLoginStep = (name: string): boolean => name === 'auth.challenge' || name === 'auth.login';

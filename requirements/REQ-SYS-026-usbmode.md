@@ -3,7 +3,7 @@ id: REQ-SYS-026
 title: Reboot into USB mode
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point §5; start_point M3.3; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-api-doc
 depends_on: ["REQ-API-013", "REQ-SYS-017"]
 supersedes: null
@@ -23,8 +23,8 @@ way the device leaves the network, so the call is its own and is treated as
 a restart. Introduced in M3.
 
 **Acceptance criteria:**
-- [ ] The scope used is `system:upgrade`.
-- [ ] A dropped connection after the request is handled per REQ-API-013.
-- [ ] A 406 and a 409 raise their error classes.
+- [x] The scope used is `system:upgrade`.
+- [x] A dropped connection after the request is handled per REQ-API-013.
+- [x] A 406 and a 409 raise their error classes.
 - [ ] (M3B) attended and disruptive: exercised only if the user decides to;
       what the device then presents over USB is recorded.
