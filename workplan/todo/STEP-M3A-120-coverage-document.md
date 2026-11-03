@@ -5,7 +5,7 @@ milestone: M3A
 implements: ["REQ-API-014"]
 traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#10-milestones"]
-depends_on: ["STEP-M3A-010", "STEP-M3A-020", "STEP-M3A-030", "STEP-M3A-040", "STEP-M3A-050", "STEP-M3A-060", "STEP-M3A-070", "STEP-M3A-080", "STEP-M3A-090", "STEP-M3A-100", "STEP-M3A-110"]
+depends_on: ["STEP-M3A-010", "STEP-M3A-020", "STEP-M3A-040", "STEP-M3A-050", "STEP-M3A-060", "STEP-M3A-070", "STEP-M3A-080", "STEP-M3A-090", "STEP-M3A-100", "STEP-M3A-110"]
 evidence:
   commits: []
   tests: []
@@ -34,6 +34,11 @@ cancelled: null
   is 58. A second check that every public call named in the document
   exists in the surface snapshot.
 - README links the document from the status paragraph.
+- STEP-M3A-030 was removed from the dependencies on 2026-11-03: it waits
+  for the re-approval of REQ-SYS-013, and the document can name the two
+  calls it adds (`system.wipe`, `auth.changePassphrase`) under
+  `postSystemConfig` as landing with that step. STEP-M3A-130 still needs
+  030 through the A-gate condition.
 
 **Definition of done**
 - [ ] `docs/COVERAGE.md` with all 58 rows, variants grouped, exclusions
