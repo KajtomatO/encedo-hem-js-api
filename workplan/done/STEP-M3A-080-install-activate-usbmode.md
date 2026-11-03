@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#4-public-api--conventions"]
 depends_on: ["STEP-M3A-010"]
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["559c30b"]
+  tests: ["verifies: REQ-SYS-022 (tests/unit/system-install.test.ts, tests/unit/conformance.test.ts)", "verifies: REQ-SYS-025 (tests/unit/system-install.test.ts, tests/unit/conformance.test.ts)", "verifies: REQ-SYS-026 (tests/unit/system-install.test.ts, tests/unit/conformance.test.ts)"]
+  notes: "npm run check on 2026-11-03: 121 files, 2775 tests passed in Node v24.21.0 and headless Chromium (2713 before). Surface snapshot: 3 additions, nothing changed (SystemApi.installFirmware/activateDashboard/rebootIntoUsbMode). Install and USB mode are restart-class (invokeRestart: dropped connection resolves, token cache emptied); activation answers normally and keeps the cache; all three scope system:upgrade and fresh-optional; install and activation mass-storage only. A test shows upload and check never call install. REQ-API-013 box 1 still waits for wipe (STEP-M3A-030). The (M3B) boxes stay open."
 reopened: []
 cancelled: null
 ---
@@ -33,13 +33,13 @@ cancelled: null
   the README shows the sequence instead.
 
 **Definition of done**
-- [ ] Each call: method, path, scope, fresh-optional; 406 and 409 mappings;
+- [x] Each call: method, path, scope, fresh-optional; 406 and 409 mappings;
       install and USB mode resolve on a dropped connection and empty the
       token cache; activation resolves on 200 only.
-- [ ] Each operation has unit tests asserting method, path, headers, body
+- [x] Each operation has unit tests asserting method, path, headers, body
       and response mapping (Node 24 and the browser run), and TSDoc stating
       scope and milestone (`Introduced in M3.`) and the mass-storage note.
-- [ ] `implements:` and `verifies:` tags exist for the REQs above; the
+- [x] `implements:` and `verifies:` tags exist for the REQs above; the
       non-`(M3B)` acceptance boxes this step closes are ticked in the REQ
       files (revision bumped).
-- [ ] `npm run surface:update` adds entries only; `npm run check` passes.
+- [x] `npm run surface:update` adds entries only; `npm run check` passes.
