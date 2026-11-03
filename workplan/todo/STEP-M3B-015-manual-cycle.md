@@ -17,10 +17,12 @@ cancelled: null
 **Goal:** The user has run `scripts/m3b-cycle.mjs` against the device they chose; its log settles the device criteria of wipe, provisioning, fresh-device mode, the master role and the dropped-connection reports.
 
 **Notes:**
-- Attended and destructive: the script wipes the device (twice when it
-  starts initialised), provisions it with new passphrases, creates a key,
-  signs, logs in as master, and wipes again; after the final wipe the
-  device serves plain HTTP only until STEP-M3B-020 restores HTTPS.
+- Attended and destructive: the script starts from a factory-fresh device
+  (it stops on an initialised one; the user wipes it beforehand by other
+  means — user decision 2026-11-03), provisions it with new passphrases,
+  creates a key, signs, logs in as master, wipes, and offers the TLS
+  recovery and a reboot (phase F) so the device serves HTTPS again; when
+  phase F is skipped the device serves plain HTTP only until STEP-M3B-020.
 - The user runs it (`npm run build && node scripts/m3b-cycle.mjs`); the
   log `tmp/m3b-cycle.log` is the evidence. Claude reads the log, records
   the findings next to the `(M3B)` boxes of REQ-SYS-016, REQ-SYS-017,

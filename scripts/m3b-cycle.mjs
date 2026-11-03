@@ -1,16 +1,15 @@
 #!/usr/bin/env node
-// Manual M3B cycle on a device you name: (wipe first, if the device is
-// initialised) → check-in → provisioning → key creation → signing → master
-// login → wipe → TLS recovery through the Encedo provisioning cloud and a
-// reboot, so the device serves HTTPS again. Every phase is announced and
-// confirmed; both wipes need the word WIPE typed in. Nothing here runs
-// automatically.
+// Manual M3B cycle on a factory-fresh device you name: check-in →
+// provisioning → key creation → signing → master login → wipe → TLS
+// recovery through the Encedo provisioning cloud and a reboot, so the
+// device serves HTTPS again. It never wipes first: an initialised device
+// makes it stop. Every phase is announced and confirmed; the wipe needs the
+// word WIPE typed in. Nothing here runs automatically.
 //
 // Usage: npm run build && node scripts/m3b-cycle.mjs [--url https://…] [--insecure]
 //   EHEM_TEST_URL                device URL (or --url)
 //   EHEM_TEST_INSECURE=1         accept the device certificate without verification (or --insecure)
 //   EHEM_TEST_CACERT=FILE        verify the device certificate against this CA file
-//   EHEM_TEST_PASSPHRASE         current user passphrase (prompted when unset)
 //   EHEM_CYCLE_USER_PASSPHRASE   user passphrase for the new provisioning (prompted when unset)
 //   EHEM_CYCLE_MASTER_PASSPHRASE master passphrase for the new provisioning (prompted when unset)
 //
@@ -96,7 +95,7 @@ async function main() {
   const url = option('--url') ?? process.env.EHEM_TEST_URL;
   if (!url) throw new Error('give the device URL with --url or EHEM_TEST_URL');
   log(`M3B cycle against ${url}; log file ${LOG}`);
-  log('Phases: A capture config and wipe (only if initialised) · B check-in and provisioning · C key creation and signing · D master login · E wipe · F TLS recovery and reboot');
+  log('Phases: A the device as found (must be factory-fresh) · B check-in and provisioning · C key creation and signing · D master login · E wipe · F TLS recovery and reboot');
 
   // ---- Phase A: the device as found
   let status = await client(url).system.status();
@@ -104,44 +103,18 @@ async function main() {
   const version = await client(url).system.version();
   log(`version: hwv="${version.hwv}" fwv="${version.fwv}"`);
 
-  let defaults = { user: 'owner', email: 'owner@example.com', hostname: 'my.ence.do', origin: '*', trustedTime: true, trustedBackend: true, allowKeysearch: true };
+  const defaults = { user: 'owner', email: 'owner@example.com', hostname: 'my.ence.do', origin: '*', trustedTime: true, trustedBackend: true, allowKeysearch: true };
   let storageDefaults;
-  let deviceUrl = url;
+  const deviceUrl = url;
 
   if (status.initialised) {
-    log('Phase A: the device is initialised. Initialisation needs a factory-fresh device, so it has to be wiped first.');
-    const current = await secret('Current user passphrase', 'EHEM_TEST_PASSPHRASE');
-    const hem = client(url, { passphrase: current });
-    const config = await hem.system.config();
-    defaults = {
-      user: config.user,
-      email: config.email,
-      hostname: config.hostname,
-      origin: config.origin,
-      trustedTime: config.trustedTime,
-      trustedBackend: config.trustedBackend,
-      allowKeysearch: config.allowKeysearch,
-    };
-    if (config.storageMode !== undefined || config.storageDisk0Size !== undefined) {
-      storageDefaults = { ip: config.ip, storageMode: config.storageMode, storageDisk0Size: config.storageDisk0Size, dnsd: config.dnsd };
-    }
-    log(`captured configuration: ${JSON.stringify({ ...defaults, storage: storageDefaults ?? null, ctx: config.ctx })}`);
-    const keysBefore = await hem.keys.list();
-    log(`keys on the device before the wipe: ${keysBefore.total}`);
-    if (!(await confirmWipe('WIPE THIS DEVICE NOW (every key and the configuration are erased)'))) {
-      log('wipe skipped; the cycle cannot continue on an initialised device');
-      return;
-    }
-    const started = Date.now();
-    const wiped = await hem.system.wipe();
-    log(`system.wipe resolved: acknowledged=${wiped.acknowledged} after ${Date.now() - started} ms`);
-    deviceUrl = await ask('URL of the device after the wipe (a wipe may remove its TLS material)', url);
-    status = await waitForDevice(deviceUrl);
-  } else {
-    log('Phase A: the device is factory-fresh; nothing to wipe.');
-    if (await confirm('Does this device have mass storage (ip, storage mode, disk 0 size and dnsd are then required)?')) {
-      storageDefaults = { ip: '192.168.7.1/24', storageMode: undefined, storageDisk0Size: undefined, dnsd: false };
-    }
+    log('Phase A: the device is initialised. This cycle starts from a factory-fresh device and never wipes first: wipe it yourself (hem-tool wipe-device, or system.wipe) and run again.');
+    process.exitCode = 2;
+    return;
+  }
+  log('Phase A: the device is factory-fresh.');
+  if (status.storage !== undefined || (await confirm('Does this device have mass storage (ip, storage mode, disk 0 size and dnsd are then required)?'))) {
+    storageDefaults = { ip: '192.168.7.1/24', storageMode: undefined, storageDisk0Size: undefined, dnsd: false };
   }
 
   // ---- Phase B: check-in and provisioning
