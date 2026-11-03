@@ -3,7 +3,7 @@ id: REQ-SYS-032
 title: TLS recovery through the provisioning cloud
 status: approved
 priority: should
-revision: 2
+revision: 3
 source: user decision 2026-11-03 ("refer to hem-tool recovery"); https://github.com/KajtomatO/encedo-hem-c-api; https://github.com/KajtomatO/encedo-hem-tool; ref/api/hem-api-1.2.2.yaml
 depends_on: ["REQ-SYS-018", "REQ-SYS-014", "REQ-SYS-029", "REQ-AUTH-016"]
 supersedes: null
@@ -39,14 +39,14 @@ a certificate file. Introduced after the M3A gate (user decision
 2026-11-03).
 
 **Acceptance criteria:**
-- [ ] `TlsRecoveryRelay` has one call, `obtainBundle(genuine)`, with a
+- [x] `TlsRecoveryRelay` has one call, `obtainBundle(genuine)`, with a
       default implementation for the Encedo endpoint and a configurable
       URL; a reply that is not a JSON object with `crt` is `HemRelayError`.
-- [ ] `system.recoverTls()` runs attestation → relay → configuration write
+- [x] `system.recoverTls()` runs attestation → relay → configuration write
       with the bundle verbatim (no field is dropped, renamed or
       re-encoded), scope `system:config`, and returns `{ rebootRequired }`;
       it works on an `http:` client and does not reboot by itself.
-- [ ] With in-memory fakes, the bundle the relay returned is the `tls`
+- [x] With in-memory fakes, the bundle the relay returned is the `tls`
       value the device received, byte for byte.
 - [ ] (M3B) attended: after the wipe of the cycle, the recovery restores
       HTTPS on the development device after a reboot, as hem-tool does.

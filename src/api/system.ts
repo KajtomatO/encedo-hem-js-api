@@ -9,6 +9,7 @@
 import { bytesToBase64 } from '../codec/base64.js';
 import { HemAbortError, HemError, HemOperationFailedError, HemProtocolError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
 import type { CheckinRelay } from '../relay/checkin.js';
+import { type TlsRecoveryRelay, isTlsBundleObject } from '../relay/tls-recovery.js';
 import { guardRelay, isString } from '../relay/http.js';
 import { type BodySource, type CallOptions, MAX_TIMER_MS, bodyBytes } from '../transport/transport.js';
 import {
@@ -130,6 +131,12 @@ export const SYSTEM_TLS_IMPORT: OperationSpec = {
   // A fresh device answers with an empty body; an initialised one with the update result.
   required: [],
   emptyResponse: true,
+};
+
+/** The install leg of TLS recovery: the cloud's bundle, verbatim, on the configuration write. */
+export const SYSTEM_TLS_RECOVER: OperationSpec = {
+  ...SYSTEM_TLS_IMPORT,
+  name: 'system.recoverTls',
 };
 
 export const SYSTEM_SELFTEST: OperationSpec = {
@@ -298,6 +305,7 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
   SYSTEM_CONFIG_WRITE,
   SYSTEM_CSR,
   SYSTEM_TLS_IMPORT,
+  SYSTEM_TLS_RECOVER,
   SYSTEM_WIPE,
   SYSTEM_SELFTEST,
   SYSTEM_ATTESTATION,
@@ -887,6 +895,26 @@ export interface SystemApi {
   importTls(material: TlsCertificate | TlsBundle, options?: CallOptions): Promise<TlsImportResult>;
 
   /**
+   * Restore the TLS material of a device that has none — the state after a
+   * wipe, when the device serves plain HTTP only and a certificate alone
+   * cannot help. The device's attestation token is presented to the
+   * client's TLS-recovery relay (by default the Encedo provisioning cloud),
+   * and the bundle it issues, whose private key is encrypted to the
+   * device's secure element, is written to the device exactly as received.
+   * The device serves HTTPS after a reboot, which this call leaves to you
+   * ({@link SystemApi.reboot}). Use it on the device's `http:` URL; on a
+   * factory-fresh device the write is sent without a token.
+   *
+   * Device calls: `GET /api/system/config/attestation`, then
+   * `POST /api/system/config` with `{tls: <bundle>}`.
+   *
+   * @throws HemUnsupportedError when the client has no TLS-recovery relay, or the hardware has no secure element.
+   * @throws HemRelayError when the cloud answers with an error or no usable bundle.
+   * @remarks Token scope: `system:config`. Introduced in M3.
+   */
+  recoverTls(options?: CallOptions): Promise<TlsImportResult>;
+
+  /**
    * Run the device's full self-test suite synchronously and return its
    * results and the key-repository statistics. It re-runs every check and
    * updates the latched fault state that {@link SystemApi.status} reports;
@@ -1108,11 +1136,13 @@ export interface SystemApi {
 export class SystemApiImpl implements SystemApi {
   readonly #context: BindingContext;
   readonly #relay: CheckinRelay | null;
+  readonly #tlsRecovery: TlsRecoveryRelay | null;
 
   /** @internal */
-  constructor(context: BindingContext, checkinRelay: CheckinRelay | null) {
+  constructor(context: BindingContext, checkinRelay: CheckinRelay | null, tlsRecoveryRelay: TlsRecoveryRelay | null = null) {
     this.#context = context;
     this.#relay = checkinRelay;
+    this.#tlsRecovery = tlsRecoveryRelay;
   }
 
   // implements: REQ-SYS-003
@@ -1243,6 +1273,18 @@ export class SystemApiImpl implements SystemApi {
   async importTls(material: TlsCertificate | TlsBundle, options?: CallOptions): Promise<TlsImportResult> {
     const spec = SYSTEM_TLS_IMPORT;
     const r = await invoke(this.#context, spec, { body: { tls: tlsBody(material) } }, options);
+    return { rebootRequired: optional(readBoolean, spec, r, 'reboot_required') === true };
+  }
+
+  // implements: REQ-SYS-032
+  async recoverTls(options?: CallOptions): Promise<TlsImportResult> {
+    const spec = SYSTEM_TLS_RECOVER;
+    const relay = this.#tlsRecovery;
+    if (!relay) throw new HemUnsupportedError(`${spec.name}: no TLS-recovery relay is configured`, { operation: spec.name });
+    const { genuine } = await this.attestation(options);
+    const bundle = await guardRelay('relay.tlsRecovery', () => relay.obtainBundle(genuine, { signal: options?.signal }), isTlsBundleObject);
+    // Verbatim: the bundle's key is encrypted to the secure element and must reach the device byte for byte.
+    const r = await invoke(this.#context, spec, { body: { tls: bundle } }, options);
     return { rebootRequired: optional(readBoolean, spec, r, 'reboot_required') === true };
   }
 

@@ -2,7 +2,7 @@
 // so a new operation without an entry in the sample table fails the coverage check.
 import { describe, expect, it } from 'vitest';
 import { ALL_OPERATIONS } from '../../src/api/operations.js';
-import { type HemClient, HemTlsRequiredError, HemUnauthenticatedError, HemValidationError } from '../../src/index.js';
+import { type HemClient, type HemClientOptions, HemTlsRequiredError, HemUnauthenticatedError, HemValidationError } from '../../src/index.js';
 import { loggedInClient, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch, type RecordedRequest } from '../support/fake-fetch.js';
 import { claimsOf, fakeToken, issueToken, vectorChallenge } from '../support/login.js';
@@ -24,6 +24,13 @@ const CONFIG_RESULT = {
 const EPK = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
 const APP_TOKEN = fakeToken({ sub: 'YXBw', exp: v.iat + 900 });
 const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
+/** The cloud bundle the fake TLS-recovery relay returns; it must reach the device verbatim. */
+const BUNDLE = { emp: 'AQ==', key: 'k.k', crt: 'AQI=', extra: 1 };
+const TLS_RECOVERY_RELAY = { obtainBundle: () => Promise.resolve(BUNDLE) };
+
+/** A logged-in client for the conformance runs: relays that touch the cloud are replaced. */
+const conformanceClient = (fake: FakeFetch, extra: Partial<HemClientOptions> = {}): HemClient => loggedInClient(fake, { tlsRecoveryRelay: TLS_RECOVERY_RELAY, ...extra });
+
 const PROVISION_CONFIG = { user: 'u', email: 'e@x', hostname: 'h', origin: '*', trustedTime: true, trustedBackend: false, allowKeysearch: true };
 const SELFTEST = { fls_state: 0, selftest_ts: 5, repo_stats: { total: 1, deleted: 0, invalid: 0, fragmented: 0, freeslots: 9 } };
 const ENTRY = { kid: KID, created: 1, type: 'PKEY,AES256', label: 'k', updated: 2 };
@@ -211,6 +218,7 @@ const samples: Record<string, Sample> = {
   'system.installFirmware /api/system/upgrade/install_fw': { run: (c) => c.system.installFirmware(), path: '/api/system/upgrade/install_fw', body: undefined, result: { acknowledged: true } },
   'system.activateDashboard /api/system/upgrade/install_ui': { run: (c) => c.system.activateDashboard(), path: '/api/system/upgrade/install_ui', body: undefined, result: undefined },
   'system.rebootIntoUsbMode /api/system/upgrade/usbmode': { run: (c) => c.system.rebootIntoUsbMode(), path: '/api/system/upgrade/usbmode', body: undefined, result: { acknowledged: true } },
+  'system.recoverTls /api/system/config': { run: (c) => c.system.recoverTls(), path: '/api/system/config', body: { tls: BUNDLE }, result: { rebootRequired: true } },
   'system.wipe /api/system/config': { run: (c) => c.system.wipe(), path: '/api/system/config', body: { wipeout: true }, result: { acknowledged: true } },
   'auth.changePassphrase /api/system/config': {
     run: (c) => c.auth.changePassphrase('another passphrase'),
@@ -394,6 +402,7 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'system.installFirmware': 'system:upgrade',
   'system.activateDashboard': 'system:upgrade',
   'system.rebootIntoUsbMode': 'system:upgrade',
+  'system.recoverTls': 'system:config',
   'system.wipe': 'system:config',
   'auth.changePassphrase': 'system:config',
   'system.reboot': 'system:config',
@@ -434,6 +443,7 @@ const FRESH_DEVICE_OPERATIONS = new Set([
   'system.updateConfig',
   'system.generateCsr',
   'system.importTls',
+  'system.recoverTls',
   'system.selftest',
   'system.attestation',
   'system.uploadFirmware',
@@ -471,7 +481,7 @@ describe('every operation', () => {
   it.each(operations)('$key: method, path, headers, body and response mapping', async ({ spec, key }) => {
     const sample = samples[key] as Sample;
     const fake = device();
-    const result = await sample.run(loggedInClient(fake));
+    const result = await sample.run(conformanceClient(fake));
     const request = requestOf(fake, spec.method, sample.path, spec.name);
 
     expect(request.url.href).toBe(`https://my.ence.do${sample.path}`);
@@ -496,7 +506,7 @@ describe('scopes', () => {
   // verifies: REQ-AUTH-005
   it.each(operations.filter((o) => o.spec.scope !== null))('$key requests the scope listed in ARCHITECTURE.md §6', async ({ spec, key }) => {
     const fake = device();
-    await (samples[key] as Sample).run(loggedInClient(fake));
+    await (samples[key] as Sample).run(conformanceClient(fake));
     // The read-write unlock is the one path variant whose scope differs from its sibling's.
     const expected = key === 'storage.unlock /api/storage/unlock/rw' ? 'storage:disk1:rw' : ARCHITECTURE_SCOPES[spec.name];
     expect(loginScopes(fake)).toEqual([expected]);
@@ -517,7 +527,7 @@ describe('public operations with tokens cached', () => {
   // verifies: REQ-AUTH-012
   it.each(operations.filter((o) => o.spec.scope === null))('$key carries no Authorization header', async ({ spec, key }) => {
     const fake = device();
-    const client = loggedInClient(fake);
+    const client = conformanceClient(fake);
     await client.keys.list();
     await client.crypto.hmac({ kid: KID, msg: Uint8Array.from([1]) });
     const before = fake.requests.length;
@@ -537,8 +547,10 @@ describe('factory-fresh device', () => {
 
   // verifies: REQ-SYS-017
   it.each(operations.filter((o) => o.spec.freshDevice))('$key goes without a token and without a login when the device is not initialised', async ({ spec, key }) => {
-    const fake = device().on('GET', '/api/system/status', { body: { ...STATUS, inited: false } });
-    await (samples[key] as Sample).run(loggedInClient(fake));
+    // Two probes: an operation made of two fresh-optional calls (TLS recovery) asks twice.
+    const fresh = { body: { ...STATUS, inited: false } };
+    const fake = device().on('GET', '/api/system/status', fresh, fresh);
+    await (samples[key] as Sample).run(conformanceClient(fake));
     expect(loginScopes(fake)).toEqual([]);
     const request = requestOf(fake, spec.method, (samples[key] as Sample).path, spec.name);
     expect(request.headers['authorization']).toBeUndefined();
@@ -554,7 +566,7 @@ describe('restart operations', () => {
   // verifies: REQ-API-013
   it.each(operations.filter((o) => o.spec.restarts))('$key resolves when the connection drops after the request, and empties the token cache', async ({ spec, key }) => {
     const fake = device().on(spec.method, (samples[key] as Sample).path, new Error('socket hang up'));
-    const client = loggedInClient(fake);
+    const client = conformanceClient(fake);
     await client.keys.list();
     expect(await (samples[key] as Sample).run(client)).toEqual({ acknowledged: false });
     if (spec.name === 'system.wipe') {
@@ -577,7 +589,7 @@ describe('plain HTTP', () => {
   // verifies: REQ-NET-003
   it.each(operations.filter((o) => !isLoginStep(o.spec.name)))('$key on an http: client', async ({ spec, key }) => {
     const fake = device();
-    const client = loggedInClient(fake, { url: 'http://192.168.7.1' });
+    const client = conformanceClient(fake, { url: 'http://192.168.7.1' });
     const outcome = await (samples[key] as Sample).run(client).then(
       () => 'sent',
       (error: unknown) => error,
@@ -705,7 +717,7 @@ describe('documented limits', () => {
   // verifies: REQ-API-005
   it.each(LIMITS)('$name: the first value past the limit is refused with zero fetch calls, the boundary value is sent', async ({ parameter, atLimit, pastLimit }) => {
     const fake = device();
-    const client = loggedInClient(fake);
+    const client = conformanceClient(fake);
     const error = await pastLimit(client).then(() => undefined, (e: unknown) => e);
     expect(error).toBeInstanceOf(HemValidationError);
     expect((error as HemValidationError).parameter).toBe(parameter);

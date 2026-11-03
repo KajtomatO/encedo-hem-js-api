@@ -177,6 +177,13 @@ plain HTTP, which a device without TLS material needs, and the new
 material is served after a reboot. Changing `storageDisk0Size` reformats
 the storage.
 
+A wiped device has no TLS material and serves plain HTTP only;
+`hem.system.recoverTls()` restores it the way hem-tool's recovery does:
+the device's attestation token goes to the Encedo provisioning cloud
+(`tlsRecoveryRelay` replaces it), the bundle it issues, with the private
+key encrypted to the secure element, is written to the device unchanged,
+and a reboot brings HTTPS back.
+
 `hem.auth.changePassphrase(newPassphrase)` rotates the device's user key to
 the one derived from the new passphrase, as Encedo Manager does; afterwards
 the client logs in with it. `hem.system.wipe()` erases every key and the

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Manual M3B cycle on a device you name: (wipe first, if the device is
 // initialised) → check-in → provisioning → key creation → signing → master
-// login → wipe. Every phase is announced and confirmed; both wipes need the
-// word WIPE typed in. Nothing here runs automatically.
+// login → wipe → TLS recovery through the Encedo provisioning cloud and a
+// reboot, so the device serves HTTPS again. Every phase is announced and
+// confirmed; both wipes need the word WIPE typed in. Nothing here runs
+// automatically.
 //
 // Usage: npm run build && node scripts/m3b-cycle.mjs [--url https://…] [--insecure]
 //   EHEM_TEST_URL                device URL (or --url)
@@ -94,7 +96,7 @@ async function main() {
   const url = option('--url') ?? process.env.EHEM_TEST_URL;
   if (!url) throw new Error('give the device URL with --url or EHEM_TEST_URL');
   log(`M3B cycle against ${url}; log file ${LOG}`);
-  log('Phases: A capture config and wipe (only if initialised) · B check-in and provisioning · C key creation and signing · D master login · E wipe');
+  log('Phases: A capture config and wipe (only if initialised) · B check-in and provisioning · C key creation and signing · D master login · E wipe · F TLS recovery and reboot');
 
   // ---- Phase A: the device as found
   let status = await client(url).system.status();
@@ -224,8 +226,39 @@ async function main() {
   const startedWipe = Date.now();
   const wiped = await user.system.wipe();
   log(`system.wipe resolved: acknowledged=${wiped.acknowledged} after ${Date.now() - startedWipe} ms`);
-  const after = await waitForDevice(await ask('URL of the device after the wipe', deviceUrl));
-  log(`after the wipe: initialised=${after.initialised} clockSet=${after.clockSet}`);
+  const afterUrl = await ask('URL of the device after the wipe', deviceUrl);
+  const after = await waitForDevice(afterUrl);
+  log(`after the wipe: initialised=${after.initialised} clockSet=${after.clockSet} https=${after.https ?? 'n/a'}`);
+
+  // ---- Phase F: TLS recovery, the way hem-tool's recovery does it
+  log('Phase F: restore the TLS material through the Encedo provisioning cloud (attestation → api.encedo.com/domain/register/my → config write), then reboot.');
+  if (after.https === true) {
+    log('the device still serves HTTPS (the wipe kept its TLS material); nothing to recover');
+  } else if (await confirm('Recover the TLS material now (needs outbound HTTPS to api.encedo.com)?')) {
+    const bare = client(afterUrl);
+    if (!after.clockSet) {
+      const checkin = await bare.system.checkin();
+      log(`system.checkin: status=${checkin.status}`);
+    }
+    const startedRecover = Date.now();
+    const recovered = await bare.system.recoverTls();
+    log(`system.recoverTls: rebootRequired=${recovered.rebootRequired} in ${Date.now() - startedRecover} ms`);
+    if (recovered.rebootRequired && (await confirm('Reboot the device now so it serves the new material?'))) {
+      const rebooted = await bare.system.reboot();
+      log(`system.reboot: acknowledged=${rebooted.acknowledged}`);
+      const back = await waitForDevice(afterUrl);
+      log(`after the reboot: https=${back.https ?? 'n/a'} (reported only when asked over plain HTTP)`);
+      const httpsUrl = await ask('HTTPS URL to probe', afterUrl.replace(/^http:/, 'https:'));
+      try {
+        const over = await client(httpsUrl).system.status({ timeoutMs: 10_000 });
+        log(`HTTPS probe at ${httpsUrl}: answered, uptime=${over.uptime}s — recovered`);
+      } catch (error) {
+        log(`HTTPS probe at ${httpsUrl} failed: ${describeError(error)} (use --insecure if the certificate is not trusted here)`);
+      }
+    }
+  } else {
+    log('recovery skipped; the device serves plain HTTP only — run hem-tool recovery or this phase later');
+  }
   log(`cycle complete in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
 

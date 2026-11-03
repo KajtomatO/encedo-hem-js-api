@@ -153,6 +153,7 @@ DeviceConfig.updatedAt	readonly updatedAt:number
 DeviceConfig.user	readonly user:string
 ENCEDO_CHECKIN_URL	export declare const ENCEDO_CHECKIN_URL="https://api.encedo.com/checkin"
 ENCEDO_NOTIFY_URL	export declare const ENCEDO_NOTIFY_URL="https://api.encedo.com/notify"
+ENCEDO_TLS_REGISTER_URL	export declare const ENCEDO_TLS_REGISTER_URL="https://api.encedo.com/domain/register/my"
 EcdhParams	export interface EcdhParams
 EcdhParams.alg	alg?:HashAlgorithm|undefined
 EcdhParams.kid	kid:string
@@ -186,6 +187,14 @@ EncedoPairingRelayOptions	export interface EncedoPairingRelayOptions
 EncedoPairingRelayOptions.fetch	fetch?:FetchFunction|undefined
 EncedoPairingRelayOptions.timeoutMs	timeoutMs?:number|undefined
 EncedoPairingRelayOptions.url	url?:string|undefined
+EncedoTlsRecoveryRelay	export declare class EncedoTlsRecoveryRelay implements TlsRecoveryRelay
+EncedoTlsRecoveryRelay.constructor	constructor(options?:EncedoTlsRecoveryRelayOptions)
+EncedoTlsRecoveryRelay.obtainBundle	obtainBundle(genuine:string,options?:RelayCallOptions):Promise<TlsBundleObject>
+EncedoTlsRecoveryRelay.url	readonly url:string
+EncedoTlsRecoveryRelayOptions	export interface EncedoTlsRecoveryRelayOptions
+EncedoTlsRecoveryRelayOptions.fetch	fetch?:FetchFunction|undefined
+EncedoTlsRecoveryRelayOptions.timeoutMs	timeoutMs?:number|undefined
+EncedoTlsRecoveryRelayOptions.url	url?:string|undefined
 EncryptParams	export interface EncryptParams
 EncryptParams.aad	aad?:Uint8Array|undefined
 EncryptParams.alg	alg:CipherAlgorithm
@@ -244,6 +253,7 @@ HemClientOptions.now	now?:Clock|undefined
 HemClientOptions.pairingRelay	pairingRelay?:PairingRelay|null|undefined
 HemClientOptions.passphrase	passphrase?:string|undefined
 HemClientOptions.timeoutMs	timeoutMs?:number|undefined
+HemClientOptions.tlsRecoveryRelay	tlsRecoveryRelay?:TlsRecoveryRelay|null|undefined
 HemClientOptions.tokenLifetimeSeconds	tokenLifetimeSeconds?:number|undefined
 HemClientOptions.url	url:string|URL
 HemDeviceError	export declare class HemDeviceError extends HemError
@@ -565,6 +575,7 @@ SystemApi.installFirmware	installFirmware(options?:CallOptions):Promise<RestartR
 SystemApi.postCheckin	postCheckin(checked:string,options?:CallOptions):Promise<CheckinResult>
 SystemApi.reboot	reboot(options?:CallOptions):Promise<RestartResult>
 SystemApi.rebootIntoUsbMode	rebootIntoUsbMode(options?:CallOptions):Promise<RestartResult>
+SystemApi.recoverTls	recoverTls(options?:CallOptions):Promise<TlsImportResult>
 SystemApi.selftest	selftest(options?:CallOptions):Promise<SelftestResult>
 SystemApi.shutdown	shutdown(options?:CallOptions):Promise<RestartResult>
 SystemApi.status	status(options?:CallOptions):Promise<SystemStatus>
@@ -605,10 +616,13 @@ TlsBundle	export interface TlsBundle
 TlsBundle.crt	crt:Uint8Array
 TlsBundle.emp	emp:Uint8Array
 TlsBundle.key	key:string
+TlsBundleObject	export type TlsBundleObject=Readonly<Record<string,unknown>>&{readonly crt:string;}
 TlsCertificate	export interface TlsCertificate
 TlsCertificate.crt	crt:Uint8Array
 TlsImportResult	export interface TlsImportResult
 TlsImportResult.rebootRequired	readonly rebootRequired:boolean
+TlsRecoveryRelay	export interface TlsRecoveryRelay
+TlsRecoveryRelay.obtainBundle	obtainBundle(genuine:string,options?:RelayCallOptions):Promise<TlsBundleObject>
 UpdateKeyParams	export interface UpdateKeyParams
 UpdateKeyParams.descr	descr:Uint8Array
 UpdateKeyParams.kid	kid:string

@@ -17,6 +17,7 @@ import { type SystemApi, SystemApiImpl } from './api/system.js';
 import { type ApprovalRelay, EncedoApprovalRelay } from './relay/approval.js';
 import { type CheckinRelay, EncedoCheckinRelay } from './relay/checkin.js';
 import { EncedoPairingRelay, type PairingRelay } from './relay/pairing.js';
+import { EncedoTlsRecoveryRelay, type TlsRecoveryRelay } from './relay/tls-recovery.js';
 import { type FetchFunction, Transport } from './transport/transport.js';
 
 /** Options of {@link HemClient}. */
@@ -62,6 +63,13 @@ export interface HemClientOptions {
    * disable the pairing operation (the three device calls still work).
    */
   pairingRelay?: PairingRelay | null | undefined;
+  /**
+   * Relay for TLS recovery (`system.recoverTls`). Default: an
+   * {@link EncedoTlsRecoveryRelay} for the Encedo provisioning cloud
+   * (`https://api.encedo.com/domain/register/my`) with the global `fetch`.
+   * Pass your own implementation, or `null` to disable recovery.
+   */
+  tlsRecoveryRelay?: TlsRecoveryRelay | null | undefined;
   /**
    * Passphrase for unattended login. It is used once, with the first login
    * challenge, to derive the login key (PBKDF2-HMAC-SHA256, 600 000
@@ -207,7 +215,9 @@ export class HemClient {
       options.pairingRelay === undefined ? new EncedoPairingRelay() : checkRelay(options.pairingRelay, 'pairingRelay', ['getKey', 'register', 'check', 'finalise']);
     auth = new AuthApiImpl(session, publicContext, context, options.mobileApproval !== undefined, recovery, approvalRelay, pairingRelay, now);
     this.auth = auth;
-    this.system = new SystemApiImpl(context, checkinRelay);
+    const tlsRecoveryRelay =
+      options.tlsRecoveryRelay === undefined ? new EncedoTlsRecoveryRelay() : checkRelay(options.tlsRecoveryRelay, 'tlsRecoveryRelay', ['obtainBundle']);
+    this.system = new SystemApiImpl(context, checkinRelay, tlsRecoveryRelay);
     this.keys = new KeysApiImpl(context);
     this.crypto = new CryptoApiImpl(context);
     this.logger = new LoggerApiImpl(context);

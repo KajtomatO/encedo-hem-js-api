@@ -65,6 +65,8 @@ export type { ApprovalDetails, ApprovalPoll, PendingApproval, WaitOptions } from
 export type { PairOptions, PairingOutcome, PairingWaitOptions, PendingPairing } from './auth/pairing.js';
 export { DEFAULT_PAIRING_POLL_INTERVAL_MS, DEFAULT_PAIRING_TIMEOUT_MS } from './auth/pairing.js';
 export { EncedoPairingRelay } from './relay/pairing.js';
+export { ENCEDO_TLS_REGISTER_URL, EncedoTlsRecoveryRelay } from './relay/tls-recovery.js';
+export type { EncedoTlsRecoveryRelayOptions, TlsBundleObject, TlsRecoveryRelay } from './relay/tls-recovery.js';
 export type { EncedoPairingRelayOptions, PairingCheck, PairingConfirmation, PairingHandle, PairingRegistration, PairingRelay } from './relay/pairing.js';
 export type { HemClientOptions, MobileApprovalOptions } from './client.js';
 export type {

@@ -172,6 +172,7 @@ describe('credential handling', () => {
       checkinRelay: null,
       approvalRelay: null,
       pairingRelay: null,
+      tlsRecoveryRelay: null,
       passphrase: 'p',
       mobileApproval: true,
       tokenLifetimeSeconds: 1,

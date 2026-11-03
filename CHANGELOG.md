@@ -19,7 +19,10 @@ unchanged; entries are only added.
 - **Administration:** `system.updateConfig` (general settings only; any
   other field is refused), `system.generateCsr`, `system.importTls`
   (certificate alone or full bundle; works over plain HTTP and on a
-  factory-fresh device), `auth.changePassphrase` (user-key rotation, the
+  factory-fresh device), `system.recoverTls` (TLS material from the Encedo
+  provisioning cloud through a replaceable `tlsRecoveryRelay`, written to
+  the device unchanged; added after the M3A gate, user decision
+  2026-11-03), `auth.changePassphrase` (user-key rotation, the
   proof computed as Encedo Manager does; the client then logs in with the
   new key), `system.wipe` (a call of its own; the client is logged out
   afterwards), `system.selftest`, `system.attestation`,
