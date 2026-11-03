@@ -639,8 +639,10 @@ strict sequence (D8). Scope comes from [BRIEF] §3–§5.
   library defaults `SECP*` keys to mode `ECDH`) added quirk 21 and left
   one `(M2B)` box of REQ-KEY-009 open for the user (the device derives no
   `SECP*` key). Release: 0.2.0 was tagged on 2026-10-28 but npm refused the
-  workflow's publish; the workflow now stages, a release candidate
-  0.2.1-rc.1 goes first (STEP-M2B-080) and 0.2.1 follows (STEP-M2B-090).
+  workflow's publish; the workflow now stages. The release candidate
+  0.2.1-rc.1 was staged from its tag, approved and installed from the
+  registry with provenance on 2026-11-03 (STEP-M2B-080); 0.2.1 follows
+  (STEP-M2B-090).
 - **M3A — full specification: implementation and unit tests.**
   Provisioning; config write with user-key rotation, TLS import, CSR and
   wipe; mobile-app pairing; attestation; firmware and dashboard upgrade;
