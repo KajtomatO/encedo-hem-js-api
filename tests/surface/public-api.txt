@@ -22,6 +22,14 @@ ApprovalRequestParams.scope	scope:string
 ApprovalSubmission	export interface ApprovalSubmission
 ApprovalSubmission.authreq	readonly authreq:string
 ApprovalSubmission.epk	readonly epk:string
+AttestationCertificate	export interface AttestationCertificate
+AttestationCertificate.crt	crt:Uint8Array
+AttestationCertificate.genuine	genuine:string
+AttestationMaterial	export interface AttestationMaterial
+AttestationMaterial.crt	readonly crt?:Uint8Array
+AttestationMaterial.csr	readonly csr?:string
+AttestationMaterial.genuine	readonly genuine:string
+AttestationMaterial.key	readonly key?:Uint8Array
 AuthApi	export interface AuthApi
 AuthApi.approvalRelay	readonly approvalRelay:ApprovalRelay|null
 AuthApi.approve	approve(scope:string,details?:ApprovalDetails,options?:WaitOptions):Promise<SessionInfo>
@@ -395,6 +403,12 @@ RedeemApprovalParams.authreply	authreply:string
 RedeemApprovalParams.scope	scope:string
 RelayCallOptions	export interface RelayCallOptions
 RelayCallOptions.signal	signal?:AbortSignal|undefined
+RepositoryStats	export interface RepositoryStats
+RepositoryStats.deleted	readonly deleted:number
+RepositoryStats.fragmented	readonly fragmented:number
+RepositoryStats.freeslots	readonly freeslots:number
+RepositoryStats.invalid	readonly invalid:number
+RepositoryStats.total	readonly total:number
 RestartResult	export interface RestartResult
 RestartResult.acknowledged	readonly acknowledged:boolean
 Role	export type Role={readonly kind:'user';}|{readonly kind:'master';}|{readonly kind:'app';readonly id:string;}
@@ -404,6 +418,16 @@ SearchKeysParams.descr	descr:Uint8Array
 SearchKeysParams.limit	limit?:number|undefined
 SearchKeysParams.match	match?:DescriptionMatch|undefined
 SearchKeysParams.offset	offset?:number|undefined
+SelftestResult	export interface SelftestResult
+SelftestResult.flsState	readonly flsState:number
+SelftestResult.katBusy	readonly katBusy?:boolean
+SelftestResult.lastEntropytestTs	readonly lastEntropytestTs?:number
+SelftestResult.lastFlsState	readonly lastFlsState?:number
+SelftestResult.lastKatTs	readonly lastKatTs?:number
+SelftestResult.lastSelftestTs	readonly lastSelftestTs?:number
+SelftestResult.repoStats	readonly repoStats:RepositoryStats
+SelftestResult.seState	readonly seState?:number
+SelftestResult.selftestTs	readonly selftestTs:number
 SessionInfo	export interface SessionInfo
 SessionInfo.expiresAt	readonly expiresAt:number
 SessionInfo.role	readonly role:Role|undefined
@@ -415,6 +439,7 @@ SignParams.kid	kid:string
 SignParams.msg	msg:Uint8Array
 SignatureAlgorithm	export type SignatureAlgorithm=(typeof SIGNATURE_ALGORITHMS)[number]
 SystemApi	export interface SystemApi
+SystemApi.attestation	attestation(options?:CallOptions):Promise<AttestationMaterial>
 SystemApi.checkin	checkin(options?:CallOptions):Promise<CheckinResult>
 SystemApi.config	config(options?:CallOptions):Promise<DeviceConfig>
 SystemApi.generateCsr	generateCsr(options?:CallOptions):Promise<CsrResult>
@@ -423,10 +448,12 @@ SystemApi.health	health(options?:CallOptions):Promise<HealthReport>
 SystemApi.importTls	importTls(material:TlsCertificate|TlsBundle,options?:CallOptions):Promise<TlsImportResult>
 SystemApi.postCheckin	postCheckin(checked:string,options?:CallOptions):Promise<CheckinResult>
 SystemApi.reboot	reboot(options?:CallOptions):Promise<RestartResult>
+SystemApi.selftest	selftest(options?:CallOptions):Promise<SelftestResult>
 SystemApi.shutdown	shutdown(options?:CallOptions):Promise<RestartResult>
 SystemApi.status	status(options?:CallOptions):Promise<SystemStatus>
 SystemApi.updateConfig	updateConfig(settings:ConfigUpdate,options?:CallOptions):Promise<ConfigUpdateResult>
 SystemApi.version	version(options?:CallOptions):Promise<SystemVersion>
+SystemApi.writeAttestationCertificate	writeAttestationCertificate(certificate:AttestationCertificate,options?:CallOptions):Promise<void>
 SystemStatus	export interface SystemStatus
 SystemStatus.clockSet	readonly clockSet:boolean
 SystemStatus.ctx	readonly ctx:number

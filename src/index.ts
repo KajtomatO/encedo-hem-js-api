@@ -50,12 +50,16 @@ export type { Clock } from './auth/login.js';
 export type { ApprovalDetails, ApprovalPoll, PendingApproval, WaitOptions } from './auth/approval.js';
 export type { HemClientOptions, MobileApprovalOptions } from './client.js';
 export type {
+  AttestationCertificate,
+  AttestationMaterial,
   CheckinResult,
   ConfigUpdate,
   ConfigUpdateResult,
   CsrResult,
   DeviceConfig,
   HealthReport,
+  RepositoryStats,
+  SelftestResult,
   SystemApi,
   SystemStatus,
   SystemVersion,

@@ -24,6 +24,7 @@ const CONFIG_RESULT = {
 const EPK = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
 const APP_TOKEN = fakeToken({ sub: 'YXBw', exp: v.iat + 900 });
 const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
+const SELFTEST = { fls_state: 0, selftest_ts: 5, repo_stats: { total: 1, deleted: 0, invalid: 0, fragmented: 0, freeslots: 9 } };
 const ENTRY = { kid: KID, created: 1, type: 'PKEY,AES256', label: 'k', updated: 2 };
 const ENVELOPE = { offset: 0, deleted: 0, total: 1, listed: 1, list: [ENTRY] };
 const ENTRY_RESULT = { kid: KID, created: 1, label: 'k', updated: 2, type: { raw: 'PKEY,AES256', flags: ['PKEY'], algorithm: 'AES256', unknown: [] } };
@@ -43,6 +44,9 @@ function device(): FakeFetch {
     .always('POST', '/api/system/checkin', { body: { status: 'OK' } })
     .always('GET', '/api/system/config', { body: CONFIG })
     .always('POST', '/api/system/config', { body: { updated: true, reboot_required: true, csr: 'PEM' } })
+    .always('GET', '/api/system/selftest', { body: SELFTEST })
+    .always('GET', '/api/system/config/attestation', { body: { genuine: 'tok', crt: 'AQI=' } })
+    .always('POST', '/api/system/config/provisioning', { status: 200 })
     .always('GET', '/api/system/reboot', { status: 200 })
     .always('GET', '/api/system/shutdown', { status: 200 })
     .always('POST', '/api/keymgmt/create', { body: { kid: KID } })
@@ -128,6 +132,24 @@ const samples: Record<string, Sample> = {
     path: '/api/system/config',
     body: { tls: { crt: 'AQI=' } },
     result: { rebootRequired: true },
+  },
+  'system.selftest /api/system/selftest': {
+    run: (c) => c.system.selftest(),
+    path: '/api/system/selftest',
+    body: undefined,
+    result: { flsState: 0, selftestTs: 5, repoStats: { total: 1, deleted: 0, invalid: 0, fragmented: 0, freeslots: 9 } },
+  },
+  'system.attestation /api/system/config/attestation': {
+    run: (c) => c.system.attestation(),
+    path: '/api/system/config/attestation',
+    body: undefined,
+    result: { genuine: 'tok', crt: Uint8Array.from([1, 2]) },
+  },
+  'system.writeAttestationCertificate /api/system/config/provisioning': {
+    run: (c) => c.system.writeAttestationCertificate({ genuine: 'tok', crt: Uint8Array.from([1, 2]) }),
+    path: '/api/system/config/provisioning',
+    body: { genuine: 'tok', crt: 'AQI=' },
+    result: undefined,
   },
   'system.reboot /api/system/reboot': { run: (c) => c.system.reboot(), path: '/api/system/reboot', body: undefined, result: { acknowledged: true } },
   'system.shutdown /api/system/shutdown': { run: (c) => c.system.shutdown(), path: '/api/system/shutdown', body: undefined, result: { acknowledged: true } },
@@ -287,6 +309,9 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'system.updateConfig': 'system:config',
   'system.generateCsr': 'system:config',
   'system.importTls': 'system:config',
+  'system.selftest': 'system:config',
+  'system.attestation': 'system:config',
+  'system.writeAttestationCertificate': null,
   'system.reboot': 'system:config',
   'system.shutdown': 'system:shutdown',
   'keys.create': 'keymgmt:gen',
@@ -319,7 +344,7 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
 // and authenticated afterwards (REQ-SYS-017): config write, attestation,
 // self-test, reboot, USB mode, and firmware and dashboard upload, check and
 // install. Shutdown always needs a token. Grows as the M3 steps land.
-const FRESH_DEVICE_OPERATIONS = new Set(['system.updateConfig', 'system.generateCsr', 'system.importTls', 'system.reboot']);
+const FRESH_DEVICE_OPERATIONS = new Set(['system.updateConfig', 'system.generateCsr', 'system.importTls', 'system.selftest', 'system.attestation', 'system.reboot']);
 
 // Operations after which the device closes the connection and restarts
 // (REQ-API-013): firmware install, reboot, shutdown, wipe, USB mode.
@@ -529,6 +554,8 @@ const LIMITS: Limit[] = [
   { name: 'config settings: no wipeout', parameter: 'wipeout', atLimit: (c) => c.system.updateConfig({ ctx: 1 }), pastLimit: (c) => c.system.updateConfig({ wipeout: true } as never) },
   { name: 'tls bundle key: 113 characters, not 112', parameter: 'key', atLimit: (c) => c.system.importTls({ emp: bytes(1), key: `${chars(24)}.${chars(88)}`, crt: bytes(1) }), pastLimit: (c) => c.system.importTls({ emp: bytes(1), key: `${chars(24)}.${chars(87)}`, crt: bytes(1) }) },
   { name: 'tls crt: 1 byte, not 0', parameter: 'crt', atLimit: (c) => c.system.importTls({ crt: bytes(1) }), pastLimit: (c) => c.system.importTls({ crt: bytes(0) }) },
+  { name: 'attestation crt: 1 byte, not 0', parameter: 'crt', atLimit: (c) => c.system.writeAttestationCertificate({ genuine: 'g', crt: bytes(1) }), pastLimit: (c) => c.system.writeAttestationCertificate({ genuine: 'g', crt: bytes(0) }) },
+  { name: 'attestation genuine: not empty', parameter: 'genuine', atLimit: (c) => c.system.writeAttestationCertificate({ genuine: 'g', crt: bytes(1) }), pastLimit: (c) => c.system.writeAttestationCertificate({ genuine: '', crt: bytes(1) }) },
   { name: 'log list offset: 0, not -1', parameter: 'offset', atLimit: (c) => c.logger.list({ offset: 0 }), pastLimit: (c) => c.logger.list({ offset: -1 }) },
   { name: 'log file id: 8 hex characters, not 9', parameter: 'file', atLimit: (c) => c.logger.download('0000a1b2'), pastLimit: (c) => c.logger.download('0000a1b20') },
   { name: 'log file id: 8 hex characters, not 7', parameter: 'file', atLimit: (c) => c.logger.download('0000A1B2'), pastLimit: (c) => c.logger.download('0000a1b') },
@@ -560,6 +587,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['authreply', 'body', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pubkey', 'scope', 'settings', 'sign', 'tag', 'user', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['authreply', 'body', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'genuine', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pubkey', 'scope', 'settings', 'sign', 'tag', 'user', 'wipeout']);
   });
 });

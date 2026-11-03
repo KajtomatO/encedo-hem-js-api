@@ -3,7 +3,7 @@ id: REQ-SYS-018
 title: Secure-element attestation material
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point §5; ref/api/hem-api-1.2.2.yaml
 depends_on: ["REQ-SYS-017", "REQ-API-011"]
 supersedes: null
@@ -23,10 +23,10 @@ a public key; a provisioned one returns its certificate [YAML]. Introduced
 in M3.
 
 **Acceptance criteria:**
-- [ ] The result contains `genuine`, and `csr`, `key` and `crt` when
+- [x] The result contains `genuine`, and `csr`, `key` and `crt` when
       present, with `key` and `crt` as bytes.
-- [ ] A 500 with a short non-JSON body raises `HemDeviceError` with the body
+- [x] A 500 with a short non-JSON body raises `HemDeviceError` with the body
       text available (REQ-API-003).
-- [ ] The documentation states that the operation needs mass-storage
+- [x] The documentation states that the operation needs mass-storage
       hardware.
 - [ ] (M3B) the test device returns attestation material.

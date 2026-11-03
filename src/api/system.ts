@@ -1,17 +1,19 @@
 /**
  * System bindings: status, version, health and check-in (M1); config read
- * (M2); config write, CSR, TLS import, reboot and shutdown (M3).
+ * (M2); config write, CSR, TLS import, self-test, attestation, reboot and
+ * shutdown (M3).
  *
  * @packageDocumentation
  */
 import { bytesToBase64 } from '../codec/base64.js';
-import { HemAbortError, HemError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
+import { HemAbortError, HemError, HemProtocolError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
 import type { CheckinRelay } from '../relay/checkin.js';
 import { guardRelay, isString } from '../relay/http.js';
 import type { CallOptions } from '../transport/transport.js';
 import {
   type BindingContext,
   type OperationSpec,
+  type ResponseObject,
   type RestartResult,
   invoke,
   invokeRestart,
@@ -127,6 +129,42 @@ export const SYSTEM_TLS_IMPORT: OperationSpec = {
   emptyResponse: true,
 };
 
+export const SYSTEM_SELFTEST: OperationSpec = {
+  name: 'system.selftest',
+  group: 'system',
+  method: 'GET',
+  path: '/api/system/selftest',
+  // Any token is accepted by the device; the library uses the configuration scope.
+  scope: 'system:config',
+  tlsOnly: false,
+  required: ['fls_state', 'selftest_ts', 'repo_stats'],
+  freshDevice: true,
+};
+
+export const SYSTEM_ATTESTATION: OperationSpec = {
+  name: 'system.attestation',
+  group: 'system',
+  method: 'GET',
+  path: '/api/system/config/attestation',
+  scope: 'system:config',
+  tlsOnly: false,
+  required: ['genuine'],
+  mscOnly: true,
+  freshDevice: true,
+};
+
+export const SYSTEM_ATTESTATION_WRITE: OperationSpec = {
+  name: 'system.writeAttestationCertificate',
+  group: 'system',
+  method: 'POST',
+  path: '/api/system/config/provisioning',
+  scope: null,
+  tlsOnly: false,
+  required: [],
+  emptyResponse: true,
+  mscOnly: true,
+};
+
 export const SYSTEM_REBOOT: OperationSpec = {
   name: 'system.reboot',
   group: 'system',
@@ -161,6 +199,9 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
   SYSTEM_CONFIG_WRITE,
   SYSTEM_CSR,
   SYSTEM_TLS_IMPORT,
+  SYSTEM_SELFTEST,
+  SYSTEM_ATTESTATION,
+  SYSTEM_ATTESTATION_WRITE,
   SYSTEM_REBOOT,
   SYSTEM_SHUTDOWN,
 ];
@@ -200,6 +241,57 @@ export interface ConfigUpdate {
    * **Changing it reformats the storage** [YAML].
    */
   storageDisk0Size?: number | undefined;
+}
+
+/** Key-repository statistics reported by the self-test. */
+export interface RepositoryStats {
+  readonly total: number;
+  readonly deleted: number;
+  readonly invalid: number;
+  readonly fragmented: number;
+  readonly freeslots: number;
+}
+
+/** Result of {@link SystemApi.selftest}. */
+export interface SelftestResult {
+  /** Result of this run (`fls_state`); 0 means every check passed. */
+  readonly flsState: number;
+  /** When this run happened, Unix seconds (`selftest_ts`). */
+  readonly selftestTs: number;
+  /** Key-repository statistics (`repo_stats`). */
+  readonly repoStats: RepositoryStats;
+  /** When the previous self-test ran, when reported (`last_selftest_ts`). */
+  readonly lastSelftestTs?: number;
+  /** Result of the previous run, when reported (`last_fls_state`). */
+  readonly lastFlsState?: number;
+  /** When the entropy test last ran, when reported (`last_entropytest_ts`). */
+  readonly lastEntropytestTs?: number;
+  /** When the known-answer tests last ran, when reported (`last_kat_ts`). */
+  readonly lastKatTs?: number;
+  /** `true` while a known-answer test is running (`kat_busy`); absent otherwise. */
+  readonly katBusy?: boolean;
+  /** Mass-storage hardware: secure-element status, when reported (`se_state`). */
+  readonly seState?: number;
+}
+
+/** Result of {@link SystemApi.attestation}. */
+export interface AttestationMaterial {
+  /** Timestamped attestation proof token, signed by the secure element. */
+  readonly genuine: string;
+  /** PEM certificate signing request; a fresh secure element only. */
+  readonly csr?: string;
+  /** DER attestation public key; a fresh secure element only. */
+  readonly key?: Uint8Array;
+  /** DER attestation certificate; a provisioned secure element only. */
+  readonly crt?: Uint8Array;
+}
+
+/** Input of {@link SystemApi.writeAttestationCertificate}. */
+export interface AttestationCertificate {
+  /** The `genuine` proof token from {@link SystemApi.attestation}. */
+  genuine: string;
+  /** DER certificate; it must embed the secure element's slot-0 public key. */
+  crt: Uint8Array;
 }
 
 /** Result of {@link SystemApi.updateConfig}. */
@@ -624,6 +716,52 @@ export interface SystemApi {
   importTls(material: TlsCertificate | TlsBundle, options?: CallOptions): Promise<TlsImportResult>;
 
   /**
+   * Run the device's full self-test suite synchronously and return its
+   * results and the key-repository statistics. It re-runs every check and
+   * updates the latched fault state that {@link SystemApi.status} reports;
+   * it takes about 5 seconds on the device, within the default time limit.
+   * The device accepts any token; on a factory-fresh device the call is
+   * sent without one.
+   *
+   * Device call: `GET /api/system/selftest`.
+   *
+   * @remarks Token scope: `system:config` (any scope is accepted). Introduced in M3.
+   */
+  selftest(options?: CallOptions): Promise<SelftestResult>;
+
+  /**
+   * The secure element's attestation material: on a fresh secure element a
+   * CSR and the attestation public key, once provisioned the stored
+   * certificate, always with a signed `genuine` proof token. Exists only on
+   * mass-storage hardware (`HemUnsupportedError` elsewhere); any token is
+   * accepted, and on a factory-fresh device the call is sent without one.
+   *
+   * Device call: `GET /api/system/config/attestation`.
+   *
+   * @throws HemDeviceError (500) on a secure-element access failure; the
+   *   device may put a short diagnostic (`atecc_1`…`atecc_4`) in the body,
+   *   available as `bodyText`.
+   * @remarks Token scope: `system:config` (any scope is accepted). Introduced in M3.
+   */
+  attestation(options?: CallOptions): Promise<AttestationMaterial>;
+
+  /**
+   * Write the signed attestation certificate into the secure element: a
+   * one-shot factory step that works only on an uninitialised device that
+   * holds no certificate yet, and cannot be repeated or undone. Nothing
+   * else on the client can trigger it, and it is never retried. Exists only
+   * on mass-storage hardware.
+   *
+   * Device call: `POST /api/system/config/provisioning`.
+   *
+   * @throws HemForbiddenError (403) when the device is already initialised.
+   * @throws HemOperationFailedError (406) when a certificate is already
+   *   provisioned, the public key does not match, or the write failed.
+   * @remarks Token scope: none. Introduced in M3.
+   */
+  writeAttestationCertificate(certificate: AttestationCertificate, options?: CallOptions): Promise<void>;
+
+  /**
    * Reboot the device. It answers 200, closes the connection and restarts
    * about two seconds later; a connection that drops after the request was
    * sent is reported as success with `acknowledged: false`, not as an
@@ -795,6 +933,55 @@ export class SystemApiImpl implements SystemApi {
     const spec = SYSTEM_TLS_IMPORT;
     const r = await invoke(this.#context, spec, { body: { tls: tlsBody(material) } }, options);
     return { rebootRequired: optional(readBoolean, spec, r, 'reboot_required') === true };
+  }
+
+  // implements: REQ-SYS-027
+  async selftest(options?: CallOptions): Promise<SelftestResult> {
+    const spec = SYSTEM_SELFTEST;
+    const r = await invoke(this.#context, spec, {}, options);
+    const stats = r['repo_stats'];
+    if (typeof stats !== 'object' || stats === null || Array.isArray(stats)) {
+      throw new HemProtocolError(`${spec.name}: response field "repo_stats" is not an object`, { operation: spec.name });
+    }
+    const s = stats as ResponseObject;
+    return defined<SelftestResult>({
+      flsState: readInteger(spec, r, 'fls_state'),
+      selftestTs: readInteger(spec, r, 'selftest_ts'),
+      repoStats: {
+        total: readInteger(spec, s, 'total'),
+        deleted: readInteger(spec, s, 'deleted'),
+        invalid: readInteger(spec, s, 'invalid'),
+        fragmented: readInteger(spec, s, 'fragmented'),
+        freeslots: readInteger(spec, s, 'freeslots'),
+      },
+      lastSelftestTs: optional(readInteger, spec, r, 'last_selftest_ts'),
+      lastFlsState: optional(readInteger, spec, r, 'last_fls_state'),
+      lastEntropytestTs: optional(readInteger, spec, r, 'last_entropytest_ts'),
+      lastKatTs: optional(readInteger, spec, r, 'last_kat_ts'),
+      katBusy: optional(readBoolean, spec, r, 'kat_busy'),
+      seState: optional(readInteger, spec, r, 'se_state'),
+    } as SelftestResult);
+  }
+
+  // implements: REQ-SYS-018
+  async attestation(options?: CallOptions): Promise<AttestationMaterial> {
+    const spec = SYSTEM_ATTESTATION;
+    const r = await invoke(this.#context, spec, {}, options);
+    return defined<AttestationMaterial>({
+      genuine: readString(spec, r, 'genuine'),
+      csr: optional(readString, spec, r, 'csr'),
+      key: optional(readBase64, spec, r, 'key'),
+      crt: optional(readBase64, spec, r, 'crt'),
+    } as AttestationMaterial);
+  }
+
+  // implements: REQ-SYS-019, REQ-API-012 — a dedicated call for the one-shot factory step.
+  async writeAttestationCertificate(certificate: AttestationCertificate, options?: CallOptions): Promise<void> {
+    if (typeof certificate !== 'object' || certificate === null) invalid('certificate', 'must be {genuine, crt}');
+    const genuine = certificate.genuine;
+    if (typeof genuine !== 'string' || genuine === '') invalid('genuine', 'must be the non-empty proof token from system.attestation');
+    const crt = bytesToBase64(requireBytes(certificate.crt, 'crt'));
+    await invoke(this.#context, SYSTEM_ATTESTATION_WRITE, { body: { genuine, crt } }, options);
   }
 
   // implements: REQ-SYS-029
