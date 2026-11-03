@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#53-mobile-approval", "ARCHITECTURE.md#6-protocol-bindings"]
 depends_on: []
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["28b0878"]
+  tests: ["verifies: REQ-AUTH-023 (tests/unit/pairing-calls.test.ts, tests/unit/conformance.test.ts)", "verifies: REQ-AUTH-024 (tests/unit/pairing-calls.test.ts, tests/unit/conformance.test.ts)", "verifies: REQ-AUTH-025 (tests/unit/pairing-calls.test.ts, tests/unit/conformance.test.ts)"]
+  notes: "npm run check on 2026-11-03: 109 files, 2491 tests passed in Node v24.21.0 and headless Chromium (2425 before). Surface snapshot: 16 additions, nothing changed (AuthApi.pairingRequest/pairingReply/identityProof; PairingRequest, PairingReplyParams, PairingResult, IdentityProof and their fields). Names fixed: auth.pairingRequest (ext/init), auth.pairingReply (ext/validate), auth.identityProof (ext/mac), all scope auth:ext:pair through the authenticated binding context (AuthApiImpl now receives it and a mobile-mode flag). epk and pid are Uint8Array of 32 bytes; a mobile-mode client raises HemUnsupportedError naming the user role before any request. The 406 of pairingReply is HemOperationFailedError whose message names the full table (8 apps) and an already paired app. The identity-proof test runs a fake device with its own X25519 identity key and verifies the MAC with the caller's private key through the Web Crypto shim, in Node and Chromium. The (M3B) boxes stay open."
 reopened: []
 cancelled: null
 ---
@@ -40,12 +40,12 @@ cancelled: null
   state it in the TSDoc.
 
 **Definition of done**
-- [ ] Three calls: body, scope, result fields; 32-byte checks; 406
+- [x] Three calls: body, scope, result fields; 32-byte checks; 406
       message on validate; mobile-mode refusal with zero `fetch` calls.
-- [ ] Each operation has unit tests asserting method, path, headers, body
+- [x] Each operation has unit tests asserting method, path, headers, body
       and response mapping (Node 24 and the browser run), and TSDoc stating
       scope and milestone (`Introduced in M3.`).
-- [ ] `implements:` and `verifies:` tags exist for the REQs above; the
+- [x] `implements:` and `verifies:` tags exist for the REQs above; the
       non-`(M3B)` acceptance boxes this step closes are ticked in the REQ
       files (revision bumped).
-- [ ] `npm run surface:update` adds entries only; `npm run check` passes.
+- [x] `npm run surface:update` adds entries only; `npm run check` passes.
