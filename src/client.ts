@@ -141,7 +141,7 @@ export function contextOf(client: HemClient): BindingContext {
  */
 // implements: REQ-API-001
 export class HemClient {
-  /** Session: role and logout. */
+  /** Session: role, login and logout; mobile approval; mobile-app pairing. */
   readonly auth: AuthApi;
   /** Device-wide calls: status, version, health, check-in, configuration read and write, CSR, TLS import, self-test, attestation, reboot, shutdown. */
   readonly system: SystemApi;
@@ -195,7 +195,7 @@ export class HemClient {
     const context: BindingContext = { transport, tokens: session };
     const approvalRelay =
       options.approvalRelay === undefined ? new EncedoApprovalRelay() : checkRelay(options.approvalRelay, 'approvalRelay', ['getKey', 'submit', 'check']);
-    auth = new AuthApiImpl(session, publicContext, recovery, approvalRelay, now);
+    auth = new AuthApiImpl(session, publicContext, context, options.mobileApproval !== undefined, recovery, approvalRelay, now);
     this.auth = auth;
     this.system = new SystemApiImpl(context, checkinRelay);
     this.keys = new KeysApiImpl(context);

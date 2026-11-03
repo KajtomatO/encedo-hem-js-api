@@ -38,6 +38,9 @@ function device(): FakeFetch {
     .always('POST', '/api/auth/token', issueToken())
     .always('POST', '/api/auth/ext/request', { body: { authreq: 'a.b.c', epk: EPK } })
     .always('POST', '/api/auth/ext/token', { body: { token: APP_TOKEN } })
+    .always('POST', '/api/auth/ext/init', { body: { request: 'r.e.q', eid: 'AQI=' } })
+    .always('POST', '/api/auth/ext/validate', { body: { kid: NEW_KID, code: 'AwQ=' } })
+    .always('POST', '/api/auth/ext/mac', { body: { nonce: 'AQ==', mac: 'Ag==', eid: 'Aw==' } })
     .always('GET', '/api/system/status', { body: STATUS })
     .always('GET', '/api/system/version', { body: { hwv: 'h', fwv: 'f', fwk: 'AQI=', fws: 'AwQ=' } })
     .always('GET', '/api/system/checkin', { body: { check: 'chk' } })
@@ -100,6 +103,24 @@ const samples: Record<string, Sample> = {
     path: '/api/auth/ext/token',
     body: { authreply: 'reply' },
     result: { scope: 'keymgmt:list', role: { kind: 'app', id: 'YXBw' }, expiresAt: v.iat + 900 },
+  },
+  'auth.pairingRequest /api/auth/ext/init': {
+    run: (c) => c.auth.pairingRequest(new Uint8Array(32).fill(1)),
+    path: '/api/auth/ext/init',
+    body: { epk: EPK },
+    result: { request: 'r.e.q', eid: Uint8Array.from([1, 2]) },
+  },
+  'auth.pairingReply /api/auth/ext/validate': {
+    run: (c) => c.auth.pairingReply({ pid: new Uint8Array(32).fill(1), reply: 'r.e.p' }),
+    path: '/api/auth/ext/validate',
+    body: { pid: EPK, reply: 'r.e.p' },
+    result: { kid: NEW_KID, code: Uint8Array.from([3, 4]) },
+  },
+  'auth.identityProof /api/auth/ext/mac': {
+    run: (c) => c.auth.identityProof(new Uint8Array(32).fill(1)),
+    path: '/api/auth/ext/mac',
+    body: { epk: EPK },
+    result: { nonce: Uint8Array.from([1]), mac: Uint8Array.from([2]), eid: Uint8Array.from([3]) },
   },
   'system.status /api/system/status': {
     run: (c) => c.system.status(),
@@ -305,6 +326,9 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'auth.login': null,
   'auth.requestApproval': null,
   'auth.redeemApproval': null,
+  'auth.pairingRequest': 'auth:ext:pair',
+  'auth.pairingReply': 'auth:ext:pair',
+  'auth.identityProof': 'auth:ext:pair',
   'system.status': null,
   'system.version': null,
   'system.getCheckin': null,
@@ -567,6 +591,10 @@ const LIMITS: Limit[] = [
   { name: 'storage slot: 1, not 2', parameter: 'slot', atLimit: (c) => c.storage.lock(1), pastLimit: (c) => c.storage.lock(2 as never) },
   { name: 'storage slot: 0, not -1', parameter: 'slot', atLimit: (c) => c.storage.unlock(0, 'ro'), pastLimit: (c) => c.storage.unlock(-1 as never, 'ro') },
   { name: 'storage access: ro or rw', parameter: 'access', atLimit: (c) => c.storage.unlock(0, 'rw'), pastLimit: (c) => c.storage.unlock(0, 'write' as never) },
+  { name: 'pairing epk: 32 bytes, not 31', parameter: 'epk', atLimit: (c) => c.auth.pairingRequest(bytes(32)), pastLimit: (c) => c.auth.pairingRequest(bytes(31)) },
+  { name: 'pairing epk: 32 bytes, not 33', parameter: 'epk', atLimit: (c) => c.auth.identityProof(bytes(32)), pastLimit: (c) => c.auth.identityProof(bytes(33)) },
+  { name: 'pairing pid: 32 bytes, not 33', parameter: 'pid', atLimit: (c) => c.auth.pairingReply({ pid: bytes(32), reply: 'r' }), pastLimit: (c) => c.auth.pairingReply({ pid: bytes(33), reply: 'r' }) },
+  { name: 'pairing reply: not empty', parameter: 'reply', atLimit: (c) => c.auth.pairingReply({ pid: bytes(32), reply: 'r' }), pastLimit: (c) => c.auth.pairingReply({ pid: bytes(32), reply: '' }) },
   { name: 'log list offset: 0, not -1', parameter: 'offset', atLimit: (c) => c.logger.list({ offset: 0 }), pastLimit: (c) => c.logger.list({ offset: -1 }) },
   { name: 'log file id: 8 hex characters, not 9', parameter: 'file', atLimit: (c) => c.logger.download('0000a1b2'), pastLimit: (c) => c.logger.download('0000a1b20') },
   { name: 'log file id: 8 hex characters, not 7', parameter: 'file', atLimit: (c) => c.logger.download('0000A1B2'), pastLimit: (c) => c.logger.download('0000a1b') },
@@ -598,6 +626,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['access', 'authreply', 'body', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'genuine', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pubkey', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['access', 'authreply', 'body', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'genuine', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'wipeout']);
   });
 });

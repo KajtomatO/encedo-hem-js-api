@@ -42,7 +42,7 @@ export {
 export type { HemErrorCode, HemErrorOptions } from './errors.js';
 
 export { HemClient } from './client.js';
-export type { ApprovalRequest, ApprovalRequestParams, AuthApi, RedeemApprovalParams } from './api/auth-api.js';
+export type { ApprovalRequest, ApprovalRequestParams, AuthApi, IdentityProof, PairingReplyParams, PairingRequest, PairingResult, RedeemApprovalParams } from './api/auth-api.js';
 export { EncedoApprovalRelay, ENCEDO_NOTIFY_URL } from './relay/approval.js';
 export type { ApprovalCheck, ApprovalRelay, ApprovalSubmission, EncedoApprovalRelayOptions } from './relay/approval.js';
 export type { Role, SessionInfo } from './auth/session.js';

@@ -109,4 +109,35 @@ export async function redeemReply(context: BindingContext, authreply: string, op
 }
 
 /** Operations of this module. */
-export const AUTH_OPERATIONS: readonly OperationSpec[] = [AUTH_CHALLENGE, AUTH_LOGIN, AUTH_EXT_REQUEST, AUTH_EXT_TOKEN];
+/** Mobile-app pairing (M3): the device demands the user role for all three. */
+export const AUTH_EXT_INIT: OperationSpec = {
+  name: 'auth.pairingRequest',
+  group: 'auth',
+  method: 'POST',
+  path: '/api/auth/ext/init',
+  scope: 'auth:ext:pair',
+  tlsOnly: false,
+  required: ['request', 'eid'],
+};
+
+export const AUTH_EXT_VALIDATE: OperationSpec = {
+  name: 'auth.pairingReply',
+  group: 'auth',
+  method: 'POST',
+  path: '/api/auth/ext/validate',
+  scope: 'auth:ext:pair',
+  tlsOnly: false,
+  required: ['kid', 'code'],
+};
+
+export const AUTH_EXT_MAC: OperationSpec = {
+  name: 'auth.identityProof',
+  group: 'auth',
+  method: 'POST',
+  path: '/api/auth/ext/mac',
+  scope: 'auth:ext:pair',
+  tlsOnly: false,
+  required: ['nonce', 'mac', 'eid'],
+};
+
+export const AUTH_OPERATIONS: readonly OperationSpec[] = [AUTH_CHALLENGE, AUTH_LOGIN, AUTH_EXT_REQUEST, AUTH_EXT_TOKEN, AUTH_EXT_INIT, AUTH_EXT_VALIDATE, AUTH_EXT_MAC];

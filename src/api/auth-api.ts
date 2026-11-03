@@ -1,6 +1,6 @@
 /**
- * `client.auth`: the session as seen by the caller, and the device calls of
- * mobile approval.
+ * `client.auth`: the session as seen by the caller, the device calls of
+ * mobile approval (M1) and of mobile-app pairing (M3).
  *
  * @packageDocumentation
  */
@@ -9,11 +9,53 @@ import type { Clock } from '../auth/login.js';
 import type { ClockRecovery } from '../auth/recovery.js';
 import type { ApprovalRelay } from '../relay/approval.js';
 import type { Role, Session, SessionInfo } from '../auth/session.js';
-import { base64ToBytes } from '../codec/base64.js';
-import { HemForbiddenError, HemValidationError } from '../errors.js';
+import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
+import { HemForbiddenError, HemOperationFailedError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
-import { AUTH_EXT_REQUEST, redeemReply } from './auth.js';
-import { type BindingContext, invoke, readString } from './core.js';
+import { AUTH_EXT_INIT, AUTH_EXT_MAC, AUTH_EXT_REQUEST, AUTH_EXT_VALIDATE, redeemReply } from './auth.js';
+import { type BindingContext, type OperationSpec, invoke, readBase64, readString } from './core.js';
+import { readKid } from './keymgmt.js';
+
+/** The device's pairing request for a mobile app (pairing step 1). */
+export interface PairingRequest {
+  /** The pairing-request JWT the app must receive, opaque to the client; valid 24 hours. */
+  readonly request: string;
+  /** The device's X25519 identity public key. */
+  readonly eid: Uint8Array;
+}
+
+/** Parameters of {@link AuthApi.pairingReply} (pairing step 2). */
+export interface PairingReplyParams {
+  /** The pairing id the app chose, 32 bytes; the device stores the key under `EXTAID<pid>`. */
+  pid: Uint8Array;
+  /** The app's reply JWT, as delivered by the pairing relay, opaque to the client. */
+  reply: string;
+}
+
+/** A stored pairing (pairing step 2). */
+export interface PairingResult {
+  /** Key id of the app's key in the repository; deleting it removes the pairing. */
+  readonly kid: string;
+  /** 32-byte confirmation code to compare with the app's display. */
+  readonly code: Uint8Array;
+}
+
+/** The device's proof that it holds its identity private key. */
+export interface IdentityProof {
+  /** Fresh 32-byte nonce. */
+  readonly nonce: Uint8Array;
+  /** HMAC-SHA256 over `nonce`, keyed with X25519(device identity private key, the supplied `epk`). */
+  readonly mac: Uint8Array;
+  /** The device's X25519 identity public key. */
+  readonly eid: Uint8Array;
+}
+
+function validate32(value: unknown, parameter: string): string {
+  if (!(value instanceof Uint8Array) || value.length !== 32) {
+    throw new HemValidationError(`Invalid ${parameter}: must be a Uint8Array of exactly 32 bytes`, { parameter });
+  }
+  return bytesToBase64(value);
+}
 
 /** Parameters of {@link AuthApi.requestApproval}. */
 export interface ApprovalRequestParams {
@@ -50,7 +92,7 @@ function checkLength(value: unknown, parameter: string, min: number, max: number
   return value;
 }
 
-/** `client.auth`: role, logout, and the device calls of mobile approval. */
+/** `client.auth`: role, logout, the device calls of mobile approval, and mobile-app pairing. */
 export interface AuthApi {
   /** The approval relay this client was configured with; `null` when approval is disabled. */
   readonly approvalRelay: ApprovalRelay | null;
@@ -160,21 +202,78 @@ export interface AuthApi {
    * @remarks Token scope: none. Introduced in M1.
    */
   approve(scope: string, details?: ApprovalDetails, options?: WaitOptions): Promise<SessionInfo>;
+
+  /**
+   * Mobile-app pairing step 1: hand the device the app's ephemeral X25519
+   * public key and get the pairing request the app must receive, plus the
+   * device's identity key. The device demands the user role, so a client in
+   * mobile login mode cannot pair and this call fails before any request.
+   * Pairing a phone end to end, through the Encedo broker, is
+   * {@link AuthApi.pair}.
+   *
+   * Device call: `POST /api/auth/ext/init`.
+   *
+   * @remarks Token scope: `auth:ext:pair`. Introduced in M3.
+   */
+  pairingRequest(epk: Uint8Array, options?: CallOptions): Promise<PairingRequest>;
+
+  /**
+   * Mobile-app pairing step 2: submit the app's reply; the device stores
+   * the app's key and returns its key id and a confirmation code to compare
+   * with the app's display. Up to 8 apps can be paired; a full table and an
+   * app that is already paired both answer 406 and cannot be told apart.
+   * Removing a pairing is a key delete of the returned key id. The device
+   * demands the user role (see {@link AuthApi.pairingRequest}).
+   *
+   * Device call: `POST /api/auth/ext/validate`.
+   *
+   * @throws HemOperationFailedError (406) when the pairing table is full or the app is already paired.
+   * @remarks Token scope: `auth:ext:pair`. Introduced in M3.
+   */
+  pairingReply(params: PairingReplyParams, options?: CallOptions): Promise<PairingResult>;
+
+  /**
+   * Proof that the device holds its identity private key: for an ephemeral
+   * X25519 public key the device returns a fresh nonce, the HMAC-SHA256 of
+   * that nonce keyed with the X25519 secret between its identity key and
+   * the given key, and its identity key. The holder of the matching private
+   * key checks it by computing X25519(private key, `eid`) and the HMAC over
+   * `nonce`. The device demands the user role (see
+   * {@link AuthApi.pairingRequest}).
+   *
+   * Device call: `POST /api/auth/ext/mac`.
+   *
+   * @remarks Token scope: `auth:ext:pair`. Introduced in M3.
+   */
+  identityProof(epk: Uint8Array, options?: CallOptions): Promise<IdentityProof>;
 }
 
 /** @internal Implementation of {@link AuthApi}. */
 export class AuthApiImpl implements AuthApi {
   readonly #session: Session;
   readonly #context: BindingContext;
+  /** The authenticated binding context, for the pairing calls. */
+  readonly #authenticated: BindingContext;
+  readonly #mobileMode: boolean;
   readonly #recovery: ClockRecovery;
   readonly #relay: ApprovalRelay | null;
   /** @internal The approval engine, also used by mobile login mode. */
   readonly engine: ApprovalEngine;
 
   /** @internal */
-  constructor(session: Session, publicContext: BindingContext, recovery: ClockRecovery, relay: ApprovalRelay | null, now: Clock) {
+  constructor(
+    session: Session,
+    publicContext: BindingContext,
+    authenticated: BindingContext,
+    mobileMode: boolean,
+    recovery: ClockRecovery,
+    relay: ApprovalRelay | null,
+    now: Clock,
+  ) {
     this.#session = session;
     this.#context = publicContext;
+    this.#authenticated = authenticated;
+    this.#mobileMode = mobileMode;
     this.#recovery = recovery;
     this.#relay = relay;
     this.engine = new ApprovalEngine(
@@ -258,5 +357,50 @@ export class AuthApiImpl implements AuthApi {
   async approve(scope: string, details?: ApprovalDetails, options?: WaitOptions): Promise<SessionInfo> {
     const pending = await this.beginApproval(scope, details, { signal: options?.signal });
     return this.waitForApproval(pending, options);
+  }
+
+  /** The device demands the user role for pairing: a mobile-mode client would only send a push that cannot succeed. */
+  // implements: REQ-AUTH-023
+  #pairingContext(spec: OperationSpec): BindingContext {
+    if (this.#mobileMode) {
+      throw new HemUnsupportedError(`${spec.name}: pairing needs a passphrase login — the device demands the user role, which a mobile approval cannot grant`, {
+        operation: spec.name,
+      });
+    }
+    return this.#authenticated;
+  }
+
+  // implements: REQ-AUTH-023
+  async pairingRequest(epk: Uint8Array, options?: CallOptions): Promise<PairingRequest> {
+    const spec = AUTH_EXT_INIT;
+    const body = { epk: validate32(epk, 'epk') };
+    const r = await invoke(this.#pairingContext(spec), spec, { body }, options);
+    return { request: readString(spec, r, 'request'), eid: readBase64(spec, r, 'eid') };
+  }
+
+  // implements: REQ-AUTH-024
+  async pairingReply(params: PairingReplyParams, options?: CallOptions): Promise<PairingResult> {
+    const spec = AUTH_EXT_VALIDATE;
+    const pid = validate32(params?.pid, 'pid');
+    const reply = checkLength(params.reply, 'reply', 1, Number.MAX_SAFE_INTEGER);
+    const context = this.#pairingContext(spec);
+    let r;
+    try {
+      r = await invoke(context, spec, { body: { pid, reply } }, options);
+    } catch (error) {
+      if (error instanceof HemOperationFailedError && error.status === 406) {
+        throw copyError(error, {}, `${spec.name}: HTTP 406 — the device did not store the app's key: its pairing table is full (8 apps), or this app is already paired`);
+      }
+      throw error;
+    }
+    return { kid: readKid(spec, r), code: readBase64(spec, r, 'code') };
+  }
+
+  // implements: REQ-AUTH-025
+  async identityProof(epk: Uint8Array, options?: CallOptions): Promise<IdentityProof> {
+    const spec = AUTH_EXT_MAC;
+    const body = { epk: validate32(epk, 'epk') };
+    const r = await invoke(this.#pairingContext(spec), spec, { body }, options);
+    return { nonce: readBase64(spec, r, 'nonce'), mac: readBase64(spec, r, 'mac'), eid: readBase64(spec, r, 'eid') };
   }
 }
