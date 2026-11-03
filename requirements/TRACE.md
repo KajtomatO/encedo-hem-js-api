@@ -2,9 +2,9 @@
 
 # Traceability matrix
 
-Generated: STEP-M3A-130 done (2026-11-03): M3A A gate passed
+Generated: 2026-11-03 (M3B decomposed: STEP-M3B-010…140; REQ-SYS-032 approved)
 
-Scan inputs: 122 REQ files (`requirements/`), 79 step files (`workplan/{todo,doing,done}/`: 5 in `todo/`, 0 in `doing/`, 74 in `done/`). Code tags (`implements: REQ-`) scanned across `src/`; test tags (`verifies:`/`supports: REQ-`) scanned across `tests/`. Build/CI, test-infrastructure and README requirements are realised outside `src/` per REQUIREMENTS-MANAGEMENT.md §4.2, so `implements:` tags are also scanned in `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`. Locations present: `src/`, `tests/`, `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`. Unit suite: passed (`npm run check`, 125 files, 2828 tests) at generation.
+Scan inputs: 123 REQ files (`requirements/`), 94 step files (`workplan/{todo,doing,done}/`: 20 in `todo/`, 0 in `doing/`, 74 in `done/`). Code tags (`implements: REQ-`) scanned across `src/`; test tags (`verifies:`/`supports: REQ-`) scanned across `tests/`. Build/CI, test-infrastructure and README requirements are realised outside `src/` per REQUIREMENTS-MANAGEMENT.md §4.2, so `implements:` tags are also scanned in `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`. Locations present: `src/`, `tests/`, `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`. Unit suite: passed (`npm run check`, 125 files, 2828 tests) at generation.
 
 Steps column: step ID and its folder. A REQ listed in several steps becomes `implemented` only when all of them are in `done/` (§3.2). Tests column: `verifies:` locations; `supports …` entries are test support and never count as verification.
 
@@ -56,7 +56,7 @@ Steps column: step ID and its folder. A REQ listed in several steps becomes `imp
 | REQ-BUILD-003 | Only APIs present in both Node.js and browsers | verified | must | §1, §3 | STEP-M1A-030 (done), STEP-M1B-035 (done) | tsconfig.build.json:4 | tests/unit/node-transport.test.ts:19, tests/unit/package.node.test.ts:94, tests/unit/source-check.test.ts:9, tests/unit/source-check.test.ts:61, tests/unit/source-check.test.ts:89, tests/unit/source-check.test.ts:95, tests/unit/source-tree.node.test.ts:21, tests/unit/source-tree.node.test.ts:27, tests/unit/source-tree.node.test.ts:33, supports tests/support/source-check.ts:3 |
 | REQ-BUILD-004 | Node.js 24 as the minimum version | verified | must | §1 | STEP-M1A-010 (done), STEP-M1A-030 (done), STEP-M1A-220 (done) | package.json:47, .github/workflows/ci.yml:2, README.md:24 | tests/unit/ci.node.test.ts:30, tests/unit/package.node.test.ts:65, tests/unit/readme.node.test.ts:19 |
 | REQ-BUILD-005 | Continuous integration for build and unit tests | verified | must | §8, §9 | STEP-M1A-030 (done) | .github/workflows/ci.yml:2 | tests/unit/ci.node.test.ts:15, tests/unit/ci.node.test.ts:24, tests/unit/ci.node.test.ts:35 |
-| REQ-BUILD-006 | A versioned release at the end of each milestone | verified | must | §4, §10 | STEP-M1B-150 (done), STEP-M2B-080 (done), STEP-M2B-090 (done), STEP-M2B-095 (done) | package.json:47 | tests/unit/pack-install.node.test.ts:20 |
+| REQ-BUILD-006 | A versioned release at the end of each milestone | verified | must | §4, §10 | STEP-M1B-150 (done), STEP-M2B-080 (done), STEP-M2B-090 (done), STEP-M2B-095 (done), STEP-M3B-130 (todo), STEP-M3B-140 (todo) | package.json:47 | tests/unit/pack-install.node.test.ts:20 |
 | REQ-BUILD-007 | Releases are published from CI on a version tag | verified | must | §4, §8 | STEP-M2A-080 (done), STEP-M2B-080 (done), STEP-M2B-090 (done), STEP-M2B-095 (done) | .github/workflows/release.yml:2 | tests/unit/package.node.test.ts:70, tests/unit/release.node.test.ts:19, tests/unit/release.node.test.ts:25, tests/unit/release.node.test.ts:34, tests/unit/release.node.test.ts:40, tests/unit/release.node.test.ts:49, tests/unit/release.node.test.ts:60, tests/unit/release.node.test.ts:78, tests/unit/release.node.test.ts:132, tests/unit/release.node.test.ts:153 |
 | REQ-KEY-001 | Generate a key on the device | verified | must | §6 | STEP-M1A-160 (done), STEP-M1B-060 (done), STEP-M2B-075 (done) | src/api/keymgmt.ts:206, src/api/keymgmt.ts:471 | tests/integration/keys-secp-mode.test.ts:43, tests/integration/keys-secp-mode.test.ts:84, tests/integration/keys.test.ts:66, tests/unit/keys-create-get.test.ts:19, tests/unit/keys-create-get.test.ts:34, tests/unit/keys-create-get.test.ts:47, tests/unit/keys-create-get.test.ts:56, tests/unit/keys-create-get.test.ts:63 |
 | REQ-KEY-002 | Read one key | verified | must | §6 | STEP-M1A-160 (done), STEP-M1B-060 (done) | src/api/keymgmt.ts:485 | tests/integration/keys.test.ts:81, tests/unit/keys-create-get.test.ts:95, tests/unit/keys-create-get.test.ts:109, tests/unit/keys-create-get.test.ts:124 |
@@ -126,6 +126,7 @@ Steps column: step ID and its folder. A REQ listed in several steps becomes `imp
 | REQ-SYS-029 | Device reboot | verified | must | §6 | STEP-M3A-010 (done) | src/api/system.ts:1374 | tests/unit/system-power.test.ts:18, tests/unit/system-power.test.ts:29 |
 | REQ-SYS-030 | Hide a storage slot | verified | must | §6 | STEP-M3A-090 (done) | src/api/storage.ts:56, src/api/storage.ts:106 | tests/unit/storage.test.ts:8, tests/unit/storage.test.ts:19, tests/unit/storage.test.ts:25, tests/unit/storage.test.ts:33 |
 | REQ-SYS-031 | Expose a storage slot | verified | must | §6 | STEP-M3A-090 (done) | src/api/storage.ts:56, src/api/storage.ts:111 | tests/unit/storage.test.ts:44, tests/unit/storage.test.ts:59, tests/unit/storage.test.ts:68, tests/unit/storage.test.ts:74, tests/unit/storage.test.ts:80 |
+| REQ-SYS-032 | TLS recovery through the provisioning cloud | approved | should | §6, §3, §11 | STEP-M3B-010 (todo) | — | — |
 | REQ-TEST-001 | Unit tests run without a device | verified | must | §8, §9 | STEP-M1A-020 (done), STEP-M1A-230 (done), STEP-M1A-240 (done), STEP-M1B-035 (done) | vitest.config.ts:3 | tests/unit/conformance.test.ts:464, tests/unit/conformance.test.ts:470, tests/unit/fake-fetch.test.ts:5, tests/unit/fake-fetch.test.ts:28, tests/unit/fake-fetch.test.ts:38, tests/unit/fake-fetch.test.ts:52, tests/unit/fake-fetch.test.ts:59, tests/unit/fake-fetch.test.ts:69, tests/unit/fake-fetch.test.ts:88, tests/unit/fake-fetch.test.ts:100, tests/unit/fake-fetch.test.ts:113, tests/unit/fake-fetch.test.ts:123, tests/unit/network-guard.node.test.ts:13, tests/unit/network-guard.test.ts:5, supports tests/support/device.ts:2, supports tests/support/fake-fetch.ts:3, supports tests/support/login.ts:2, supports tests/support/setup.node.ts:4, supports tests/support/setup.ts:2 |
 | REQ-TEST-002 | Unit tests pass in Node.js and in a browser | verified | must | §8 | STEP-M1A-020 (done), STEP-M1A-030 (done), STEP-M1A-060 (done) | vitest.config.ts:2, .github/workflows/ci.yml:2 | tests/unit/ci.node.test.ts:24, tests/unit/ejwt.test.ts:48, tests/unit/test-projects.node.test.ts:11, tests/unit/test-projects.node.test.ts:25, tests/unit/webcrypto.test.ts:8, tests/unit/webcrypto.test.ts:21, tests/unit/webcrypto.test.ts:42, supports tests/support/timers.ts:3 |
 | REQ-TEST-003 | Device tests run only when explicitly configured | verified | must | §8, §1 | STEP-M1B-020 (done) | package.json:47, vitest.integration.config.ts:4, tests/support/device-env.ts:14, tests/support/integration-env.ts:3 | tests/integration/harness.test.ts:6, tests/integration/harness.test.ts:12, tests/unit/harness.node.test.ts:35, tests/unit/harness.node.test.ts:45, tests/unit/harness.node.test.ts:54, tests/unit/harness.node.test.ts:61, tests/unit/harness.node.test.ts:72, tests/unit/harness.node.test.ts:108, supports tests/support/integration-setup.ts:4 |
@@ -135,16 +136,16 @@ Steps column: step ID and its folder. A REQ listed in several steps becomes `imp
 
 ## Coverage report
 
-- Totals: 122 REQs (122 verified), 79 steps (5 todo, 0 doing, 74 done; 4 cancelled).
-- By area: API 14, AUTH 27, BUILD 7, KEY 9, NET 13, OPS 15, SYS 31, TEST 6.
-- Steps by milestone: M1A 25, M1B 17, M2A 10, M2B 12, M3A 14, M3B 1.
+- Totals: 123 REQs (1 approved, 122 verified), 94 steps (20 todo, 0 doing, 74 done; 5 cancelled).
+- By area: API 14, AUTH 27, BUILD 7, KEY 9, NET 13, OPS 15, SYS 32, TEST 6.
+- Steps by milestone: M1A 25, M1B 17, M2A 10, M2B 12, M3A 14, M3B 16.
 - REQs with no step: none.
 - REQs listed in more than one step: 79 (criteria that close in a later step; see the Notes of the steps).
-- Approved REQs with no code tag (unimplemented): none.
+- Approved REQs with no code tag (unimplemented): 1.
 - Approved REQs with code tags whose steps are not all in `done/` (in progress): none.
 - Implemented REQs with no passing tagged test (unverified): none.
 - Orphan tags: none.
 - Steps in `done/` with empty evidence: none.
 - Broken architecture anchors: none.
 - REQs in `needs-reverify`: none.
-- Status transitions applied in this run: REQ-API-012: approved → verified.
+- Status transitions applied in this run: none.
