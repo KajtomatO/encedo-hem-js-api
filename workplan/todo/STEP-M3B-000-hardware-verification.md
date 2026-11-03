@@ -11,7 +11,7 @@ evidence:
   tests: []
   notes: null
 reopened: []
-cancelled: null
+cancelled: "Replaced by STEP-M3B-010…140 at the M3B decomposition (approved 2026-11-03)."
 ---
 
 **Goal:** Stand-in for the detailed M3B steps: everything in the M3B entry of
@@ -30,4 +30,4 @@ ARCHITECTURE.md §10, ending in the B gate and version 1.0.0.
   and individually triggered (ARCHITECTURE.md §10, D14).
 
 **Definition of done**
-- [ ] Cancelled and replaced by the detailed M3B steps.
+- [x] Cancelled and replaced by the detailed M3B steps (2026-11-03).

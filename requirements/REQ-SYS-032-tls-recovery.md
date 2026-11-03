@@ -1,9 +1,9 @@
 ---
 id: REQ-SYS-032
 title: TLS recovery through the provisioning cloud
-status: draft
+status: approved
 priority: should
-revision: 1
+revision: 2
 source: user decision 2026-11-03 ("refer to hem-tool recovery"); https://github.com/KajtomatO/encedo-hem-c-api; https://github.com/KajtomatO/encedo-hem-tool; ref/api/hem-api-1.2.2.yaml
 depends_on: ["REQ-SYS-018", "REQ-SYS-014", "REQ-SYS-029", "REQ-AUTH-016"]
 supersedes: null
