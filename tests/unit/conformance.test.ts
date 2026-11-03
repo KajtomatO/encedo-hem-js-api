@@ -55,6 +55,8 @@ function device(): FakeFetch {
     .always('POST', '/api/system/config/provisioning', { status: 200 })
     .always('POST', '/api/system/upgrade/upload_fw', { status: 200 })
     .always('POST', '/api/system/upgrade/upload_ui', { status: 200 })
+    .always('GET', '/api/system/upgrade/check_fw', { status: 200 })
+    .always('GET', '/api/system/upgrade/check_ui', { status: 200 })
     .always('GET', '/api/system/reboot', { status: 200 })
     .always('GET', '/api/system/shutdown', { status: 200 })
     .always('POST', '/api/keymgmt/create', { body: { kid: KID } })
@@ -203,6 +205,8 @@ const samples: Record<string, Sample> = {
     body: { raw: Uint8Array.from([4, 5]) },
     result: undefined,
   },
+  'system.checkFirmware /api/system/upgrade/check_fw': { run: (c) => c.system.checkFirmware(), path: '/api/system/upgrade/check_fw', body: undefined, result: { verified: true } },
+  'system.checkDashboard /api/system/upgrade/check_ui': { run: (c) => c.system.checkDashboard(), path: '/api/system/upgrade/check_ui', body: undefined, result: { verified: true } },
   'system.reboot /api/system/reboot': { run: (c) => c.system.reboot(), path: '/api/system/reboot', body: undefined, result: { acknowledged: true } },
   'system.shutdown /api/system/shutdown': { run: (c) => c.system.shutdown(), path: '/api/system/shutdown', body: undefined, result: { acknowledged: true } },
   'keys.create /api/keymgmt/create': {
@@ -374,6 +378,8 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'system.writeAttestationCertificate': null,
   'system.uploadFirmware': 'system:upgrade',
   'system.uploadDashboard': 'system:upgrade',
+  'system.checkFirmware': 'system:upgrade',
+  'system.checkDashboard': 'system:upgrade',
   'system.reboot': 'system:config',
   'system.shutdown': 'system:shutdown',
   'keys.create': 'keymgmt:gen',
@@ -416,6 +422,8 @@ const FRESH_DEVICE_OPERATIONS = new Set([
   'system.attestation',
   'system.uploadFirmware',
   'system.uploadDashboard',
+  'system.checkFirmware',
+  'system.checkDashboard',
   'system.reboot',
 ]);
 

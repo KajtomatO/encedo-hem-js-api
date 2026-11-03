@@ -1,23 +1,25 @@
 /**
  * System bindings: status, version, health and check-in (M1); config read
  * (M2); config write, CSR, TLS import, self-test, attestation, firmware and
- * dashboard upload, reboot and shutdown (M3).
+ * dashboard upload and verification, reboot and shutdown (M3).
  *
  * @packageDocumentation
  */
 import { bytesToBase64 } from '../codec/base64.js';
-import { HemAbortError, HemError, HemProtocolError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
+import { HemAbortError, HemError, HemOperationFailedError, HemProtocolError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
 import type { CheckinRelay } from '../relay/checkin.js';
 import { guardRelay, isString } from '../relay/http.js';
-import { type BodySource, type CallOptions, bodyBytes } from '../transport/transport.js';
+import { type BodySource, type CallOptions, MAX_TIMER_MS, bodyBytes } from '../transport/transport.js';
 import {
   type BindingContext,
   type OperationSpec,
   type ResponseObject,
   type RestartResult,
   invoke,
+  invokeRaw,
   invokeRestart,
   optional,
+  unsupportedOn404,
   readBase64,
   readBoolean,
   readHex,
@@ -185,6 +187,26 @@ export const SYSTEM_UPLOAD_DASHBOARD: OperationSpec = {
   path: '/api/system/upgrade/upload_ui',
 };
 
+/** Asynchronous verification of a staged upload: 201 started, 202 running, 200 verified, 406 failed [YAML]. */
+export const SYSTEM_CHECK_FIRMWARE: OperationSpec = {
+  name: 'system.checkFirmware',
+  group: 'system',
+  method: 'GET',
+  path: '/api/system/upgrade/check_fw',
+  scope: 'system:upgrade',
+  tlsOnly: false,
+  required: [],
+  emptyResponse: true,
+  mscOnly: true,
+  freshDevice: true,
+};
+
+export const SYSTEM_CHECK_DASHBOARD: OperationSpec = {
+  ...SYSTEM_CHECK_FIRMWARE,
+  name: 'system.checkDashboard',
+  path: '/api/system/upgrade/check_ui',
+};
+
 export const SYSTEM_REBOOT: OperationSpec = {
   name: 'system.reboot',
   group: 'system',
@@ -224,6 +246,8 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
   SYSTEM_ATTESTATION_WRITE,
   SYSTEM_UPLOAD_FIRMWARE,
   SYSTEM_UPLOAD_DASHBOARD,
+  SYSTEM_CHECK_FIRMWARE,
+  SYSTEM_CHECK_DASHBOARD,
   SYSTEM_REBOOT,
   SYSTEM_SHUTDOWN,
 ];
@@ -329,6 +353,55 @@ export type FirmwareFilename = (typeof FIRMWARE_FILENAMES)[number];
 export interface FirmwareUploadOptions extends CallOptions {
   /** The file name sent in `Content-Disposition`; default `firmware.bin`. */
   filename?: FirmwareFilename | undefined;
+}
+
+/** Default interval between polls of an upgrade verification, in milliseconds. */
+export const DEFAULT_UPGRADE_POLL_INTERVAL_MS = 5_000;
+/** Default overall time limit of an upgrade verification, in milliseconds. */
+export const DEFAULT_UPGRADE_CHECK_TIMEOUT_MS = 300_000;
+
+/** Options of {@link SystemApi.checkFirmware} and {@link SystemApi.checkDashboard}. */
+export interface UpgradeCheckOptions extends CallOptions {
+  /** Interval between polls, in milliseconds; default 5 000. */
+  intervalMs?: number | undefined;
+  /** Overall time limit of the whole verification, in milliseconds; default 300 000. `timeoutMs` limits each poll. */
+  totalTimeoutMs?: number | undefined;
+}
+
+/** Result of an upgrade verification. */
+export interface UpgradeCheckResult {
+  /** `true` when the device verified the staged file (200), `false` when verification failed (406). */
+  readonly verified: boolean;
+}
+
+function positiveMs(value: number | undefined, fallback: number, parameter: string): number {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > MAX_TIMER_MS) {
+    throw new HemValidationError(`Invalid ${parameter}: must be a positive number of milliseconds up to ${MAX_TIMER_MS}`, { parameter });
+  }
+  return value;
+}
+
+function pollAbort(operation: string, signal: AbortSignal): HemAbortError {
+  return new HemAbortError(`${operation}: cancelled by the caller`, { operation, cause: signal.reason });
+}
+
+function pollSleep(ms: number, operation: string, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(pollAbort(operation, signal));
+      return;
+    }
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(pollAbort(operation, signal as AbortSignal));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 /** Result of {@link SystemApi.updateConfig}. */
@@ -839,6 +912,38 @@ export interface SystemApi {
   uploadDashboard(archive: BodySource, options?: CallOptions): Promise<void>;
 
   /**
+   * Verify the staged firmware image: start the device's asynchronous
+   * verification, poll it at the interval until it ends, and return
+   * whether the image is good. The device answers 201 when the task starts,
+   * 202 while it runs, 200 for a good image and 406 for a bad one; this
+   * call hides that loop. Exceeding the overall limit raises
+   * `HemTimeoutError`; the caller's signal stops the polling with
+   * `HemAbortError`. Exists only on mass-storage hardware; on a
+   * factory-fresh device the call is sent without a token. Nothing is
+   * installed by this call: continue with {@link SystemApi.installFirmware}.
+   *
+   * Device call: `GET /api/system/upgrade/check_fw`, repeated.
+   *
+   * @throws HemUnsupportedError (404) when no image is staged — or the hardware has no mass storage; the two cannot be told apart.
+   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   */
+  checkFirmware(options?: UpgradeCheckOptions): Promise<UpgradeCheckResult>;
+
+  /**
+   * Verify and unpack the staged dashboard archive, as
+   * {@link SystemApi.checkFirmware} does for firmware: 201 started, 202
+   * running, 200 ready to activate, 406 failed. Exists only on
+   * mass-storage hardware; on a factory-fresh device the call is sent
+   * without a token. Continue with {@link SystemApi.activateDashboard}.
+   *
+   * Device call: `GET /api/system/upgrade/check_ui`, repeated.
+   *
+   * @throws HemDeviceStateError (409) when the device's task is in an unexpected state.
+   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   */
+  checkDashboard(options?: UpgradeCheckOptions): Promise<UpgradeCheckResult>;
+
+  /**
    * Reboot the device. It answers 200, closes the connection and restarts
    * about two seconds later; a connection that drops after the request was
    * sent is reported as success with `acknowledged: false`, not as an
@@ -1078,6 +1183,41 @@ export class SystemApiImpl implements SystemApi {
     if (rawBody.byteLength > MAX_DASHBOARD_BYTES) invalid('archive', `must be at most ${MAX_DASHBOARD_BYTES} bytes`);
     if (rawBody.byteLength === 0) invalid('archive', 'must not be empty');
     await invoke(this.#context, SYSTEM_UPLOAD_DASHBOARD, { rawBody, contentDisposition: 'attachment; filename="webroot.tar"' }, options);
+  }
+
+  // implements: REQ-SYS-021
+  checkFirmware(options?: UpgradeCheckOptions): Promise<UpgradeCheckResult> {
+    return this.#pollVerification(SYSTEM_CHECK_FIRMWARE, options, 'no firmware image is staged (upload one first)');
+  }
+
+  // implements: REQ-SYS-024
+  checkDashboard(options?: UpgradeCheckOptions): Promise<UpgradeCheckResult> {
+    return this.#pollVerification(SYSTEM_CHECK_DASHBOARD, options);
+  }
+
+  /** Start-and-poll: 201 and 202 keep polling, 200 is verified, 406 is failed; the overall limit and the signal end it. */
+  // implements: REQ-SYS-021, REQ-SYS-024
+  async #pollVerification(spec: OperationSpec, options: UpgradeCheckOptions = {}, notStaged?: string): Promise<UpgradeCheckResult> {
+    const interval = positiveMs(options.intervalMs, DEFAULT_UPGRADE_POLL_INTERVAL_MS, 'intervalMs');
+    const limit = positiveMs(options.totalTimeoutMs, DEFAULT_UPGRADE_CHECK_TIMEOUT_MS, 'totalTimeoutMs');
+    const callOptions: CallOptions = { signal: options.signal, timeoutMs: options.timeoutMs };
+    const deadline = Date.now() + limit;
+    for (;;) {
+      let status: number;
+      try {
+        status = (await invokeRaw(this.#context, spec, {}, callOptions)).status;
+      } catch (error) {
+        if (error instanceof HemOperationFailedError && error.status === 406) return { verified: false };
+        throw notStaged === undefined ? error : unsupportedOn404(spec, error, notStaged);
+      }
+      if (status === 200) return { verified: true };
+      if (status !== 201 && status !== 202) {
+        throw new HemProtocolError(`${spec.name}: unexpected status ${status} from the verification task`, { operation: spec.name, status });
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new HemTimeoutError(`${spec.name}: the verification did not finish within ${limit} ms`, { operation: spec.name });
+      await pollSleep(Math.min(interval, remaining), spec.name, options.signal);
+    }
   }
 
   // implements: REQ-SYS-029

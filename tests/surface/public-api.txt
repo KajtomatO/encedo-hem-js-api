@@ -104,6 +104,8 @@ CsrResult.csr	readonly csr:string
 CsrResult.genuine	readonly genuine?:string
 DEFAULT_PAIRING_POLL_INTERVAL_MS	export declare const DEFAULT_PAIRING_POLL_INTERVAL_MS=5000
 DEFAULT_PAIRING_TIMEOUT_MS	export declare const DEFAULT_PAIRING_TIMEOUT_MS=300000
+DEFAULT_UPGRADE_CHECK_TIMEOUT_MS	export declare const DEFAULT_UPGRADE_CHECK_TIMEOUT_MS=300000
+DEFAULT_UPGRADE_POLL_INTERVAL_MS	export declare const DEFAULT_UPGRADE_POLL_INTERVAL_MS=5000
 DERIVABLE_KEY_TYPES	export declare const DERIVABLE_KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","SECP256K1","CURVE25519","CURVE448","ED25519","ED448","SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512","AES128","AES192","AES256"]
 DecryptParams	export interface DecryptParams
 DecryptParams.aad	aad?:Uint8Array|undefined
@@ -549,6 +551,8 @@ StorageApi.unlock	unlock(slot:StorageSlot,access:StorageAccess,options?:CallOpti
 StorageSlot	export type StorageSlot=0|1
 SystemApi	export interface SystemApi
 SystemApi.attestation	attestation(options?:CallOptions):Promise<AttestationMaterial>
+SystemApi.checkDashboard	checkDashboard(options?:UpgradeCheckOptions):Promise<UpgradeCheckResult>
+SystemApi.checkFirmware	checkFirmware(options?:UpgradeCheckOptions):Promise<UpgradeCheckResult>
 SystemApi.checkin	checkin(options?:CallOptions):Promise<CheckinResult>
 SystemApi.config	config(options?:CallOptions):Promise<DeviceConfig>
 SystemApi.generateCsr	generateCsr(options?:CallOptions):Promise<CsrResult>
@@ -604,6 +608,11 @@ UpdateKeyParams	export interface UpdateKeyParams
 UpdateKeyParams.descr	descr:Uint8Array
 UpdateKeyParams.kid	kid:string
 UpdateKeyParams.label	label:string
+UpgradeCheckOptions	export interface UpgradeCheckOptions extends CallOptions
+UpgradeCheckOptions.intervalMs	intervalMs?:number|undefined
+UpgradeCheckOptions.totalTimeoutMs	totalTimeoutMs?:number|undefined
+UpgradeCheckResult	export interface UpgradeCheckResult
+UpgradeCheckResult.verified	readonly verified:boolean
 VerifyParams	export interface VerifyParams extends SignParams
 VerifyParams.sign	sign:Uint8Array
 WaitOptions	export interface WaitOptions

@@ -86,8 +86,17 @@ export type {
   TlsBundle,
   TlsCertificate,
   TlsImportResult,
+  UpgradeCheckOptions,
+  UpgradeCheckResult,
 } from './api/system.js';
-export { FIRMWARE_FILENAMES, MAX_DASHBOARD_BYTES, MAX_FIRMWARE_BYTES, TLS_BUNDLE_KEY_LENGTH } from './api/system.js';
+export {
+  DEFAULT_UPGRADE_CHECK_TIMEOUT_MS,
+  DEFAULT_UPGRADE_POLL_INTERVAL_MS,
+  FIRMWARE_FILENAMES,
+  MAX_DASHBOARD_BYTES,
+  MAX_FIRMWARE_BYTES,
+  TLS_BUNDLE_KEY_LENGTH,
+} from './api/system.js';
 export type { RestartResult } from './api/core.js';
 export { EncedoCheckinRelay, ENCEDO_CHECKIN_URL } from './relay/checkin.js';
 export type { CheckinRelay, EncedoCheckinRelayOptions } from './relay/checkin.js';

@@ -3,7 +3,7 @@ id: REQ-SYS-021
 title: Firmware verification as start-and-poll
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point §5; start_point M3.4; ref/api/hem-api-1.2.2.yaml
 depends_on: ["REQ-SYS-017", "REQ-API-011"]
 supersedes: null
@@ -24,10 +24,10 @@ bad one [YAML]. Callers should not have to write that loop. Introduced in
 M3.
 
 **Acceptance criteria:**
-- [ ] With a `fetch` replaying 201, 202, 202, 200 the operation resolves as
+- [x] With a `fetch` replaying 201, 202, 202, 200 the operation resolves as
       verified; with a final 406 it resolves as failed.
-- [ ] A 404 (nothing uploaded) raises an error saying so.
-- [ ] The poll interval and the overall time limit are configurable;
+- [x] A 404 (nothing uploaded) raises an error saying so.
+- [x] The poll interval and the overall time limit are configurable;
       exceeding the limit raises `HemTimeoutError`.
-- [ ] An `AbortSignal` stops the polling.
+- [x] An `AbortSignal` stops the polling.
 - [ ] (M3B) attended: run after an upload, if the user decides to upload.
