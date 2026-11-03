@@ -1,7 +1,7 @@
 ---
 id: REQ-BUILD-006
 title: A versioned release at the end of each milestone
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point G4; ARCHITECTURE.md §4
