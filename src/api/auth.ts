@@ -109,6 +109,28 @@ export async function redeemReply(context: BindingContext, authreply: string, op
 }
 
 /** Operations of this module. */
+/** Provisioning of a factory-fresh device (M3): both calls are unauthenticated. */
+export const AUTH_INIT_CHALLENGE: OperationSpec = {
+  name: 'auth.initChallenge',
+  group: 'auth',
+  method: 'GET',
+  path: '/api/auth/init',
+  scope: null,
+  tlsOnly: false,
+  required: ['exp', 'spk', 'jti', 'genuine', 'eid'],
+};
+
+export const AUTH_INIT: OperationSpec = {
+  name: 'auth.provision',
+  group: 'auth',
+  method: 'POST',
+  path: '/api/auth/init',
+  scope: null,
+  tlsOnly: false,
+  required: ['instanceid', 'token'],
+  sensitive: true,
+};
+
 /** Mobile-app pairing (M3): the device demands the user role for all three. */
 export const AUTH_EXT_INIT: OperationSpec = {
   name: 'auth.pairingRequest',
@@ -140,4 +162,14 @@ export const AUTH_EXT_MAC: OperationSpec = {
   required: ['nonce', 'mac', 'eid'],
 };
 
-export const AUTH_OPERATIONS: readonly OperationSpec[] = [AUTH_CHALLENGE, AUTH_LOGIN, AUTH_EXT_REQUEST, AUTH_EXT_TOKEN, AUTH_EXT_INIT, AUTH_EXT_VALIDATE, AUTH_EXT_MAC];
+export const AUTH_OPERATIONS: readonly OperationSpec[] = [
+  AUTH_CHALLENGE,
+  AUTH_LOGIN,
+  AUTH_EXT_REQUEST,
+  AUTH_EXT_TOKEN,
+  AUTH_INIT_CHALLENGE,
+  AUTH_INIT,
+  AUTH_EXT_INIT,
+  AUTH_EXT_VALIDATE,
+  AUTH_EXT_MAC,
+];

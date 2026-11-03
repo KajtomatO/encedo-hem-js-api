@@ -24,6 +24,7 @@ const CONFIG_RESULT = {
 const EPK = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
 const APP_TOKEN = fakeToken({ sub: 'YXBw', exp: v.iat + 900 });
 const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
+const PROVISION_CONFIG = { user: 'u', email: 'e@x', hostname: 'h', origin: '*', trustedTime: true, trustedBackend: false, allowKeysearch: true };
 const SELFTEST = { fls_state: 0, selftest_ts: 5, repo_stats: { total: 1, deleted: 0, invalid: 0, fragmented: 0, freeslots: 9 } };
 const ENTRY = { kid: KID, created: 1, type: 'PKEY,AES256', label: 'k', updated: 2 };
 const ENVELOPE = { offset: 0, deleted: 0, total: 1, listed: 1, list: [ENTRY] };
@@ -38,6 +39,8 @@ function device(): FakeFetch {
     .always('POST', '/api/auth/token', issueToken())
     .always('POST', '/api/auth/ext/request', { body: { authreq: 'a.b.c', epk: EPK } })
     .always('POST', '/api/auth/ext/token', { body: { token: APP_TOKEN } })
+    .always('GET', '/api/auth/init', { body: { ...vectorChallenge, genuine: 'gen' } })
+    .always('POST', '/api/auth/init', { body: { instanceid: 'inst', token: fakeToken({ sub: 'U', scope: 'system:config', exp: v.iat + 28800 }) } })
     .always('POST', '/api/auth/ext/init', { body: { request: 'r.e.q', eid: 'AQI=' } })
     .always('POST', '/api/auth/ext/validate', { body: { kid: NEW_KID, code: 'AwQ=' } })
     .always('POST', '/api/auth/ext/mac', { body: { nonce: 'AQ==', mac: 'Ag==', eid: 'Aw==' } })
@@ -103,6 +106,18 @@ const samples: Record<string, Sample> = {
     path: '/api/auth/ext/token',
     body: { authreply: 'reply' },
     result: { scope: 'keymgmt:list', role: { kind: 'app', id: 'YXBw' }, expiresAt: v.iat + 900 },
+  },
+  'auth.initChallenge /api/auth/init': {
+    run: (c) => c.auth.initChallenge(),
+    path: '/api/auth/init',
+    body: undefined,
+    result: { eid: v.eid, spk: v.spk, jti: v.jti, exp: v.iat + 60, genuine: 'gen' },
+  },
+  'auth.provision /api/auth/init': {
+    run: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: PROVISION_CONFIG }),
+    path: '/api/auth/init',
+    body: 'init',
+    result: { instanceid: 'inst' },
   },
   'auth.pairingRequest /api/auth/ext/init': {
     run: (c) => c.auth.pairingRequest(new Uint8Array(32).fill(1)),
@@ -326,6 +341,8 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'auth.login': null,
   'auth.requestApproval': null,
   'auth.redeemApproval': null,
+  'auth.initChallenge': null,
+  'auth.provision': null,
   'auth.pairingRequest': 'auth:ext:pair',
   'auth.pairingReply': 'auth:ext:pair',
   'auth.identityProof': 'auth:ext:pair',
@@ -410,6 +427,7 @@ describe('every operation', () => {
     expect(names.includes('content-type'), `${key}: Content-Type only with a body`).toBe(request.body !== undefined);
     expect(names.includes('authorization'), `${key}: Authorization only with a scope`).toBe(spec.scope !== null);
     if (sample.body === 'proof') expect(Object.keys(request.json() as object)).toEqual(['auth']);
+    else if (sample.body === 'init') expect(Object.keys(request.json() as object)).toEqual(['init']);
     else expect(request.json()).toEqual(sample.body);
     if (!isLoginStep(spec.name)) expect(result).toEqual(sample.result);
   });
@@ -595,6 +613,10 @@ const LIMITS: Limit[] = [
   { name: 'pairing epk: 32 bytes, not 33', parameter: 'epk', atLimit: (c) => c.auth.identityProof(bytes(32)), pastLimit: (c) => c.auth.identityProof(bytes(33)) },
   { name: 'pairing pid: 32 bytes, not 33', parameter: 'pid', atLimit: (c) => c.auth.pairingReply({ pid: bytes(32), reply: 'r' }), pastLimit: (c) => c.auth.pairingReply({ pid: bytes(33), reply: 'r' }) },
   { name: 'pairing reply: not empty', parameter: 'reply', atLimit: (c) => c.auth.pairingReply({ pid: bytes(32), reply: 'r' }), pastLimit: (c) => c.auth.pairingReply({ pid: bytes(32), reply: '' }) },
+  { name: 'provision userPassphrase: not empty', parameter: 'userPassphrase', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: PROVISION_CONFIG }), pastLimit: (c) => c.auth.provision({ userPassphrase: '', masterPassphrase: 'm', config: PROVISION_CONFIG }) },
+  { name: 'provision masterPassphrase: not empty', parameter: 'masterPassphrase', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: PROVISION_CONFIG }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: '', config: PROVISION_CONFIG }) },
+  { name: 'provision config.user: 32 characters, not 33', parameter: 'config.user', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, user: chars(32) } }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, user: chars(33) } }) },
+  { name: 'provision config.ctx: 0, not -1', parameter: 'config.ctx', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, ctx: 0 } }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, ctx: -1 } }) },
   { name: 'log list offset: 0, not -1', parameter: 'offset', atLimit: (c) => c.logger.list({ offset: 0 }), pastLimit: (c) => c.logger.list({ offset: -1 }) },
   { name: 'log file id: 8 hex characters, not 9', parameter: 'file', atLimit: (c) => c.logger.download('0000a1b2'), pastLimit: (c) => c.logger.download('0000a1b20') },
   { name: 'log file id: 8 hex characters, not 7', parameter: 'file', atLimit: (c) => c.logger.download('0000A1B2'), pastLimit: (c) => c.logger.download('0000a1b') },
@@ -621,11 +643,12 @@ describe('documented limits', () => {
 
     await atLimit(client);
     // A fresh-device operation probes the status first (REQ-SYS-017); that probe is not the operation.
-    expect(operationRequests(fake).filter((r) => r.path !== '/api/system/status')).toHaveLength(1);
+    // Provisioning fetches its challenge first; the POST is the operation.
+    expect(operationRequests(fake).filter((r) => r.path !== '/api/system/status' && !(r.method === 'GET' && r.path === '/api/auth/init'))).toHaveLength(1);
   });
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['access', 'authreply', 'body', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'genuine', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['access', 'authreply', 'body', 'config.ctx', 'config.user', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'genuine', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
   });
 });

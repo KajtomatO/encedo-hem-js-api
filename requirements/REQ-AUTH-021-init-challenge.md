@@ -3,7 +3,7 @@ id: REQ-AUTH-021
 title: Provisioning challenge
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point §5; ref/api/hem-api-1.2.2.yaml
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -21,9 +21,9 @@ provisioning challenge of a factory-fresh device.
 while the device is uninitialised [YAML]. Introduced in M3.
 
 **Acceptance criteria:**
-- [ ] The result contains `exp`, `spk`, `jti`, `genuine` and `eid`; no
+- [x] The result contains `exp`, `spk`, `jti`, `genuine` and `eid`; no
       `Authorization` header is sent.
-- [ ] A 406 (already initialised) raises `HemOperationFailedError`; a 403
+- [x] A 406 (already initialised) raises `HemOperationFailedError`; a 403
       (clock not set) raises `HemForbiddenError` stating that a check-in is
       needed.
 - [ ] (M3B) attended, and only if the user chooses to wipe and provision a

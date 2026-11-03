@@ -36,12 +36,14 @@ AuthApi.approve	approve(scope:string,details?:ApprovalDetails,options?:WaitOptio
 AuthApi.beginApproval	beginApproval(scope:string,details?:ApprovalDetails,options?:CallOptions):Promise<PendingApproval>
 AuthApi.beginPairing	beginPairing(options?:CallOptions):Promise<PendingPairing>
 AuthApi.identityProof	identityProof(epk:Uint8Array,options?:CallOptions):Promise<IdentityProof>
+AuthApi.initChallenge	initChallenge(options?:CallOptions):Promise<InitChallenge>
 AuthApi.login	login(scope:string,options?:CallOptions):Promise<SessionInfo>
 AuthApi.logout	logout():void
 AuthApi.pair	pair(options?:PairOptions):Promise<PairingOutcome>
 AuthApi.pairingReply	pairingReply(params:PairingReplyParams,options?:CallOptions):Promise<PairingResult>
 AuthApi.pairingRequest	pairingRequest(epk:Uint8Array,options?:CallOptions):Promise<PairingRequest>
 AuthApi.pollApproval	pollApproval(pending:PendingApproval,options?:CallOptions):Promise<{status:'pending';}|{status:'approved';session:SessionInfo;}>
+AuthApi.provision	provision(params:ProvisionParams,options?:CallOptions):Promise<ProvisionResult>
 AuthApi.redeemApproval	redeemApproval(params:RedeemApprovalParams,options?:CallOptions):Promise<SessionInfo>
 AuthApi.requestApproval	requestApproval(params:ApprovalRequestParams,options?:CallOptions):Promise<ApprovalRequest>
 AuthApi.role	readonly role:Role|undefined
@@ -322,6 +324,12 @@ ImportKeyParams.mode	mode?:KeyMode|undefined
 ImportKeyParams.pubkey	pubkey:Uint8Array
 ImportKeyParams.type	type:ImportableKeyType
 ImportableKeyType	export type ImportableKeyType=(typeof IMPORTABLE_KEY_TYPES)[number]
+InitChallenge	export interface InitChallenge
+InitChallenge.eid	readonly eid:string
+InitChallenge.exp	readonly exp:number
+InitChallenge.genuine	readonly genuine:string
+InitChallenge.jti	readonly jti:string
+InitChallenge.spk	readonly spk:string
 KEY_ALGORITHMS	export declare const KEY_ALGORITHMS:readonly string[]
 KEY_FLAGS	export declare const KEY_FLAGS:readonly["ATT","PKEY","ECDH","ExDSA","CERT","PQC"]
 KEY_MODES	export declare const KEY_MODES:readonly["ECDH","ExDSA","ECDH,ExDSA"]
@@ -462,6 +470,31 @@ PendingPairing.device	readonly device:{readonly user:string;readonly email:strin
 PendingPairing.eid	readonly eid:Uint8Array
 PendingPairing.payload	readonly payload:string
 PendingPairing.request	readonly request:string
+ProvisionConfig	export interface ProvisionConfig
+ProvisionConfig.allowKeysearch	allowKeysearch:boolean
+ProvisionConfig.ctx	ctx?:number|undefined
+ProvisionConfig.email	email:string
+ProvisionConfig.generateCsr	generateCsr?:boolean|undefined
+ProvisionConfig.hostname	hostname:string
+ProvisionConfig.origin	origin:string
+ProvisionConfig.storage	storage?:ProvisionStorageConfig|undefined
+ProvisionConfig.trustedBackend	trustedBackend:boolean
+ProvisionConfig.trustedTime	trustedTime:boolean
+ProvisionConfig.user	user:string
+ProvisionParams	export interface ProvisionParams
+ProvisionParams.config	config:ProvisionConfig
+ProvisionParams.masterPassphrase	masterPassphrase:string
+ProvisionParams.userPassphrase	userPassphrase:string
+ProvisionResult	export interface ProvisionResult
+ProvisionResult.csr	readonly csr?:string
+ProvisionResult.genuine	readonly genuine?:string
+ProvisionResult.instanceid	readonly instanceid:string
+ProvisionResult.rebootRequired	readonly rebootRequired?:boolean
+ProvisionStorageConfig	export interface ProvisionStorageConfig
+ProvisionStorageConfig.dnsd	dnsd:boolean
+ProvisionStorageConfig.ip	ip:string
+ProvisionStorageConfig.storageDisk0Size	storageDisk0Size:number
+ProvisionStorageConfig.storageMode	storageMode:number
 RedeemApprovalParams	export interface RedeemApprovalParams
 RedeemApprovalParams.authreply	authreply:string
 RedeemApprovalParams.scope	scope:string

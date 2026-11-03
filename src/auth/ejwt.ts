@@ -76,14 +76,6 @@ function requireInteger(value: number, name: string): void {
 export async function buildLoginProof(key: LoginKey, claims: ProofClaims): Promise<string> {
   requireInteger(claims.exp, 'exp');
   requireInteger(claims.iat, 'iat');
-  let peer: Uint8Array;
-  try {
-    peer = base64ToBytes(claims.spk, 'challenge spk');
-  } catch (error) {
-    throw new HemProtocolError('Login challenge has an invalid spk', { cause: error });
-  }
-  if (peer.length !== 32) throw new HemProtocolError('Login challenge spk is not a 32-byte X25519 key');
-
   // JSON.stringify keeps insertion order, adds no whitespace and does not escape '/'.
   const payload = JSON.stringify({
     jti: claims.jti,
@@ -93,6 +85,46 @@ export async function buildLoginProof(key: LoginKey, claims: ProofClaims): Promi
     iss: bytesToBase64(key.publicKey),
     scope: claims.scope,
   });
+  return signEjwt(key, claims.spk, payload);
+}
+
+/** Claims of a provisioning JWT, apart from `iss`, which comes from the master key. */
+export interface InitClaims {
+  /** The provisioning challenge `jti`. */
+  readonly jti: string;
+  /** The challenge `spk` text, verbatim; becomes `aud` and is the X25519 peer key. */
+  readonly spk: string;
+  /** The challenge `exp`, Unix seconds. */
+  readonly exp: number;
+  /** Issue time, Unix seconds. */
+  readonly iat: number;
+  /** The initial configuration (`cfg`), with the two public keys already in it. */
+  readonly cfg: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * Build the provisioning JWT: the login proof's header and signature, the
+ * claims `jti`, `aud`, `exp`, `iat`, `iss` (the master public key) and
+ * `cfg`, signed with X25519(master private key, spk) — the layout Encedo
+ * Manager sends and the C client confirmed on a device.
+ */
+// implements: REQ-AUTH-022
+export async function buildInitProof(masterKey: LoginKey, claims: InitClaims): Promise<string> {
+  requireInteger(claims.exp, 'exp');
+  requireInteger(claims.iat, 'iat');
+  const payload = JSON.stringify({ jti: claims.jti, aud: claims.spk, exp: claims.exp, iat: claims.iat, iss: bytesToBase64(masterKey.publicKey), cfg: claims.cfg });
+  return signEjwt(masterKey, claims.spk, payload);
+}
+
+/** `<header>.<payload>.<tag>`, each base64url without padding; the tag is HMAC-SHA256 keyed with X25519(key, spk). */
+async function signEjwt(key: LoginKey, spk: string, payload: string): Promise<string> {
+  let peer: Uint8Array;
+  try {
+    peer = base64ToBytes(spk, 'challenge spk');
+  } catch (error) {
+    throw new HemProtocolError('Login challenge has an invalid spk', { cause: error });
+  }
+  if (peer.length !== 32) throw new HemProtocolError('Login challenge spk is not a 32-byte X25519 key');
   const signingInput = `${EJWT_HEADER_SEGMENT}.${bytesToBase64Url(utf8Encode(payload))}`;
   const secret = await x25519(key.privateKey, peer);
   try {

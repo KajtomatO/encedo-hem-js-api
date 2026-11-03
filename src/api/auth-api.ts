@@ -13,10 +13,11 @@ import type { ClockRecovery } from '../auth/recovery.js';
 import type { ApprovalRelay } from '../relay/approval.js';
 import type { Role, Session, SessionInfo } from '../auth/session.js';
 import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
-import { HemForbiddenError, HemOperationFailedError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
+import { HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
-import { AUTH_EXT_INIT, AUTH_EXT_MAC, AUTH_EXT_REQUEST, AUTH_EXT_VALIDATE, redeemReply } from './auth.js';
-import { type BindingContext, type OperationSpec, invoke, readBase64, readString } from './core.js';
+import { AUTH_EXT_INIT, AUTH_EXT_MAC, AUTH_EXT_REQUEST, AUTH_EXT_VALIDATE, AUTH_INIT, AUTH_INIT_CHALLENGE, redeemReply } from './auth.js';
+import { buildInitProof, deriveLoginKey } from '../auth/ejwt.js';
+import { type BindingContext, type OperationSpec, invoke, optional, readBase64, readBoolean, readInteger, readString } from './core.js';
 import { readKid } from './keymgmt.js';
 
 /** The device's pairing request for a mobile app (pairing step 1). */
@@ -51,6 +52,125 @@ export interface IdentityProof {
   readonly mac: Uint8Array;
   /** The device's X25519 identity public key. */
   readonly eid: Uint8Array;
+}
+
+/** The provisioning challenge of a factory-fresh device (`GET /api/auth/init`). */
+export interface InitChallenge {
+  /** Device identity public key, base64 text; also the PBKDF2 salt of both passphrases. */
+  readonly eid: string;
+  /** Per-boot session public key, base64 text of 32 bytes. */
+  readonly spk: string;
+  /** Single-use nonce. */
+  readonly jti: string;
+  /** Submission deadline, device time, Unix seconds. */
+  readonly exp: number;
+  /** Hardware attestation token. */
+  readonly genuine: string;
+}
+
+/** Mass-storage settings of a provisioning; all four are required together on such hardware [YAML]. */
+export interface ProvisionStorageConfig {
+  /** Device address in CIDR form, for example `192.168.7.1/24`. */
+  ip: string;
+  /** Storage mode (`storage_mode`). */
+  storageMode: number;
+  /** Disk 0 size in sectors (`storage_disk0size`). */
+  storageDisk0Size: number;
+  /** DNS daemon option (`dnsd`). */
+  dnsd: boolean;
+}
+
+/** The initial configuration of a provisioning; the two public keys are added by the library. */
+export interface ProvisionConfig {
+  /** Owner's user label, 1 to 32 characters. */
+  user: string;
+  /** Owner's e-mail address. */
+  email: string;
+  /** Hostname; not changeable afterwards. */
+  hostname: string;
+  /** Browser origin allow-list (`origin`), for example `*`. */
+  origin: string;
+  /** Trusted-time option (`trusted_ts`). */
+  trustedTime: boolean;
+  /** Trusted-backend option (`trusted_backend`). */
+  trustedBackend: boolean;
+  /** Whether key search is allowed (`allow_keysearch`). */
+  allowKeysearch: boolean;
+  /** Context number, 0 or more (`ctx`); optional. */
+  ctx?: number | undefined;
+  /** Generate a TLS key and CSR during provisioning (`gen_csr`); optional. */
+  generateCsr?: boolean | undefined;
+  /** Mass-storage hardware only: its four settings, given together. */
+  storage?: ProvisionStorageConfig | undefined;
+}
+
+/** Parameters of {@link AuthApi.provision}. */
+export interface ProvisionParams {
+  /** The passphrase the user role will log in with. */
+  userPassphrase: string;
+  /** The passphrase the master role will log in with; it also signs the provisioning. */
+  masterPassphrase: string;
+  /** The initial configuration. */
+  config: ProvisionConfig;
+}
+
+/** Result of {@link AuthApi.provision}; the issued token is cached, never returned. */
+export interface ProvisionResult {
+  /** Device instance UUID for remote management. */
+  readonly instanceid: string;
+  /** Present (`true`) when network or storage settings need a reboot. */
+  readonly rebootRequired?: boolean;
+  /** PEM certificate signing request, when `generateCsr` was set and generation succeeded. */
+  readonly csr?: string;
+  /** Hardware attestation token, when present. */
+  readonly genuine?: string;
+}
+
+function invalidParam(parameter: string, problem: string): never {
+  throw new HemValidationError(`Invalid ${parameter}: ${problem}`, { parameter });
+}
+
+function requireText(value: unknown, parameter: string, max = Number.MAX_SAFE_INTEGER): string {
+  if (typeof value !== 'string' || value === '' || value.length > max) {
+    invalidParam(parameter, max === Number.MAX_SAFE_INTEGER ? 'must be a non-empty string' : `must be 1 to ${max} characters long`);
+  }
+  return value as string;
+}
+
+function requireFlag(value: unknown, parameter: string): boolean {
+  if (typeof value !== 'boolean') invalidParam(parameter, 'must be a boolean');
+  return value as boolean;
+}
+
+function requireCount(value: unknown, parameter: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) invalidParam(parameter, 'must be a whole number of 0 or more');
+  return value as number;
+}
+
+/** The `cfg` claim of a provisioning, without the keys: every required field checked, wire names. */
+// implements: REQ-AUTH-022
+function provisionConfig(config: unknown): Record<string, unknown> {
+  if (typeof config !== 'object' || config === null) invalidParam('config', 'must be the initial configuration object');
+  const c = config as ProvisionConfig;
+  const cfg: Record<string, unknown> = {
+    user: requireText(c.user, 'config.user', 32),
+    hostname: requireText(c.hostname, 'config.hostname'),
+    origin: requireText(c.origin, 'config.origin'),
+    trusted_ts: requireFlag(c.trustedTime, 'config.trustedTime'),
+    trusted_backend: requireFlag(c.trustedBackend, 'config.trustedBackend'),
+    allow_keysearch: requireFlag(c.allowKeysearch, 'config.allowKeysearch'),
+    email: requireText(c.email, 'config.email'),
+  };
+  if (c.storage !== undefined) {
+    if (typeof c.storage !== 'object' || c.storage === null) invalidParam('config.storage', 'must hold ip, storageMode, storageDisk0Size and dnsd');
+    cfg['ip'] = requireText(c.storage.ip, 'config.storage.ip');
+    cfg['storage_mode'] = requireCount(c.storage.storageMode, 'config.storage.storageMode');
+    cfg['storage_disk0size'] = requireCount(c.storage.storageDisk0Size, 'config.storage.storageDisk0Size');
+    cfg['dnsd'] = requireFlag(c.storage.dnsd, 'config.storage.dnsd');
+  }
+  if (c.ctx !== undefined) cfg['ctx'] = requireCount(c.ctx, 'config.ctx');
+  if (c.generateCsr !== undefined) cfg['gen_csr'] = requireFlag(c.generateCsr, 'config.generateCsr');
+  return cfg;
 }
 
 function validate32(value: unknown, parameter: string): string {
@@ -95,7 +215,7 @@ function checkLength(value: unknown, parameter: string, min: number, max: number
   return value;
 }
 
-/** `client.auth`: role, logout, the device calls of mobile approval, and mobile-app pairing. */
+/** `client.auth`: role, logout, the device calls of mobile approval, provisioning, and mobile-app pairing. */
 export interface AuthApi {
   /** The approval relay this client was configured with; `null` when approval is disabled. */
   readonly approvalRelay: ApprovalRelay | null;
@@ -207,6 +327,43 @@ export interface AuthApi {
   approve(scope: string, details?: ApprovalDetails, options?: WaitOptions): Promise<SessionInfo>;
 
   /**
+   * The provisioning challenge of a factory-fresh device: the same material
+   * as a login challenge plus the hardware attestation token. Exists only
+   * while the device is uninitialised. No check-in is run here: a 403 means
+   * the device clock is not set and a check-in is needed first
+   * ({@link SystemApi.checkin}).
+   *
+   * Device call: `GET /api/auth/init`.
+   *
+   * @throws HemOperationFailedError (406) when the device is already initialised.
+   * @throws HemForbiddenError (403) when the device clock is not set.
+   * @remarks Token scope: none. Introduced in M3.
+   */
+  initChallenge(options?: CallOptions): Promise<InitChallenge>;
+
+  /**
+   * Provision a factory-fresh device in one dedicated call: fetch the
+   * provisioning challenge, derive the user and master key pairs from the
+   * two passphrases with the login derivation (PBKDF2-HMAC-SHA256, salted
+   * with the challenge `eid`), put their public keys into the configuration
+   * and submit it as a JWT signed with the master key, the way Encedo
+   * Manager provisions and the C client confirmed on a device. One-shot:
+   * the passphrases given here are the only ones that will ever log in; the
+   * call is never repeated automatically. The issued `system:config` token
+   * is cached in the session (never returned). Works over plain HTTP, which
+   * a fresh device without TLS material needs. Construct the client with
+   * the user passphrase to go on working with the device afterwards.
+   *
+   * Device calls: `GET /api/auth/init`, `POST /api/auth/init`.
+   *
+   * @throws HemValidationError when a required configuration field is missing; nothing is sent.
+   * @throws HemOperationFailedError (406) when the device is already initialised.
+   * @throws HemForbiddenError (403) when the device clock is not set.
+   * @remarks Token scope: none. Introduced in M3.
+   */
+  provision(params: ProvisionParams, options?: CallOptions): Promise<ProvisionResult>;
+
+  /**
    * Mobile-app pairing step 1: hand the device the app's ephemeral X25519
    * public key and get the pairing request the app must receive, plus the
    * device's identity key. The device demands the user role, so a client in
@@ -307,6 +464,7 @@ export class AuthApiImpl implements AuthApi {
   /** @internal The approval engine, also used by mobile login mode. */
   readonly engine: ApprovalEngine;
   readonly #pairing: PairingEngine;
+  readonly #now: Clock;
 
   /** @internal */
   constructor(
@@ -325,6 +483,7 @@ export class AuthApiImpl implements AuthApi {
     this.#mobileMode = mobileMode;
     this.#recovery = recovery;
     this.#relay = relay;
+    this.#now = now;
     this.#pairing = new PairingEngine(pairingRelay, {
       identity: (options) => this.#pairingIdentity(options),
       request: (epk, options) => this.pairingRequest(epk, options),
@@ -411,6 +570,66 @@ export class AuthApiImpl implements AuthApi {
   async approve(scope: string, details?: ApprovalDetails, options?: WaitOptions): Promise<SessionInfo> {
     const pending = await this.beginApproval(scope, details, { signal: options?.signal });
     return this.waitForApproval(pending, options);
+  }
+
+  // implements: REQ-AUTH-021
+  async initChallenge(options?: CallOptions): Promise<InitChallenge> {
+    const spec = AUTH_INIT_CHALLENGE;
+    let r;
+    try {
+      r = await invoke(this.#context, spec, {}, options);
+    } catch (error) {
+      if (error instanceof HemForbiddenError && error.status === 403) {
+        throw copyError(error, {}, `${spec.name}: HTTP 403 — the device clock is not set; run a check-in (system.checkin) first`);
+      }
+      throw error;
+    }
+    const challenge = {
+      eid: readString(spec, r, 'eid'),
+      spk: readString(spec, r, 'spk'),
+      jti: readString(spec, r, 'jti'),
+      exp: readInteger(spec, r, 'exp'),
+      genuine: readString(spec, r, 'genuine'),
+    };
+    let spk: Uint8Array | undefined;
+    try {
+      spk = base64ToBytes(challenge.spk);
+    } catch {
+      spk = undefined;
+    }
+    if (spk?.length !== 32) throw new HemProtocolError(`${spec.name}: response field "spk" is not a 32-byte key`, { operation: spec.name });
+    return challenge;
+  }
+
+  // implements: REQ-AUTH-022, REQ-API-012 — the one dedicated call that provisions.
+  async provision(params: ProvisionParams, options?: CallOptions): Promise<ProvisionResult> {
+    const userPassphrase = requireText(params?.userPassphrase, 'userPassphrase');
+    const masterPassphrase = requireText(params.masterPassphrase, 'masterPassphrase');
+    const cfg = provisionConfig(params.config);
+    const challenge = await this.initChallenge(options);
+    const [userKey, masterKey] = await Promise.all([deriveLoginKey(userPassphrase, challenge.eid), deriveLoginKey(masterPassphrase, challenge.eid)]);
+    const init = await buildInitProof(masterKey, {
+      jti: challenge.jti,
+      spk: challenge.spk,
+      exp: challenge.exp,
+      iat: Math.floor(this.#now() / 1000),
+      cfg: { ...cfg, masterkey: bytesToBase64(masterKey.publicKey), userkey: bytesToBase64(userKey.publicKey) },
+    });
+    const spec = AUTH_INIT;
+    const r = await invoke(this.#context, spec, { body: { init } }, options);
+    const token = readString(spec, r, 'token');
+    const result: ProvisionResult = { instanceid: readString(spec, r, 'instanceid') };
+    const rebootRequired = optional(readBoolean, spec, r, 'reboot_required');
+    const csr = optional(readString, spec, r, 'csr');
+    const genuine = optional(readString, spec, r, 'genuine');
+    // The reference: a system:config bearer with an 8-hour lifetime; its exp claim decides when it is renewed.
+    this.#session.store('system:config', { token, requestedExp: Math.floor(this.#now() / 1000) + 8 * 3600 });
+    return {
+      ...result,
+      ...(rebootRequired === undefined ? {} : { rebootRequired }),
+      ...(csr === undefined ? {} : { csr }),
+      ...(genuine === undefined ? {} : { genuine }),
+    };
   }
 
   /** The device demands the user role for pairing: a mobile-mode client would only send a push that cannot succeed. */
