@@ -49,20 +49,20 @@ cancelled: null
   connection and the emptied token cache.
 
 **Definition of done**
-- [ ] Reboot and shutdown: method, path, scope and 409 mapping as above;
+- [x] Reboot and shutdown: method, path, scope and 409 mapping as above;
       shutdown always carries a token; reboot goes bare on an
       uninitialised device.
-- [ ] A `fetch` that rejects after dispatch resolves a restart-class call
+- [x] A `fetch` that rejects after dispatch resolves a restart-class call
       with `acknowledged: false`; a 200 resolves with `true`; 401/403/406/409
       raise; the token cache is empty afterwards and the credential is kept.
-- [ ] Fresh-device policy: with a status reply of `inited: false` the
+- [x] Fresh-device policy: with a status reply of `inited: false` the
       flagged operations send no `Authorization` header and no login
       request; with an initialised device they send a token of their scope;
       a cached token skips the probe.
-- [ ] Unit tests for all of the above assert method, path, headers, body
+- [x] Unit tests for all of the above assert method, path, headers, body
       and response mapping (Node 24 and the browser run), using the
       recorded-request fake `fetch`.
-- [ ] `implements:` and `verifies:` tags exist for the REQs above; the
+- [x] `implements:` and `verifies:` tags exist for the REQs above; the
       non-`(M3B)` acceptance boxes this step closes are ticked in the REQ
       files (revision bumped).
-- [ ] `npm run surface:update` adds entries only; `npm run check` passes.
+- [x] `npm run surface:update` adds entries only; `npm run check` passes.

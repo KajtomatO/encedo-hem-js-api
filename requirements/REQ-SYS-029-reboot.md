@@ -3,7 +3,7 @@ id: REQ-SYS-029
 title: Device reboot
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point §5; start_point M3.3; ref/api/hem-api-1.2.2.yaml
 depends_on: ["REQ-API-013", "REQ-SYS-017"]
 supersedes: null
@@ -22,8 +22,8 @@ several device states. The device answers 200, closes the connection and
 restarts about 2 seconds later [YAML]. Introduced in M3.
 
 **Acceptance criteria:**
-- [ ] The scope used is `system:config`.
-- [ ] A dropped connection after the request is handled per REQ-API-013.
-- [ ] A 409 (install in progress) raises `HemDeviceStateError`.
+- [x] The scope used is `system:config`.
+- [x] A dropped connection after the request is handled per REQ-API-013.
+- [x] A 409 (install in progress) raises `HemDeviceStateError`.
 - [ ] (M3B) attended and disruptive: the device is rebooted and the time
       until it answers again is recorded.

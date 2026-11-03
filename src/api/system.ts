@@ -1,6 +1,6 @@
 /**
  * System bindings: status, version, health and check-in (M1); config read
- * (M2).
+ * (M2); reboot and shutdown (M3).
  *
  * @packageDocumentation
  */
@@ -11,7 +11,9 @@ import type { CallOptions } from '../transport/transport.js';
 import {
   type BindingContext,
   type OperationSpec,
+  type RestartResult,
   invoke,
+  invokeRestart,
   optional,
   readBase64,
   readBoolean,
@@ -93,7 +95,40 @@ export const SYSTEM_CONFIG: OperationSpec = {
   ],
 };
 
-export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [SYSTEM_STATUS, SYSTEM_VERSION, SYSTEM_CHECKIN_GET, SYSTEM_CHECKIN_POST, SYSTEM_CONFIG];
+export const SYSTEM_REBOOT: OperationSpec = {
+  name: 'system.reboot',
+  group: 'system',
+  method: 'GET',
+  path: '/api/system/reboot',
+  scope: 'system:config',
+  tlsOnly: false,
+  required: [],
+  emptyResponse: true,
+  restarts: true,
+  freshDevice: true,
+};
+
+export const SYSTEM_SHUTDOWN: OperationSpec = {
+  name: 'system.shutdown',
+  group: 'system',
+  method: 'GET',
+  path: '/api/system/shutdown',
+  scope: 'system:shutdown',
+  tlsOnly: false,
+  required: [],
+  emptyResponse: true,
+  restarts: true,
+};
+
+export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
+  SYSTEM_STATUS,
+  SYSTEM_VERSION,
+  SYSTEM_CHECKIN_GET,
+  SYSTEM_CHECKIN_POST,
+  SYSTEM_CONFIG,
+  SYSTEM_REBOOT,
+  SYSTEM_SHUTDOWN,
+];
 
 /**
  * Device configuration and identity, as read by {@link SystemApi.config}.
@@ -339,6 +374,37 @@ export interface SystemApi {
    * @remarks Token scope: none. Introduced in M1.
    */
   version(options?: CallOptions): Promise<SystemVersion>;
+
+  /**
+   * Reboot the device. It answers 200, closes the connection and restarts
+   * about two seconds later; a connection that drops after the request was
+   * sent is reported as success with `acknowledged: false`, not as an
+   * error. The device clock is unset after the restart, so the next login
+   * needs a check-in (clock recovery does it). Every cached token is
+   * dropped; the credential is kept and the next call logs in again.
+   *
+   * On a factory-fresh device the call is sent without a token.
+   *
+   * Device call: `GET /api/system/reboot`.
+   *
+   * @throws HemDeviceStateError (409) while a software install is in progress.
+   * @remarks Token scope: `system:config`. Introduced in M3.
+   */
+  reboot(options?: CallOptions): Promise<RestartResult>;
+
+  /**
+   * Shut the device down. It stops its USB stack and web server and does
+   * not respond again until it is physically power-cycled. A connection
+   * that drops after the request was sent is reported as success with
+   * `acknowledged: false`. Every cached token is dropped; the credential is
+   * kept. Always needs a token, also on a factory-fresh device.
+   *
+   * Device call: `GET /api/system/shutdown`.
+   *
+   * @throws HemDeviceStateError (409) while a software install is in progress.
+   * @remarks Token scope: `system:shutdown`. Introduced in M3.
+   */
+  shutdown(options?: CallOptions): Promise<RestartResult>;
 }
 
 /** @internal Implementation of {@link SystemApi}. */
@@ -457,6 +523,16 @@ export class SystemApiImpl implements SystemApi {
       spk: readBase64(spec, r, 'spk'),
       nonce: readBase64(spec, r, 'nonce'),
     } as DeviceConfig);
+  }
+
+  // implements: REQ-SYS-029
+  reboot(options?: CallOptions): Promise<RestartResult> {
+    return invokeRestart(this.#context, SYSTEM_REBOOT, {}, options);
+  }
+
+  // implements: REQ-SYS-028
+  shutdown(options?: CallOptions): Promise<RestartResult> {
+    return invokeRestart(this.#context, SYSTEM_SHUTDOWN, {}, options);
   }
 
   // implements: REQ-SYS-002

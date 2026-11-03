@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 import { utf8Decode } from '../codec/utf8.js';
-import { createNodeFetch, isNode } from './node-https.js';
+import { REQUEST_SENT, createNodeFetch, isNode } from './node-https.js';
 import {
   HemAbortError,
   HemDeviceError,
@@ -137,6 +137,12 @@ export function validateInterval(value: unknown, parameter = 'minIntervalMs'): n
 
 function abortError(operation: string, signal: AbortSignal): HemAbortError {
   return new HemAbortError(`${operation}: cancelled by the caller`, { operation, cause: signal.reason });
+}
+
+/** What a rejected `fetch` says about whether the request was sent (the Node.js transport marks its errors). */
+function requestSentOf(error: unknown): boolean | undefined {
+  const flag = (error as { [REQUEST_SENT]?: unknown } | null | undefined)?.[REQUEST_SENT];
+  return typeof flag === 'boolean' ? flag : undefined;
 }
 
 function isRedirect(response: Response): boolean {
@@ -291,15 +297,28 @@ export class Transport {
       try {
         body = new Uint8Array(await untilAborted(response.arrayBuffer(), controller.signal));
       } catch (error) {
+        if (stopped) throw error;
         // An error status whose body cannot be read (the device closes the
         // connection after a 413) is still mapped by its status, with an empty body.
-        if (stopped || response.ok) throw error;
-        body = new Uint8Array();
+        if (!response.ok) {
+          body = new Uint8Array();
+        } else {
+          // A success status whose body is cut off: the device answered and then
+          // closed the connection, as it does before a restart (REQ-API-013).
+          throw new HemUnreachableError(`${operation}: the connection dropped while reading the response (HTTP ${response.status})`, {
+            operation,
+            status: response.status,
+            cause: error,
+            requestSent: true,
+          });
+        }
       }
       return { response, body };
     } catch (error) {
       if (stopped) throw stopped;
-      throw new HemUnreachableError(`${operation}: the device could not be reached`, { operation, cause: error });
+      if (error instanceof HemUnreachableError) throw error;
+      // implements: REQ-API-013 — the Node.js transport says whether the request went out before the failure.
+      throw new HemUnreachableError(`${operation}: the device could not be reached`, { operation, cause: error, requestSent: requestSentOf(error) });
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);

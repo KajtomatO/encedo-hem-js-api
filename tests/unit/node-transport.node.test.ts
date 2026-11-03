@@ -46,6 +46,16 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
       case '/api/fail':
         res.writeHead(500, { 'Content-Type': 'text/plain' }).end('device says no');
         return;
+      case '/api/drop':
+        // The request arrived in full; the device closes the socket without answering (a restart).
+        req.socket.destroy();
+        return;
+      case '/api/drop-mid-body':
+        // A 200 whose body is cut off: the device answered and then closed the connection.
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '100' });
+        res.write('{"ok":');
+        res.socket?.destroy();
+        return;
       default:
         res.writeHead(200, { 'Content-Type': 'application/json', 'X-Multi': ['a', 'b'] }).end('{"ok":true}');
     }
@@ -119,9 +129,27 @@ describe('the Node transport without a supplied fetch', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  // verifies: REQ-NET-013, REQ-NET-006
-  it('maps a refused connection to HemUnreachableError', async () => {
-    await expect(new Transport({ url: 'http://127.0.0.1:1' }).send(get())).rejects.toThrow(HemUnreachableError);
+  // verifies: REQ-NET-013, REQ-NET-006, REQ-API-013
+  it('maps a refused connection to HemUnreachableError that says the request was not sent', async () => {
+    const error = await new Transport({ url: 'http://127.0.0.1:1' }).send(get()).then(() => undefined, (e: unknown) => e);
+    expect(error).toBeInstanceOf(HemUnreachableError);
+    expect((error as HemUnreachableError).requestSent).toBe(false);
+  });
+
+  // verifies: REQ-API-013
+  it('reports a connection dropped after the request went out as requestSent: true', async () => {
+    const error = await new Transport({ url: plainUrl }).send(get('/api/drop')).then(() => undefined, (e: unknown) => e);
+    expect(error).toBeInstanceOf(HemUnreachableError);
+    expect((error as HemUnreachableError).requestSent).toBe(true);
+    expect((error as HemUnreachableError).status).toBeUndefined();
+    expect(seen[0]?.url).toBe('/api/drop');
+  });
+
+  // verifies: REQ-API-013
+  it('reports a 200 whose body is cut off as requestSent: true (the status is lost with the body on this transport)', async () => {
+    const error = await new Transport({ url: plainUrl }).send(get('/api/drop-mid-body')).then(() => undefined, (e: unknown) => e);
+    expect(error).toBeInstanceOf(HemUnreachableError);
+    expect((error as HemUnreachableError).requestSent).toBe(true);
   });
 
   // verifies: REQ-NET-013, REQ-NET-004

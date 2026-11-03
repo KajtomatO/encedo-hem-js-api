@@ -127,6 +127,18 @@ export class Session implements TokenProvider {
     this.#cache.delete(scope);
   }
 
+  /** Whether a token for `scope` is cached and not within the renewal margin. */
+  has(scope: string): boolean {
+    const cached = this.#cache.get(scope);
+    return cached !== undefined && cached.exp - this.#now() / 1000 > RENEWAL_MARGIN_SECONDS;
+  }
+
+  /** Drop every cached token and keep the credential: the next call logs in again. */
+  // implements: REQ-API-013 — tokens die when the device restarts.
+  forgetAll(): void {
+    this.#cache.clear();
+  }
+
   /** Discard the credential and every cached token. Authenticated calls fail afterwards. */
   logout(): void {
     this.#loggedOut = true;

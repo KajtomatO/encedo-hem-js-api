@@ -41,6 +41,13 @@ export interface HemErrorOptions {
   bodyText?: string;
   /** The underlying error, if any. */
   cause?: unknown;
+  /**
+   * For {@link HemUnreachableError}: whether the request had been sent in
+   * full when the failure happened (see `HemUnreachableError.requestSent`).
+   *
+   * @since M3
+   */
+  requestSent?: boolean | undefined;
 }
 
 /**
@@ -172,11 +179,27 @@ export class HemTimeoutError extends HemError {
   }
 }
 
-/** The device could not be reached: `fetch` rejected (connection, DNS, TLS). @since M1 */
+/**
+ * The device could not be reached: `fetch` rejected (connection, DNS, TLS),
+ * or the connection dropped before the response was read.
+ *
+ * @since M1
+ */
 export class HemUnreachableError extends HemError {
   override name = 'HemUnreachableError';
+  /**
+   * Whether the request had been sent in full when the failure happened:
+   * `true` when the connection dropped afterwards (the device may have acted
+   * on it), `false` when it failed before anything was sent, `undefined`
+   * when the `fetch` in use cannot tell — a browser's `fetch` cannot; the
+   * library's Node.js transport can.
+   *
+   * @since M3
+   */
+  readonly requestSent: boolean | undefined;
   constructor(message: string, options?: HemErrorOptions) {
     super('UNREACHABLE', message, options);
+    this.requestSent = options?.requestSent;
   }
 }
 
@@ -260,6 +283,7 @@ export function copyError(error: HemError, overrides: HemErrorOptions, message: 
   if (error.body !== undefined) options.body = error.body;
   if (error.bodyText !== undefined) options.bodyText = error.bodyText;
   if (error.cause !== undefined) options.cause = error.cause;
+  if (error instanceof HemUnreachableError && error.requestSent !== undefined) options.requestSent = error.requestSent;
   Object.assign(options, overrides);
   if (error.constructor === HemError) return new HemError(error.code, message, options);
   const ErrorClass = error.constructor as StatusErrorClass;

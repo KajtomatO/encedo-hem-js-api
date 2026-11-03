@@ -8,7 +8,7 @@
 import { base64ToBytes, hexToBytes } from '../codec/base64.js';
 import { utf8Decode } from '../codec/utf8.js';
 import { validateBodySize } from '../codec/validate.js';
-import { HemError, type HemErrorOptions, HemProtocolError, HemTlsRequiredError, HemUnsupportedError } from '../errors.js';
+import { HemError, type HemErrorOptions, HemProtocolError, HemTlsRequiredError, HemUnreachableError, HemUnsupportedError, copyError } from '../errors.js';
 import type { CallOptions, Transport, TransportResponse } from '../transport/transport.js';
 
 /** API group of an operation, as in the reference. */
@@ -47,6 +47,20 @@ export interface OperationSpec {
    * The public method's TSDoc says so.
    */
   readonly mscOnly?: boolean;
+  /**
+   * The device answers and then closes the connection and restarts (reboot,
+   * shutdown, wipe, firmware install, USB mode): a connection that drops
+   * after the request was sent is a success, and every cached token is
+   * dropped afterwards, since tokens die with the restart (REQ-API-013).
+   */
+  readonly restarts?: boolean;
+  /**
+   * Unauthenticated on a factory-fresh device, authenticated afterwards
+   * (REQ-SYS-017): when no token for the scope is cached and the device
+   * reports itself uninitialised, the request goes without a bearer and no
+   * login is attempted.
+   */
+  readonly freshDevice?: boolean;
 }
 
 /** Runs a request with a bearer token for a scope (supplied by the session engine). */
@@ -54,6 +68,20 @@ export interface TokenProvider {
   withToken<T>(scope: string, options: CallOptions, send: (bearer: string) => Promise<T>): Promise<T>;
   /** Drop the cached token for `scope`, if any; the next call for it obtains a new one. */
   forget(scope: string): void;
+  /** Whether a usable token for `scope` is cached. */
+  has(scope: string): boolean;
+  /** Drop every cached token; the credential, if any, is kept. */
+  forgetAll(): void;
+}
+
+/** Result of an operation after which the device restarts (REQ-API-013). */
+export interface RestartResult {
+  /**
+   * `true` when the device answered 200 before closing the connection;
+   * `false` when the connection dropped after the request was sent and no
+   * response arrived — the device restarts either way.
+   */
+  readonly acknowledged: boolean;
 }
 
 /** What a binding needs from its client. */
@@ -80,6 +108,12 @@ export const noTokens: TokenProvider = {
     return Promise.reject(new HemUnsupportedError('This client has no credentials for authenticated operations'));
   },
   forget() {
+    // Nothing is cached without a session.
+  },
+  has() {
+    return false;
+  },
+  forgetAll() {
     // Nothing is cached without a session.
   },
 };
@@ -184,12 +218,52 @@ export async function invokeRaw(context: BindingContext, spec: OperationSpec, in
 
   try {
     // implements: REQ-AUTH-012 — an operation without a scope never gets a token, even when tokens are cached.
-    return spec.scope === null
-      ? await send(undefined)
-      : await context.tokens.withToken(fillTemplate(spec.scope, params, false), options, (bearer) => send(bearer));
+    if (spec.scope === null) return await send(undefined);
+    const scope = fillTemplate(spec.scope, params, false);
+    // implements: REQ-SYS-017 — bare on an uninitialised device; a cached token skips the probe.
+    if (spec.freshDevice && !context.tokens.has(scope) && (await deviceUninitialised(context, spec, options))) return await send(undefined);
+    return await context.tokens.withToken(scope, options, (bearer) => send(bearer));
   } catch (error) {
     throw spec.sensitive ? redact(unsupportedOn404(spec, error)) : unsupportedOn404(spec, error);
   }
+}
+
+/**
+ * Whether the device reports itself as not initialised (`inited: false` in
+ * the public status reply). A failure of the probe is attributed to the
+ * operation that needed it.
+ */
+async function deviceUninitialised(context: BindingContext, spec: OperationSpec, options: CallOptions): Promise<boolean> {
+  const probe: OperationSpec = { name: spec.name, group: 'system', method: 'GET', path: '/api/system/status', scope: null, tlsOnly: false, required: [] };
+  let response: TransportResponse;
+  try {
+    response = await context.transport.send({ operation: spec.name, method: 'GET', path: probe.path, signal: options.signal, timeoutMs: options.timeoutMs });
+  } catch (error) {
+    // The operation itself was never sent, whatever happened to the probe.
+    throw error instanceof HemUnreachableError ? copyError(error, { requestSent: false }) : error;
+  }
+  return parseResponse(probe, response)['inited'] === false;
+}
+
+/**
+ * Run an operation after which the device restarts: a 200 is acknowledged;
+ * a connection that drops after the request went out — or while the
+ * response was being read — resolves as not acknowledged; a failure before
+ * anything was sent, and every error status, is still an error. Every
+ * cached token is dropped afterwards.
+ */
+// implements: REQ-API-013
+export async function invokeRestart(context: BindingContext, spec: OperationSpec, invocation: Invocation, options: CallOptions = {}): Promise<RestartResult> {
+  let acknowledged: boolean;
+  try {
+    await invokeRaw(context, spec, invocation, options);
+    acknowledged = true;
+  } catch (error) {
+    if (!(error instanceof HemUnreachableError) || error.requestSent === false) throw error;
+    acknowledged = error.status !== undefined;
+  }
+  context.tokens.forgetAll();
+  return { acknowledged };
 }
 
 /**

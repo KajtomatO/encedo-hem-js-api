@@ -209,6 +209,7 @@ HemErrorOptions.body	body?:unknown
 HemErrorOptions.bodyText	bodyText?:string
 HemErrorOptions.cause	cause?:unknown
 HemErrorOptions.operation	operation?:string
+HemErrorOptions.requestSent	requestSent?:boolean|undefined
 HemErrorOptions.status	status?:number
 HemForbiddenError	export declare class HemForbiddenError extends HemError
 HemForbiddenError.constructor	constructor(message:string,options?:HemErrorOptions)
@@ -240,6 +241,7 @@ HemUnauthenticatedError.name	name:string
 HemUnreachableError	export declare class HemUnreachableError extends HemError
 HemUnreachableError.constructor	constructor(message:string,options?:HemErrorOptions)
 HemUnreachableError.name	name:string
+HemUnreachableError.requestSent	readonly requestSent:boolean|undefined
 HemUnsupportedError	export declare class HemUnsupportedError extends HemError
 HemUnsupportedError.constructor	constructor(message:string,options?:HemErrorOptions)
 HemUnsupportedError.name	name:string
@@ -374,6 +376,8 @@ RedeemApprovalParams.authreply	authreply:string
 RedeemApprovalParams.scope	scope:string
 RelayCallOptions	export interface RelayCallOptions
 RelayCallOptions.signal	signal?:AbortSignal|undefined
+RestartResult	export interface RestartResult
+RestartResult.acknowledged	readonly acknowledged:boolean
 Role	export type Role={readonly kind:'user';}|{readonly kind:'master';}|{readonly kind:'app';readonly id:string;}
 SIGNATURE_ALGORITHMS	export declare const SIGNATURE_ALGORITHMS:readonly["SHA256WithECDSA","SHA384WithECDSA","SHA512WithECDSA","Ed25519","Ed25519ph","Ed25519ctx","Ed448","Ed448ph"]
 SearchKeysParams	export interface SearchKeysParams
@@ -397,6 +401,8 @@ SystemApi.config	config(options?:CallOptions):Promise<DeviceConfig>
 SystemApi.getCheckin	getCheckin(options?:CallOptions):Promise<string>
 SystemApi.health	health(options?:CallOptions):Promise<HealthReport>
 SystemApi.postCheckin	postCheckin(checked:string,options?:CallOptions):Promise<CheckinResult>
+SystemApi.reboot	reboot(options?:CallOptions):Promise<RestartResult>
+SystemApi.shutdown	shutdown(options?:CallOptions):Promise<RestartResult>
 SystemApi.status	status(options?:CallOptions):Promise<SystemStatus>
 SystemApi.version	version(options?:CallOptions):Promise<SystemVersion>
 SystemStatus	export interface SystemStatus

@@ -3,7 +3,7 @@ id: REQ-SYS-017
 title: Operations that work with and without a token
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point M3.1; ref/api/hem-api-1.2.2.yaml
 depends_on: ["REQ-SYS-001", "REQ-AUTH-005"]
 supersedes: null
@@ -26,9 +26,9 @@ for a token would make these operations unusable exactly when a fresh device
 needs them. Introduced in M3.
 
 **Acceptance criteria:**
-- [ ] When the device reports itself as not initialised, these operations
+- [x] When the device reports itself as not initialised, these operations
       are sent without an `Authorization` header and no login is attempted.
-- [ ] On an initialised device they are sent with a token of their scope.
-- [ ] Shutdown always uses a token.
+- [x] On an initialised device they are sent with a token of their scope.
+- [x] Shutdown always uses a token.
 - [ ] (M3B) attended, only if a factory-fresh device is available: one such
       operation is run in each state.

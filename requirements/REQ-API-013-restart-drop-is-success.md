@@ -3,7 +3,7 @@ id: REQ-API-013
 title: Dropped connection after a restart request is not an error
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point M3.3; ref/api/hem-api-1.2.2.yaml
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -27,10 +27,10 @@ successful restart look broken. Introduced in M3.
 - [ ] For each of firmware install, reboot, shutdown, wipe and USB mode: a
       `fetch` that rejects after the request was dispatched resolves the
       call, and so does a 200 response.
-- [ ] The result states whether the device acknowledged with a response or
+- [x] The result states whether the device acknowledged with a response or
       the connection simply dropped.
-- [ ] An error status (401, 403, 406, 409) is still an error.
-- [ ] The token cache is emptied after any of these operations.
+- [x] An error status (401, 403, 406, 409) is still an error.
+- [x] The token cache is emptied after any of these operations.
 - [ ] (M3B) how `fetch` reports the dropped connection, and whether it can
       be told apart from an unreachable device, is recorded for each
       operation the user chooses to exercise.

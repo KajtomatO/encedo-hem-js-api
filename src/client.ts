@@ -142,7 +142,7 @@ export function contextOf(client: HemClient): BindingContext {
 export class HemClient {
   /** Session: role and logout. */
   readonly auth: AuthApi;
-  /** Device-wide calls: status, version, health, check-in, configuration. */
+  /** Device-wide calls: status, version, health, check-in, configuration, reboot, shutdown. */
   readonly system: SystemApi;
   /** Key repository: create, get, list, search, delete, update, import, derive. */
   readonly keys: KeysApi;

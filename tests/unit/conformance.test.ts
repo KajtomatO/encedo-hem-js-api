@@ -42,6 +42,8 @@ function device(): FakeFetch {
     .always('GET', '/api/system/checkin', { body: { check: 'chk' } })
     .always('POST', '/api/system/checkin', { body: { status: 'OK' } })
     .always('GET', '/api/system/config', { body: CONFIG })
+    .always('GET', '/api/system/reboot', { status: 200 })
+    .always('GET', '/api/system/shutdown', { status: 200 })
     .always('POST', '/api/keymgmt/create', { body: { kid: KID } })
     .always('GET', `/api/keymgmt/get/${KID}`, { body: { updated: 5, pubkey: 'AQID' } })
     .always('GET', /^\/api\/keymgmt\/list/, { body: ENVELOPE })
@@ -113,6 +115,8 @@ const samples: Record<string, Sample> = {
     result: { status: 'OK' },
   },
   'system.config /api/system/config': { run: (c) => c.system.config(), path: '/api/system/config', body: undefined, result: CONFIG_RESULT },
+  'system.reboot /api/system/reboot': { run: (c) => c.system.reboot(), path: '/api/system/reboot', body: undefined, result: { acknowledged: true } },
+  'system.shutdown /api/system/shutdown': { run: (c) => c.system.shutdown(), path: '/api/system/shutdown', body: undefined, result: { acknowledged: true } },
   'keys.create /api/keymgmt/create': {
     run: (c) => c.keys.create({ label: 'k', type: 'AES256' }),
     path: '/api/keymgmt/create',
@@ -266,6 +270,8 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'system.getCheckin': null,
   'system.postCheckin': null,
   'system.config': 'system:config',
+  'system.reboot': 'system:config',
+  'system.shutdown': 'system:shutdown',
   'keys.create': 'keymgmt:gen',
   'keys.get': `keymgmt:use:${KID}`,
   'keys.search': 'keymgmt:search',
@@ -291,6 +297,16 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'logger.list': 'logger:get',
   'logger.download': 'logger:get',
 };
+
+// Operations the reference marks as unauthenticated on a factory-fresh device
+// and authenticated afterwards (REQ-SYS-017): config write, attestation,
+// self-test, reboot, USB mode, and firmware and dashboard upload, check and
+// install. Shutdown always needs a token. Grows as the M3 steps land.
+const FRESH_DEVICE_OPERATIONS = new Set(['system.reboot']);
+
+// Operations after which the device closes the connection and restarts
+// (REQ-API-013): firmware install, reboot, shutdown, wipe, USB mode.
+const RESTART_OPERATIONS = new Set(['system.reboot', 'system.shutdown']);
 
 const operations = ALL_OPERATIONS.map((spec) => ({ spec, key: `${spec.name} ${spec.path}` }));
 const isLoginStep = (name: string): boolean => name === 'auth.challenge' || name === 'auth.login';
@@ -359,6 +375,39 @@ describe('public operations with tokens cached', () => {
     const requests = fake.requests.slice(before).filter((r) => r.method === spec.method && r.path === (samples[key] as Sample).path);
     expect(requests.length, key).toBeGreaterThan(0);
     for (const request of requests) expect(request.headers['authorization'], key).toBeUndefined();
+  });
+});
+
+describe('factory-fresh device', () => {
+  // verifies: REQ-SYS-017
+  it('flags exactly the operations the reference lists as unauthenticated on a fresh device', () => {
+    for (const { spec } of operations) expect(spec.freshDevice === true, spec.name).toBe(FRESH_DEVICE_OPERATIONS.has(spec.name));
+  });
+
+  // verifies: REQ-SYS-017
+  it.each(operations.filter((o) => o.spec.freshDevice))('$key goes without a token and without a login when the device is not initialised', async ({ spec, key }) => {
+    const fake = device().on('GET', '/api/system/status', { body: { ...STATUS, inited: false } });
+    await (samples[key] as Sample).run(loggedInClient(fake));
+    expect(loginScopes(fake)).toEqual([]);
+    const request = requestOf(fake, spec.method, (samples[key] as Sample).path, spec.name);
+    expect(request.headers['authorization']).toBeUndefined();
+  });
+});
+
+describe('restart operations', () => {
+  // verifies: REQ-API-013
+  it('flags exactly the operations after which the device restarts', () => {
+    for (const { spec } of operations) expect(spec.restarts === true, spec.name).toBe(RESTART_OPERATIONS.has(spec.name));
+  });
+
+  // verifies: REQ-API-013
+  it.each(operations.filter((o) => o.spec.restarts))('$key resolves when the connection drops after the request, and empties the token cache', async ({ spec, key }) => {
+    const fake = device().on(spec.method, (samples[key] as Sample).path, new Error('socket hang up'));
+    const client = loggedInClient(fake);
+    await client.keys.list();
+    expect(await (samples[key] as Sample).run(client)).toEqual({ acknowledged: false });
+    await client.keys.list();
+    expect(loginScopes(fake)).toEqual(['keymgmt:list', spec.scope, 'keymgmt:list']);
   });
 });
 

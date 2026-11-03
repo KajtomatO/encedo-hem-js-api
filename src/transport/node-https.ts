@@ -33,8 +33,16 @@ interface NodeResponse {
 }
 interface NodeRequest {
   on(event: 'error', listener: (error: Error) => void): unknown;
+  on(event: 'finish', listener: () => void): unknown;
   end(body?: Uint8Array): void;
 }
+
+/**
+ * The property a rejection of this transport carries to say whether the
+ * request had been written in full when the failure happened; the transport
+ * wrapper reports it as `HemUnreachableError.requestSent`.
+ */
+export const REQUEST_SENT = 'hemRequestSent';
 interface NodeHttpModule {
   request(url: string, options: Record<string, unknown>, callback: (response: NodeResponse) => void): NodeRequest;
 }
@@ -146,13 +154,20 @@ export function createNodeFetch(options: NodeFetchOptions = {}): FetchFunction {
     };
     if (init.signal) requestOptions['signal'] = init.signal;
     return new Promise<Response>((resolve, reject) => {
+      // 'finish' fires once the whole request was handed to the socket; a
+      // failure after it means the device may have acted on the request.
+      let sent = false;
+      const fail = (error: Error): void => reject(Object.assign(error, { [REQUEST_SENT]: sent }));
       const request = mod.request(url.href, requestOptions, (response) => {
         const chunks: Uint8Array[] = [];
         response.on('data', (chunk) => chunks.push(chunk));
-        response.on('error', reject);
+        response.on('error', fail);
         response.on('end', () => resolve(toResponse(response.statusCode ?? 0, response.headers, concat(chunks))));
       });
-      request.on('error', reject);
+      request.on('finish', () => {
+        sent = true;
+      });
+      request.on('error', fail);
       request.end(body);
     });
   };
