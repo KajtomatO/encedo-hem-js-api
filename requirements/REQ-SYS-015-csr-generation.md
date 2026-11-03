@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-015
 title: Certificate signing request
-status: approved
+status: verified
 priority: must
 revision: 2
 source: start_point §5; ref/api/hem-api-1.2.2.yaml
