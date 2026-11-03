@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#4-public-api--conventions", "ARCHITECTURE.md#11-risks--open-questions"]
 depends_on: ["STEP-M3A-010"]
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["28cac09"]
+  tests: ["verifies: REQ-SYS-012 (tests/unit/system-config-write.test.ts, tests/unit/conformance.test.ts)", "verifies: REQ-SYS-015 (tests/unit/system-config-write.test.ts)", "verifies: REQ-SYS-014 (tests/unit/system-config-write.test.ts)", "verifies: REQ-API-012 (tests/unit/system-config-write.test.ts, tests/unit/conformance.test.ts)"]
+  notes: "npm run check on 2026-11-03: 103 files, 2293 tests passed in Node v24.21.0 and headless Chromium (2177 before). Surface snapshot: 31 additions, nothing changed (ConfigUpdate and its 12 settings, ConfigUpdateResult, CsrResult, TlsCertificate, TlsBundle, TlsImportResult, TLS_BUNDLE_KEY_LENGTH, SystemApi.updateConfig/generateCsr/importTls). Three operation descriptions share POST /api/system/config (SYSTEM_CONFIG_WRITE requires updated; SYSTEM_CSR requires csr; SYSTEM_TLS_IMPORT accepts the empty reply of a fresh device), all fresh-optional. Settings are validated as a plain object: a key outside the 12 settings (wipeout, userkey*, tls, gen_csr, hostname, ip, or a wire name) is HemValidationError naming that key with zero fetch calls; an empty update is refused (parameter settings). The 400 body is exposed through the existing error mapping (HemBadRequestError.body). importTls accepts a certificate alone or the full bundle; key must be 113 characters '<b64>.<b64>'; rebootRequired is false on the empty fresh-device reply. The conformance limits test now ignores the status probe of fresh-device operations. ARCHITECTURE.md §11 risk 7: implemented note added; it closes at the M3B gate. REQ-API-012 box 1 ticked (revision 2); boxes 2 and 3 are STEP-M3A-130's. The done commit 24199d5 carried empty evidence by mistake (a templating error); filled in the next commit."
 reopened: []
 cancelled: null
 ---
