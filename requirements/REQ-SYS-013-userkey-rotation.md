@@ -1,10 +1,10 @@
 ---
 id: REQ-SYS-013
 title: User passphrase change
-status: approved
+status: draft
 priority: must
-revision: 1
-source: start_point §5; ref/api/hem-api-1.2.2.yaml
+revision: 2
+source: start_point §5; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/encedo/encedo-manager
 depends_on: ["REQ-SYS-008", "REQ-AUTH-003", "REQ-AUTH-011"]
 supersedes: null
 superseded_by: null
@@ -23,16 +23,20 @@ the nonce is the one returned by the configuration read.
 
 **Rationale:** The reference lists user-key rotation among the uses of this
 endpoint. It says the three fields go together and that the nonce is echoed
-from the configuration read, but not how `userkey_hmac` is computed; no
-other §8 source says so either. Introduced in M3.
+from the configuration read, but not how `userkey_hmac` is computed. [DOC]
+states the computation, and Encedo Manager's passphrase-change flow performs
+it the same way [MGR]; no device has confirmed it yet (M3B). Reworded from
+an open criterion on 2026-11-03 (user decision). Introduced in M3.
 
 **Acceptance criteria:**
 - [ ] The three fields are sent together and never individually.
 - [ ] After success the session's credential is the new one and the token
       cache is empty.
 - [ ] A 406 (wrong role) raises `HemOperationFailedError`.
-- [ ] OPEN: how `userkey_hmac` is computed is not specified by any §8
-      source. It has to be established from the vendor or by experiment on a
-      device before this requirement can be implemented.
+- [ ] `userkey_hmac` is HMAC-SHA256 keyed with X25519(new private key, `spk`
+      from the configuration read) over the decoded `nonce` from the same
+      read, as the API doc repo states and Encedo Manager computes [DOC],
+      [MGR]; `userkey_nonce` is that nonce unchanged; a unit test reproduces
+      a fixed vector.
 - [ ] (M3B) attended: the passphrase of the test device is changed and
       changed back.

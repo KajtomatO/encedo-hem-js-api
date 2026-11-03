@@ -11,7 +11,7 @@ evidence:
   tests: []
   notes: null
 reopened: []
-cancelled: null
+cancelled: "Replaced by STEP-M3A-010…130 at the M3A decomposition (approved 2026-11-03)."
 ---
 
 **Goal:** Stand-in for the detailed M3A steps: everything in the M3A entry of
@@ -24,4 +24,4 @@ ARCHITECTURE.md §10, ending in the A gate.
 - M3A is decomposed only after the M2B gate has passed (§5.5).
 
 **Definition of done**
-- [ ] Cancelled and replaced by the detailed M3A steps.
+- [x] Cancelled and replaced by the detailed M3A steps (2026-11-03).
