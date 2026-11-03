@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#10-milestones"]
 depends_on: ["STEP-M3A-010", "STEP-M3A-020", "STEP-M3A-040", "STEP-M3A-050", "STEP-M3A-060", "STEP-M3A-070", "STEP-M3A-080", "STEP-M3A-090", "STEP-M3A-100", "STEP-M3A-110"]
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["e9a12a3"]
+  tests: ["verifies: REQ-API-014 (tests/unit/coverage-doc.node.test.ts)"]
+  notes: "npm run check on 2026-11-03: 122 files, 2779 tests passed in Node v24.21.0 and headless Chromium (2775 before). docs/COVERAGE.md: 58 rows in six tables (auth 9, system 18, keymgmt 10, crypto 13, storage 4, logger 4), the path variants grouped under keys.list, logger.list and storage.unlock, the two check-in steps and the login challenge and proof named under their public calls, an Excluded section for /api/diag/ and endpoints outside the 1.2.2 reference. The Node-only test reads the operation ids from the reference, checks each row's method and path against the reference, that every named call exists in the surface snapshot and that every bound operation path has a row; removing a row was checked once by hand to fail it. README status paragraph links the document. postSystemConfig lists its three present calls; the wipe and the passphrase change are named in the note as landing with STEP-M3A-030, which this step no longer waits for (dependency dropped 2026-11-03, see Notes)."
 reopened: []
 cancelled: null
 ---
