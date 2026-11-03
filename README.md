@@ -8,13 +8,16 @@ dependencies and uses only `fetch` and Web Crypto.
 > logs) implemented, unit-tested and **verified against a development
 > device** (firmware 1.2.2) in October 2026; published to npm as
 > `@kajtomato/encedo-hem-sdk`. Milestone M3 (the full specification:
-> configuration write, storage, attestation, upgrades) comes next;
+> provisioning, configuration write, pairing, attestation, upgrades, power
+> control, storage) is implemented and unit-tested on the `development`
+> branch and awaits its hardware verification (M3B) and version 1.0.0.
 > `docs/COVERAGE.md` maps every one of the 58 operations of the reference
-> to the call that covers it. Device
-> behaviour that the library relies on comes from the API reference
-> (`ref/api/hem-api-1.2.2.yaml`), from the device-verified C client,
-> https://github.com/KajtomatO/encedo-hem-c-api, and from this library's own
-> device runs. See `CHANGELOG.md`.
+> to the call that covers it. Device behaviour that the library relies on
+> comes from the API reference (`ref/api/hem-api-1.2.2.yaml`), from the
+> device-verified C client, https://github.com/KajtomatO/encedo-hem-c-api,
+> and from this library's own device runs. See `CHANGELOG.md`.
+
+<!-- implements: REQ-API-014 — the coverage document, linked above -->
 
 ## Requirements
 
@@ -139,7 +142,7 @@ const pqOk = await hem.crypto.mldsaVerify({ kid: dsaKid, msg, sign: pq });
   your key.
 - **Configuration read:** `hem.system.config()` (scope `system:config`)
   returns the owner, hostname and address, origin allow-list, option flags
-  and identity keys. Configuration write comes with M3.
+  and identity keys. Configuration write is below, under administration.
 - **Audit log** (scope `logger:get`): `hem.logger.key()` gives the
   verification key and a signed nonce; `hem.logger.list({ offset })` pages
   the file ids; `hem.logger.download(id)` returns one file **byte for byte**
@@ -147,6 +150,101 @@ const pqOk = await hem.crypto.mldsaVerify({ kid: dsaKid, msg, sign: pq });
   integrity chain is computed over the exact bytes. Listing and download
   exist only on hardware with mass storage; elsewhere they raise
   `HemUnsupportedError`.
+
+## The full specification: administration, provisioning, upgrades, storage, pairing
+
+Milestone M3 binds the remaining operations. None of them is needed for
+daily use; most change the device, several cannot be undone, and the ones
+marked so exist only on hardware with mass storage (elsewhere they raise
+`HemUnsupportedError`). The dangerous actions — provisioning, the
+attestation-certificate write, firmware install, shutdown (and the wipe,
+which lands with the next step) — are separate, explicitly named calls; no
+option on another call can trigger them, and `updateConfig` refuses any
+field outside the general settings.
+
+**Administration** (scope `system:config`):
+
+```ts
+await hem.system.updateConfig({ origin: 'https://app.example.com', trustedBackend: false }); // only the given settings are sent
+const { csr } = await hem.system.generateCsr();                         // from the device's stored TLS key
+const { rebootRequired } = await hem.system.importTls({ crt: derChain }); // or { emp, key, crt } for a device without TLS material
+await hem.system.selftest();                                            // about 5 s; updates the latched fault state
+await hem.system.attestation();                                         // mass-storage hardware: secure-element material
+```
+
+`importTls` is the working way to renew the device certificate: firmware
+1.2.2 does not install certificates delivered by check-in. It works over
+plain HTTP, which a device without TLS material needs, and the new
+material is served after a reboot. Changing `storageDisk0Size` reformats
+the storage.
+
+**Power control** — `hem.system.reboot()`, `hem.system.shutdown()`
+(scope `system:shutdown`), `hem.system.rebootIntoUsbMode()` and
+`hem.system.installFirmware()` make the device close the connection and
+restart. They resolve with `{ acknowledged }`: `true` when the device
+answered 200 first, `false` when the connection simply dropped after the
+request went out (`HemUnreachableError.requestSent` tells the two apart on
+the Node.js transport). Every cached token is dropped afterwards; the
+credential is kept and the next call logs in again. After a shutdown the
+device needs a physical power cycle.
+
+**Upgrades** (scope `system:upgrade`, mass-storage hardware): upload, verify,
+install, each a call of its own — uploading or verifying never installs.
+
+```ts
+await hem.system.uploadFirmware(image);                       // Uint8Array, Blob or stream; at most 3 MiB, named firmware.bin
+const { verified } = await hem.system.checkFirmware();        // starts the device's check and polls it to the end
+if (verified) await hem.system.installFirmware();             // reboots into the bootloader; nothing answers afterwards
+
+await hem.system.uploadDashboard(webrootTar);                 // at most 16 MiB
+if ((await hem.system.checkDashboard()).verified) await hem.system.activateDashboard();
+```
+
+A `Blob` or a stream is read to the end before the request goes out: the
+device needs a `Content-Length` and a browser's `fetch` cannot stream a
+request body to it. `checkFirmware` and `checkDashboard` take
+`{ intervalMs, totalTimeoutMs }`; the overall limit raises
+`HemTimeoutError`, the signal `HemAbortError`.
+
+**Factory-fresh device.** Before provisioning there is no key to log in
+with, so configuration write, attestation, self-test, reboot, USB mode and
+the upgrade calls are sent without a token when the device reports itself
+uninitialised; shutdown always needs one. Provisioning is one shot:
+
+```ts
+const fresh = new HemClient({ url: 'http://192.168.7.1' }); // no passphrase yet; plain HTTP is fine here
+await fresh.system.checkin();                               // the device clock must be set first
+const { instanceid } = await fresh.auth.provision({
+  userPassphrase, masterPassphrase,
+  config: { user: 'owner', email: 'owner@example.com', hostname: 'my.ence.do', origin: '*', trustedTime: true, trustedBackend: true, allowKeysearch: true },
+});
+```
+
+The two passphrases become the user and master keys (derived as for login,
+salted with the device's identity key); the master key signs the
+provisioning. The `system:config` token the device issues is cached;
+construct a client with the user passphrase to go on. The
+attestation-certificate write (`hem.system.writeAttestationCertificate`)
+is a factory step for an uninitialised device that holds no certificate.
+
+**Storage** (mass-storage hardware): `hem.storage.lock(slot)` hides a slot
+from the USB host; `hem.storage.unlock(slot, 'ro' | 'rw')` exposes it. The
+slot and the mode are carried by the token's scope (`storage:disk<slot>`,
+`storage:disk<slot>:rw`), so each call logs in for exactly that.
+
+**Pairing a phone** (scope `auth:ext:pair`, a passphrase client — the
+device demands the user role):
+
+```ts
+const pending = await hem.auth.beginPairing();   // registers the pairing with the Encedo broker
+drawQrCode(pending.payload);                     // the text the Encedo app scans: link, hash, user, email, hostname
+const { kid, code } = await hem.auth.waitForPairing(pending); // compare `code` with the app's display
+```
+
+`hem.auth.pair({ onReady })` does both. Removing a pairing is
+`hem.keys.delete(kid)`. The lower-level device calls are
+`auth.pairingRequest`, `auth.pairingReply` and `auth.identityProof`;
+`pairingRelay` replaces the broker (`null` disables the operation).
 
 ## Checking compatibility with the device firmware
 
@@ -209,8 +307,7 @@ responsibility.**
 - **Where the list is set:** the `origin` field of the device configuration.
   It is given once at provisioning (`POST /api/auth/init`). It can be changed
   later through a configuration write (`POST /api/system/config`, scope
-  `system:config`). This library adds configuration write in M3; until then,
-  use another tool to change the list.
+  `system:config`): `hem.system.updateConfig({ origin: '*' })`.
 - **Match syntax:** `*` (any origin), an exact origin such as
   `https://app.example.com`, or a wildcard subdomain such as
   `*.example.com`.

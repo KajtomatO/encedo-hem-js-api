@@ -4,7 +4,45 @@ All notable changes to `@kajtomato/encedo-hem-sdk`. Releases are cut at the
 B gate of each milestone (ARCHITECTURE.md §10); versions follow semantic
 versioning and the public surface only grows between releases.
 
-## Unreleased
+## Unreleased — 1.0.0
+
+Milestone M3, the full specification: every operation of the 1.2.2
+reference is bound (`docs/COVERAGE.md`), implemented and unit-tested in
+M3A; hardware verification (M3B) is pending. The public surface of 0.2.1 is
+unchanged; entries are only added.
+
+### Operations
+
+- **Provisioning:** `auth.initChallenge`, `auth.provision` (one shot: both
+  passphrases derived as for login, the master key signs the provisioning
+  JWT, the issued `system:config` token is cached).
+- **Administration:** `system.updateConfig` (general settings only; any
+  other field is refused), `system.generateCsr`, `system.importTls`
+  (certificate alone or full bundle; works over plain HTTP and on a
+  factory-fresh device), `system.selftest`, `system.attestation`,
+  `system.writeAttestationCertificate`.
+- **Power control:** `system.reboot`, `system.shutdown`,
+  `system.rebootIntoUsbMode`; `system.installFirmware`. A connection that
+  drops after the request went out resolves with `{ acknowledged: false }`;
+  every cached token is dropped afterwards. `HemUnreachableError.requestSent`
+  reports whether the request was sent (the Node.js transport knows).
+- **Upgrades:** `system.uploadFirmware`, `system.uploadDashboard` (bytes, a
+  `Blob` or a stream, read to the end before sending; 3 MiB and 16 MiB
+  limits and the file names checked first), `system.checkFirmware`,
+  `system.checkDashboard` (start-and-poll with `intervalMs` and
+  `totalTimeoutMs`), `system.activateDashboard`.
+- **Storage:** `client.storage` with `lock(slot)` and `unlock(slot, mode)`;
+  slot and mode select the token scope.
+- **Pairing:** `auth.pairingRequest`, `auth.pairingReply`,
+  `auth.identityProof`; `auth.beginPairing`, `auth.waitForPairing`,
+  `auth.pair` through a replaceable `pairingRelay` (default: the Encedo
+  broker, `EncedoPairingRelay`), handing over the QR payload the Encedo
+  app expects.
+- **Factory-fresh devices:** the operations the reference marks as
+  unauthenticated on an uninitialised device are sent without a token when
+  the device reports itself so.
+
+### Other
 
 - **Release workflow:** the GitHub Release is published by the workflow
   itself, with the annotated tag's message as its text and an install block

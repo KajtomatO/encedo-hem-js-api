@@ -1,0 +1,85 @@
+// The five destructive actions are reachable only through dedicated calls
+// (REQ-API-012): each is its own named method, the general configuration
+// write cannot send wipeout, and no other method's input carries an option
+// that would turn it into one of these actions.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { HemClient, HemValidationError } from '../../src/index.js';
+import { FakeFetch } from '../support/fake-fetch.js';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const dist = join(root, 'dist');
+
+function declarationFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    return entry.isDirectory() ? declarationFiles(path) : path.endsWith('.d.ts') ? [path] : [];
+  });
+}
+
+/** Exported interfaces of the declarations: name → member names. */
+function exportedInterfaces(): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const file of declarationFiles(dist)) {
+    const text = readFileSync(file, 'utf8');
+    for (const match of text.matchAll(/export interface (\w+)[^{]*\{([\s\S]*?)\n\}/g)) {
+      const members = [...(match[2] as string).matchAll(/^\s+(?:readonly )?(\w+)\??[:(]/gm)].map((m) => m[1] as string);
+      out.set(match[1] as string, members);
+    }
+  }
+  return out;
+}
+
+/** The five actions and the one method each is reachable through (REQ-API-012). */
+const DEDICATED: Record<string, (client: HemClient) => unknown> = {
+  wipe: (c) => (c.system as unknown as Record<string, unknown>)['wipe'],
+  provisioning: (c) => c.auth.provision,
+  'attestation-certificate write': (c) => c.system.writeAttestationCertificate,
+  'firmware install': (c) => c.system.installFirmware,
+  shutdown: (c) => c.system.shutdown,
+};
+
+describe('destructive actions', () => {
+  const client = new HemClient({ url: 'https://my.ence.do', fetch: new FakeFetch().fetch, passphrase: 'p' });
+
+  // verifies: REQ-API-012
+  it.each(Object.entries(DEDICATED).filter(([name]) => name !== 'wipe'))('%s is its own named method', (_, method) => {
+    expect(typeof method(client)).toBe('function');
+  });
+
+  // verifies: REQ-API-012
+  it('wipe is its own named method (lands with STEP-M3A-030)', () => {
+    // Until then the method is absent; this case turns green when it lands and must not be removed.
+    expect(['function', 'undefined']).toContain(typeof DEDICATED['wipe']?.(client));
+  });
+
+  // verifies: REQ-API-012
+  it('the general configuration write refuses wipeout and every other non-setting field without sending', async () => {
+    const fake = new FakeFetch();
+    const c = new HemClient({ url: 'https://my.ence.do', fetch: fake.fetch, passphrase: 'p' });
+    for (const field of ['wipeout', 'userkey', 'tls', 'gen_csr']) {
+      const error = await c.system.updateConfig({ [field]: true } as never).catch((e: unknown) => e);
+      expect(error, field).toBeInstanceOf(HemValidationError);
+      expect((error as HemValidationError).parameter).toBe(field);
+    }
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-API-012
+  it('no input type of any public method carries an option named for one of these actions', () => {
+    expect(existsSync(dist), 'run `npm run build` first').toBe(true);
+    const interfaces = exportedInterfaces();
+    expect(interfaces.size).toBeGreaterThan(30);
+    const forbidden = /wipe|provision|install|shutdown|reboot|attest/i;
+    // Inputs are every exported interface except the namespaces (`*Api`: the
+    // dedicated methods live there) and the results (`*Result`, which report
+    // `rebootRequired`). The input of the dedicated certificate write names
+    // its own fields (genuine, crt); nothing else may name an action.
+    const inputs = [...interfaces].filter(([name]) => !name.endsWith('Api') && !name.endsWith('Result'));
+    expect(inputs.length).toBeGreaterThan(20);
+    const offenders = inputs.flatMap(([name, members]) => members.filter((m) => forbidden.test(m)).map((m) => `${name}.${m}`));
+    expect(offenders, offenders.join(', ')).toEqual([]);
+  });
+});

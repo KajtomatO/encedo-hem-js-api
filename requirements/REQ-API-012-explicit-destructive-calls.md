@@ -3,7 +3,7 @@ id: REQ-API-012
 title: Destructive actions reachable only through dedicated calls
 status: approved
 priority: must
-revision: 2
+revision: 3
 source: start_point M3.2; ref/api/hem-api-1.2.2.yaml
 depends_on: []
 supersedes: null
@@ -28,4 +28,4 @@ code review. Introduced in M3.
       field is absent from its input type, and an untyped object carrying it
       is rejected with `HemValidationError`.
 - [ ] Each of the five actions is its own named method.
-- [ ] No other method has an option that turns it into one of these actions.
+- [x] No other method has an option that turns it into one of these actions.
