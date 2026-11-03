@@ -15,8 +15,9 @@ import type { Role, Session, SessionInfo } from '../auth/session.js';
 import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
 import { HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
-import { AUTH_EXT_INIT, AUTH_EXT_MAC, AUTH_EXT_REQUEST, AUTH_EXT_VALIDATE, AUTH_INIT, AUTH_INIT_CHALLENGE, redeemReply } from './auth.js';
+import { AUTH_EXT_INIT, AUTH_EXT_MAC, AUTH_EXT_REQUEST, AUTH_EXT_VALIDATE, AUTH_INIT, AUTH_INIT_CHALLENGE, AUTH_USERKEY_ROTATE, redeemReply } from './auth.js';
 import { buildInitProof, deriveLoginKey } from '../auth/ejwt.js';
+import { hmacSha256, x25519 } from '../crypto/webcrypto.js';
 import { type BindingContext, type OperationSpec, invoke, optional, readBase64, readBoolean, readInteger, readString } from './core.js';
 import { readKid } from './keymgmt.js';
 
@@ -215,7 +216,7 @@ function checkLength(value: unknown, parameter: string, min: number, max: number
   return value;
 }
 
-/** `client.auth`: role, logout, the device calls of mobile approval, provisioning, and mobile-app pairing. */
+/** `client.auth`: role, login, logout, passphrase change, the device calls of mobile approval, provisioning, and mobile-app pairing. */
 export interface AuthApi {
   /** The approval relay this client was configured with; `null` when approval is disabled. */
   readonly approvalRelay: ApprovalRelay | null;
@@ -362,6 +363,25 @@ export interface AuthApi {
    * @remarks Token scope: none. Introduced in M3.
    */
   provision(params: ProvisionParams, options?: CallOptions): Promise<ProvisionResult>;
+
+  /**
+   * Change the user passphrase: rotate the device's user key to the one
+   * derived from `newPassphrase`. The configuration is read for the
+   * device's identity key, session key and nonce; the new key is derived as
+   * for login (PBKDF2-HMAC-SHA256, salted with the identity key); the proof
+   * is HMAC-SHA256 over the nonce keyed with X25519(new private key, session
+   * key); `userkey`, `userkey_hmac` and `userkey_nonce` go together in one
+   * configuration write — the way Encedo Manager changes the passphrase.
+   * After success this client's credential is the new key and every cached
+   * token is dropped; the next call logs in with it. Only a passphrase
+   * client can do this; the device demands the user role.
+   *
+   * Device calls: `GET /api/system/config`, `POST /api/system/config`.
+   *
+   * @throws HemOperationFailedError (406) when the device refused the rotation (wrong role).
+   * @remarks Token scope: `system:config`. Introduced in M3.
+   */
+  changePassphrase(newPassphrase: string, options?: CallOptions): Promise<void>;
 
   /**
    * Mobile-app pairing step 1: hand the device the app's ephemeral X25519
@@ -630,6 +650,32 @@ export class AuthApiImpl implements AuthApi {
       ...(csr === undefined ? {} : { csr }),
       ...(genuine === undefined ? {} : { genuine }),
     };
+  }
+
+  // implements: REQ-SYS-013
+  async changePassphrase(newPassphrase: string, options?: CallOptions): Promise<void> {
+    const passphrase = requireText(newPassphrase, 'newPassphrase');
+    const spec = AUTH_USERKEY_ROTATE;
+    if (this.#mobileMode) {
+      throw new HemUnsupportedError(`${spec.name}: only a passphrase client can change the passphrase — the device demands the user role`, { operation: spec.name });
+    }
+    const read: OperationSpec = { ...SYSTEM_CONFIG, name: spec.name, required: ['eid', 'spk', 'nonce'] };
+    const config = await invoke(this.#authenticated, read, {}, options);
+    const eid = readString(read, config, 'eid');
+    const spk = readBase64(read, config, 'spk');
+    const nonce = readString(read, config, 'nonce');
+    if (spk.length !== 32) throw new HemProtocolError(`${spec.name}: response field "spk" is not a 32-byte key`, { operation: spec.name });
+    const key = await deriveLoginKey(passphrase, eid);
+    const secret = await x25519(key.privateKey, spk);
+    let mac: Uint8Array;
+    try {
+      mac = await hmacSha256(secret, readBase64(read, config, 'nonce'));
+    } finally {
+      secret.fill(0);
+    }
+    const body = { userkey: bytesToBase64(key.publicKey), userkey_hmac: bytesToBase64(mac), userkey_nonce: nonce };
+    await invoke(this.#authenticated, spec, { body }, options);
+    this.#session.replaceCredential(key);
   }
 
   /** The device demands the user role for pairing: a mobile-mode client would only send a push that cannot succeed. */

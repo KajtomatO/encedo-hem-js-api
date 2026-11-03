@@ -35,7 +35,7 @@ Columns: the reference's `operationId`; method and path; the public call on
 | `getSystemCheckin` | `GET /api/system/checkin` | `system.getCheckin` | M1 | Also step 1 of `system.checkin` and of clock recovery. |
 | `postSystemCheckin` | `POST /api/system/checkin` | `system.postCheckin` | M1 | Also step 2 of `system.checkin` and of clock recovery. |
 | `getSystemConfig` | `GET /api/system/config` | `system.config` | M2 | Also read by `auth.beginPairing` (scope `auth:ext:pair`) and by the user passphrase change. |
-| `postSystemConfig` | `POST /api/system/config` | `system.updateConfig`, `system.generateCsr`, `system.importTls` | M3 | One endpoint, five calls once complete: the dangerous uses are dedicated calls (REQ-API-012); the wipe and the user passphrase change land with STEP-M3A-030 (REQ-SYS-016, REQ-SYS-013). |
+| `postSystemConfig` | `POST /api/system/config` | `system.updateConfig`, `system.generateCsr`, `system.importTls`, `auth.changePassphrase`, `system.wipe` | M3 | One endpoint, five calls: the dangerous uses (wipe, user-key rotation) are dedicated calls (REQ-API-012). |
 | `getConfigAttestation` | `GET /api/system/config/attestation` | `system.attestation` | M3 | Mass-storage hardware only. |
 | `postConfigProvisioning` | `POST /api/system/config/provisioning` | `system.writeAttestationCertificate` | M3 | Mass-storage hardware only; factory step. |
 | `upgradeCheckFw` | `GET /api/system/upgrade/check_fw` | `system.checkFirmware` | M3 | Polled until the verification ends. |

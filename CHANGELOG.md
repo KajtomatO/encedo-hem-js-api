@@ -19,7 +19,10 @@ unchanged; entries are only added.
 - **Administration:** `system.updateConfig` (general settings only; any
   other field is refused), `system.generateCsr`, `system.importTls`
   (certificate alone or full bundle; works over plain HTTP and on a
-  factory-fresh device), `system.selftest`, `system.attestation`,
+  factory-fresh device), `auth.changePassphrase` (user-key rotation, the
+  proof computed as Encedo Manager does; the client then logs in with the
+  new key), `system.wipe` (a call of its own; the client is logged out
+  afterwards), `system.selftest`, `system.attestation`,
   `system.writeAttestationCertificate`.
 - **Power control:** `system.reboot`, `system.shutdown`,
   `system.rebootIntoUsbMode`; `system.installFirmware`. A connection that

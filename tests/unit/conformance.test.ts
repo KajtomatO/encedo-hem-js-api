@@ -2,7 +2,7 @@
 // so a new operation without an entry in the sample table fails the coverage check.
 import { describe, expect, it } from 'vitest';
 import { ALL_OPERATIONS } from '../../src/api/operations.js';
-import { type HemClient, HemTlsRequiredError, HemValidationError } from '../../src/index.js';
+import { type HemClient, HemTlsRequiredError, HemUnauthenticatedError, HemValidationError } from '../../src/index.js';
 import { loggedInClient, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch, type RecordedRequest } from '../support/fake-fetch.js';
 import { claimsOf, fakeToken, issueToken, vectorChallenge } from '../support/login.js';
@@ -14,12 +14,12 @@ const NEW_KID = '00112233445566778899aabbccddeeff';
 const IV16 = 'AQEBAQEBAQEBAQEBAQEBAQ==';
 const CONFIG = {
   iat: 1, uts: 2, devid: '0011223344556677', eid: 'AQ==', eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true,
-  trusted_backend: false, allow_keysearch: true, origin: '*', ctx: 0, ip: '192.168.7.1/24', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'Aw==', nonce: 'BA==',
+  trusted_backend: false, allow_keysearch: true, origin: '*', ctx: 0, ip: '192.168.7.1/24', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=', nonce: 'BA==',
 };
 const CONFIG_RESULT = {
   createdAt: 1, updatedAt: 2, devid: '0011223344556677', eid: Uint8Array.from([1]), eidSign: Uint8Array.from([2]), user: 'u', email: 'e', hostname: 'h', dnsd: true,
   trustedTime: true, trustedBackend: false, allowKeysearch: true, origin: '*', ctx: 0, ip: '192.168.7.1/24', hsts: false, dosProtectionMode: 0,
-  spk: Uint8Array.from([3]), nonce: Uint8Array.from([4]),
+  spk: new Uint8Array(32).fill(1), nonce: Uint8Array.from([4]),
 };
 const EPK = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
 const APP_TOKEN = fakeToken({ sub: 'YXBw', exp: v.iat + 900 });
@@ -211,6 +211,13 @@ const samples: Record<string, Sample> = {
   'system.installFirmware /api/system/upgrade/install_fw': { run: (c) => c.system.installFirmware(), path: '/api/system/upgrade/install_fw', body: undefined, result: { acknowledged: true } },
   'system.activateDashboard /api/system/upgrade/install_ui': { run: (c) => c.system.activateDashboard(), path: '/api/system/upgrade/install_ui', body: undefined, result: undefined },
   'system.rebootIntoUsbMode /api/system/upgrade/usbmode': { run: (c) => c.system.rebootIntoUsbMode(), path: '/api/system/upgrade/usbmode', body: undefined, result: { acknowledged: true } },
+  'system.wipe /api/system/config': { run: (c) => c.system.wipe(), path: '/api/system/config', body: { wipeout: true }, result: { acknowledged: true } },
+  'auth.changePassphrase /api/system/config': {
+    run: (c) => c.auth.changePassphrase('another passphrase'),
+    path: '/api/system/config',
+    body: 'rotation',
+    result: undefined,
+  },
   'system.reboot /api/system/reboot': { run: (c) => c.system.reboot(), path: '/api/system/reboot', body: undefined, result: { acknowledged: true } },
   'system.shutdown /api/system/shutdown': { run: (c) => c.system.shutdown(), path: '/api/system/shutdown', body: undefined, result: { acknowledged: true } },
   'keys.create /api/keymgmt/create': {
@@ -387,6 +394,8 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'system.installFirmware': 'system:upgrade',
   'system.activateDashboard': 'system:upgrade',
   'system.rebootIntoUsbMode': 'system:upgrade',
+  'system.wipe': 'system:config',
+  'auth.changePassphrase': 'system:config',
   'system.reboot': 'system:config',
   'system.shutdown': 'system:shutdown',
   'keys.create': 'keymgmt:gen',
@@ -439,7 +448,7 @@ const FRESH_DEVICE_OPERATIONS = new Set([
 
 // Operations after which the device closes the connection and restarts
 // (REQ-API-013): firmware install, reboot, shutdown, wipe, USB mode.
-const RESTART_OPERATIONS = new Set(['system.installFirmware', 'system.rebootIntoUsbMode', 'system.reboot', 'system.shutdown']);
+const RESTART_OPERATIONS = new Set(['system.wipe', 'system.installFirmware', 'system.rebootIntoUsbMode', 'system.reboot', 'system.shutdown']);
 
 const operations = ALL_OPERATIONS.map((spec) => ({ spec, key: `${spec.name} ${spec.path}` }));
 const isLoginStep = (name: string): boolean => name === 'auth.challenge' || name === 'auth.login';
@@ -473,6 +482,7 @@ describe('every operation', () => {
     const raw = (sample.body as { raw?: Uint8Array } | undefined)?.raw;
     if (sample.body === 'proof') expect(Object.keys(request.json() as object)).toEqual(['auth']);
     else if (sample.body === 'init') expect(Object.keys(request.json() as object)).toEqual(['init']);
+    else if (sample.body === 'rotation') expect(Object.keys(request.json() as object)).toEqual(['userkey', 'userkey_hmac', 'userkey_nonce']);
     else if (raw instanceof Uint8Array) {
       expect(request.body).toEqual(raw);
       expect(request.headers['content-type']).toBe('application/octet-stream');
@@ -547,8 +557,14 @@ describe('restart operations', () => {
     const client = loggedInClient(fake);
     await client.keys.list();
     expect(await (samples[key] as Sample).run(client)).toEqual({ acknowledged: false });
-    await client.keys.list();
-    expect(loginScopes(fake)).toEqual(['keymgmt:list', spec.scope, 'keymgmt:list']);
+    if (spec.name === 'system.wipe') {
+      // The wipe also discards the credential: nothing can log in afterwards.
+      await expect(client.keys.list()).rejects.toThrow(HemUnauthenticatedError);
+      expect(loginScopes(fake)).toEqual(['keymgmt:list', spec.scope]);
+    } else {
+      await client.keys.list();
+      expect(loginScopes(fake)).toEqual(['keymgmt:list', spec.scope, 'keymgmt:list']);
+    }
   });
 });
 
@@ -670,6 +686,7 @@ const LIMITS: Limit[] = [
   { name: 'firmware image: not empty', parameter: 'image', atLimit: (c) => c.system.uploadFirmware(bytes(1)), pastLimit: (c) => c.system.uploadFirmware(bytes(0)) },
   { name: 'firmware filename: firmware.bin or firmware.hex', parameter: 'filename', atLimit: (c) => c.system.uploadFirmware(bytes(1), { filename: 'firmware.hex' }), pastLimit: (c) => c.system.uploadFirmware(bytes(1), { filename: 'fw.bin' as never }) },
   { name: 'dashboard archive: 16 MiB, not more', parameter: 'archive', atLimit: (c) => c.system.uploadDashboard(bytes(16 * 1024 * 1024)), pastLimit: (c) => c.system.uploadDashboard(bytes(16 * 1024 * 1024 + 1)) },
+  { name: 'changePassphrase newPassphrase: not empty', parameter: 'newPassphrase', atLimit: (c) => c.auth.changePassphrase('p'), pastLimit: (c) => c.auth.changePassphrase('') },
   { name: 'log list offset: 0, not -1', parameter: 'offset', atLimit: (c) => c.logger.list({ offset: 0 }), pastLimit: (c) => c.logger.list({ offset: -1 }) },
   { name: 'log file id: 8 hex characters, not 9', parameter: 'file', atLimit: (c) => c.logger.download('0000a1b2'), pastLimit: (c) => c.logger.download('0000a1b20') },
   { name: 'log file id: 8 hex characters, not 7', parameter: 'file', atLimit: (c) => c.logger.download('0000A1B2'), pastLimit: (c) => c.logger.download('0000a1b') },
@@ -697,11 +714,12 @@ describe('documented limits', () => {
     await atLimit(client);
     // A fresh-device operation probes the status first (REQ-SYS-017); that probe is not the operation.
     // Provisioning fetches its challenge first; the POST is the operation.
-    expect(operationRequests(fake).filter((r) => r.path !== '/api/system/status' && !(r.method === 'GET' && r.path === '/api/auth/init'))).toHaveLength(1);
+    // Provisioning and the passphrase change read something first; the POST is the operation.
+    expect(operationRequests(fake).filter((r) => r.path !== '/api/system/status' && !(r.method === 'GET' && (r.path === '/api/auth/init' || r.path === '/api/system/config')))).toHaveLength(1);
   });
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['access', 'archive', 'authreply', 'body', 'config.ctx', 'config.user', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'filename', 'genuine', 'image', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['access', 'archive', 'authreply', 'body', 'config.ctx', 'config.user', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'filename', 'genuine', 'image', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'newPassphrase', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
   });
 });

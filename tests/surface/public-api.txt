@@ -35,6 +35,7 @@ AuthApi.approvalRelay	readonly approvalRelay:ApprovalRelay|null
 AuthApi.approve	approve(scope:string,details?:ApprovalDetails,options?:WaitOptions):Promise<SessionInfo>
 AuthApi.beginApproval	beginApproval(scope:string,details?:ApprovalDetails,options?:CallOptions):Promise<PendingApproval>
 AuthApi.beginPairing	beginPairing(options?:CallOptions):Promise<PendingPairing>
+AuthApi.changePassphrase	changePassphrase(newPassphrase:string,options?:CallOptions):Promise<void>
 AuthApi.identityProof	identityProof(epk:Uint8Array,options?:CallOptions):Promise<IdentityProof>
 AuthApi.initChallenge	initChallenge(options?:CallOptions):Promise<InitChallenge>
 AuthApi.login	login(scope:string,options?:CallOptions):Promise<SessionInfo>
@@ -571,6 +572,7 @@ SystemApi.updateConfig	updateConfig(settings:ConfigUpdate,options?:CallOptions):
 SystemApi.uploadDashboard	uploadDashboard(archive:BodySource,options?:CallOptions):Promise<void>
 SystemApi.uploadFirmware	uploadFirmware(image:BodySource,options?:FirmwareUploadOptions):Promise<void>
 SystemApi.version	version(options?:CallOptions):Promise<SystemVersion>
+SystemApi.wipe	wipe(options?:CallOptions):Promise<RestartResult>
 SystemApi.writeAttestationCertificate	writeAttestationCertificate(certificate:AttestationCertificate,options?:CallOptions):Promise<void>
 SystemStatus	export interface SystemStatus
 SystemStatus.clockSet	readonly clockSet:boolean

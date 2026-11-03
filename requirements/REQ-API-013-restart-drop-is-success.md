@@ -3,7 +3,7 @@ id: REQ-API-013
 title: Dropped connection after a restart request is not an error
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: start_point M3.3; ref/api/hem-api-1.2.2.yaml
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -24,7 +24,7 @@ gets through [YAML]. Reporting that as a network failure would make every
 successful restart look broken. Introduced in M3.
 
 **Acceptance criteria:**
-- [ ] For each of firmware install, reboot, shutdown, wipe and USB mode: a
+- [x] For each of firmware install, reboot, shutdown, wipe and USB mode: a
       `fetch` that rejects after the request was dispatched resolves the
       call, and so does a 200 response.
 - [x] The result states whether the device acknowledged with a response or

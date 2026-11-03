@@ -3,7 +3,7 @@ id: REQ-API-012
 title: Destructive actions reachable only through dedicated calls
 status: approved
 priority: must
-revision: 3
+revision: 4
 source: start_point M3.2; ref/api/hem-api-1.2.2.yaml
 depends_on: []
 supersedes: null
@@ -27,5 +27,5 @@ code review. Introduced in M3.
 - [x] The general configuration-write call has no way to send `wipeout`: the
       field is absent from its input type, and an untyped object carrying it
       is rejected with `HemValidationError`.
-- [ ] Each of the five actions is its own named method.
+- [x] Each of the five actions is its own named method.
 - [x] No other method has an option that turns it into one of these actions.

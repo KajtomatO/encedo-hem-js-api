@@ -101,6 +101,17 @@ export class PassphraseLogin {
     }
   }
 
+  /**
+   * Use another derived key from now on — after the device's user key was
+   * rotated to it (REQ-SYS-013). The old passphrase and key are forgotten.
+   */
+  // implements: REQ-SYS-013
+  replace(key: LoginKey): void {
+    this.#ensureUsable();
+    this.#passphrase = undefined;
+    this.#derivation = Promise.resolve(key);
+  }
+
   /** Forget the passphrase and the derived key. */
   discard(): void {
     this.#discarded = true;

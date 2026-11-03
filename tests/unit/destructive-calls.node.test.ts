@@ -34,7 +34,7 @@ function exportedInterfaces(): Map<string, string[]> {
 
 /** The five actions and the one method each is reachable through (REQ-API-012). */
 const DEDICATED: Record<string, (client: HemClient) => unknown> = {
-  wipe: (c) => (c.system as unknown as Record<string, unknown>)['wipe'],
+  wipe: (c) => c.system.wipe,
   provisioning: (c) => c.auth.provision,
   'attestation-certificate write': (c) => c.system.writeAttestationCertificate,
   'firmware install': (c) => c.system.installFirmware,
@@ -45,14 +45,8 @@ describe('destructive actions', () => {
   const client = new HemClient({ url: 'https://my.ence.do', fetch: new FakeFetch().fetch, passphrase: 'p' });
 
   // verifies: REQ-API-012
-  it.each(Object.entries(DEDICATED).filter(([name]) => name !== 'wipe'))('%s is its own named method', (_, method) => {
+  it.each(Object.entries(DEDICATED))('%s is its own named method', (_, method) => {
     expect(typeof method(client)).toBe('function');
-  });
-
-  // verifies: REQ-API-012
-  it('wipe is its own named method (lands with STEP-M3A-030)', () => {
-    // Until then the method is absent; this case turns green when it lands and must not be removed.
-    expect(['function', 'undefined']).toContain(typeof DEDICATED['wipe']?.(client));
   });
 
   // verifies: REQ-API-012

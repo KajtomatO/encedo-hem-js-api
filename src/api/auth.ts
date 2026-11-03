@@ -131,6 +131,17 @@ export const AUTH_INIT: OperationSpec = {
   sensitive: true,
 };
 
+/** User-key rotation (M3): the three fields on the configuration write, always together [YAML]. */
+export const AUTH_USERKEY_ROTATE: OperationSpec = {
+  name: 'auth.changePassphrase',
+  group: 'system',
+  method: 'POST',
+  path: '/api/system/config',
+  scope: 'system:config',
+  tlsOnly: false,
+  required: ['updated'],
+};
+
 /** Mobile-app pairing (M3): the device demands the user role for all three. */
 export const AUTH_EXT_INIT: OperationSpec = {
   name: 'auth.pairingRequest',
@@ -169,6 +180,7 @@ export const AUTH_OPERATIONS: readonly OperationSpec[] = [
   AUTH_EXT_TOKEN,
   AUTH_INIT_CHALLENGE,
   AUTH_INIT,
+  AUTH_USERKEY_ROTATE,
   AUTH_EXT_INIT,
   AUTH_EXT_VALIDATE,
   AUTH_EXT_MAC,

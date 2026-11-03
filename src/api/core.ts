@@ -72,6 +72,8 @@ export interface TokenProvider {
   has(scope: string): boolean;
   /** Drop every cached token; the credential, if any, is kept. */
   forgetAll(): void;
+  /** Discard the credential and every cached token. */
+  logout(): void;
 }
 
 /** Result of an operation after which the device restarts (REQ-API-013). */
@@ -115,6 +117,9 @@ export const noTokens: TokenProvider = {
   },
   forgetAll() {
     // Nothing is cached without a session.
+  },
+  logout() {
+    // Nothing to discard without a session.
   },
 };
 

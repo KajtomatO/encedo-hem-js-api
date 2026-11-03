@@ -9,6 +9,7 @@ import { base64ToBytes } from '../codec/base64.js';
 import { utf8Decode } from '../codec/utf8.js';
 import { HemAbortError, HemError, HemUnauthenticatedError, HemUnsupportedError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
+import type { LoginKey } from './ejwt.js';
 import type { Clock, IssuedToken } from './login.js';
 
 /** Seconds before a token's expiry at which it is no longer used. */
@@ -39,6 +40,8 @@ export interface TokenSource {
   acquire(scope: string, options: CallOptions): Promise<IssuedToken>;
   /** Forget every credential. */
   discard(): void;
+  /** Use another derived key from now on; only a passphrase source can. */
+  replace?(key: LoginKey): void;
 }
 
 interface CachedToken {
@@ -137,6 +140,18 @@ export class Session implements TokenProvider {
   // implements: REQ-API-013 — tokens die when the device restarts.
   forgetAll(): void {
     this.#cache.clear();
+  }
+
+  /**
+   * The credential is now `key` (the device's user key was rotated to it)
+   * and every cached token is dropped; the next call logs in with it.
+   */
+  // implements: REQ-SYS-013
+  replaceCredential(key: LoginKey): void {
+    if (!this.#source?.replace) throw new HemUnsupportedError('Only a passphrase client can change the passphrase', { operation: 'auth.changePassphrase' });
+    this.#source.replace(key);
+    this.#cache.clear();
+    this.#inflight.clear();
   }
 
   /** Discard the credential and every cached token. Authenticated calls fail afterwards. */

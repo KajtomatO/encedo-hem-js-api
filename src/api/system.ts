@@ -188,6 +188,19 @@ export const SYSTEM_UPLOAD_DASHBOARD: OperationSpec = {
   path: '/api/system/upgrade/upload_ui',
 };
 
+/** The wipe: `{wipeout: true}` on the configuration write; the device answers, closes and reboots wiped [YAML]. */
+export const SYSTEM_WIPE: OperationSpec = {
+  name: 'system.wipe',
+  group: 'system',
+  method: 'POST',
+  path: '/api/system/config',
+  scope: 'system:config',
+  tlsOnly: false,
+  required: [],
+  emptyResponse: true,
+  restarts: true,
+};
+
 /** Asynchronous verification of a staged upload: 201 started, 202 running, 200 verified, 406 failed [YAML]. */
 export const SYSTEM_CHECK_FIRMWARE: OperationSpec = {
   name: 'system.checkFirmware',
@@ -285,6 +298,7 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
   SYSTEM_CONFIG_WRITE,
   SYSTEM_CSR,
   SYSTEM_TLS_IMPORT,
+  SYSTEM_WIPE,
   SYSTEM_SELFTEST,
   SYSTEM_ATTESTATION,
   SYSTEM_ATTESTATION_WRITE,
@@ -1042,6 +1056,23 @@ export interface SystemApi {
   rebootIntoUsbMode(options?: CallOptions): Promise<RestartResult>;
 
   /**
+   * Wipe the device: every key and the whole configuration are erased and
+   * the device reboots factory-fresh; this cannot be undone. On the wire it
+   * is one field of the configuration write, but it is reachable only
+   * through this call: {@link SystemApi.updateConfig} refuses `wipeout`.
+   * The device answers 200 and closes the connection, or the connection
+   * drops first — both resolve, with `acknowledged` telling which. The
+   * session is logged out afterwards: the credential and every token are
+   * gone, since neither exists on the device any more.
+   *
+   * Device call: `POST /api/system/config` with `{wipeout: true}` and nothing else.
+   *
+   * @throws HemOperationFailedError (406) when the device refused the wipe.
+   * @remarks Token scope: `system:config`. Introduced in M3.
+   */
+  wipe(options?: CallOptions): Promise<RestartResult>;
+
+  /**
    * Reboot the device. It answers 200, closes the connection and restarts
    * about two seconds later; a connection that drops after the request was
    * sent is reported as success with `acknowledged: false`, not as an
@@ -1331,6 +1362,13 @@ export class SystemApiImpl implements SystemApi {
   // implements: REQ-SYS-026
   rebootIntoUsbMode(options?: CallOptions): Promise<RestartResult> {
     return invokeRestart(this.#context, SYSTEM_USB_MODE, {}, options);
+  }
+
+  // implements: REQ-SYS-016, REQ-API-012 — the only way to send wipeout.
+  async wipe(options?: CallOptions): Promise<RestartResult> {
+    const result = await invokeRestart(this.#context, SYSTEM_WIPE, { body: { wipeout: true } }, options);
+    this.#context.tokens.logout();
+    return result;
   }
 
   // implements: REQ-SYS-029

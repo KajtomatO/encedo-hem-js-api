@@ -156,11 +156,10 @@ const pqOk = await hem.crypto.mldsaVerify({ kid: dsaKid, msg, sign: pq });
 Milestone M3 binds the remaining operations. None of them is needed for
 daily use; most change the device, several cannot be undone, and the ones
 marked so exist only on hardware with mass storage (elsewhere they raise
-`HemUnsupportedError`). The dangerous actions — provisioning, the
-attestation-certificate write, firmware install, shutdown (and the wipe,
-which lands with the next step) — are separate, explicitly named calls; no
-option on another call can trigger them, and `updateConfig` refuses any
-field outside the general settings.
+`HemUnsupportedError`). The dangerous actions — the wipe, provisioning, the
+attestation-certificate write, firmware install, shutdown — are separate,
+explicitly named calls; no option on another call can trigger them, and
+`updateConfig` refuses any field outside the general settings.
 
 **Administration** (scope `system:config`):
 
@@ -177,6 +176,12 @@ await hem.system.attestation();                                         // mass-
 plain HTTP, which a device without TLS material needs, and the new
 material is served after a reboot. Changing `storageDisk0Size` reformats
 the storage.
+
+`hem.auth.changePassphrase(newPassphrase)` rotates the device's user key to
+the one derived from the new passphrase, as Encedo Manager does; afterwards
+the client logs in with it. `hem.system.wipe()` erases every key and the
+configuration and reboots the device factory-fresh; it cannot be undone,
+and the client is logged out afterwards.
 
 **Power control** — `hem.system.reboot()`, `hem.system.shutdown()`
 (scope `system:shutdown`), `hem.system.rebootIntoUsbMode()` and
