@@ -4,7 +4,7 @@
 
 Generated: STEP-M3A-020 done (2026-11-03): config write, CSR generation, TLS import
 
-Scan inputs: 122 REQ files (`requirements/`), 79 step files (`workplan/{todo,doing,done}/`: 16 in `todo/`, 0 in `doing/`, 63 in `done/`). Code tags (`implements: REQ-`) scanned across `src/`; test tags (`verifies:`/`supports: REQ-`) scanned across `tests/`. Build/CI, test-infrastructure and README requirements are realised outside `src/` per REQUIREMENTS-MANAGEMENT.md §4.2, so `implements:` tags are also scanned in `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`. Locations present: `src/`, `tests/`, `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`. Unit suite: passed (`npm run check`, 102 files, 2234 tests) at generation.
+Scan inputs: 122 REQ files (`requirements/`), 79 step files (`workplan/{todo,doing,done}/`: 16 in `todo/`, 0 in `doing/`, 63 in `done/`). Code tags (`implements: REQ-`) scanned across `src/`; test tags (`verifies:`/`supports: REQ-`) scanned across `tests/`. Build/CI, test-infrastructure and README requirements are realised outside `src/` per REQUIREMENTS-MANAGEMENT.md §4.2, so `implements:` tags are also scanned in `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`. Locations present: `src/`, `tests/`, `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`. Unit suite: passed (`npm run check`, 103 files, 2293 tests) at generation.
 
 Steps column: step ID and its folder. A REQ listed in several steps becomes `implemented` only when all of them are in `done/` (§3.2). Tests column: `verifies:` locations; `supports …` entries are test support and never count as verification.
 
@@ -144,7 +144,7 @@ Steps column: step ID and its folder. A REQ listed in several steps becomes `imp
 - Approved REQs with code tags whose steps are not all in `done/` (in progress): REQ-API-012.
 - Implemented REQs with no passing tagged test (unverified): none.
 - Orphan tags: none.
-- Steps in `done/` with empty evidence: STEP-M3A-020.
+- Steps in `done/` with empty evidence: none.
 - Broken architecture anchors: none.
 - REQs in `needs-reverify`: none.
-- Status transitions applied in this run: REQ-SYS-012: approved → verified, REQ-SYS-014: approved → verified, REQ-SYS-015: approved → verified.
+- Status transitions applied in this run: none.
