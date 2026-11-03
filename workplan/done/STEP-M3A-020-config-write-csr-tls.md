@@ -48,17 +48,17 @@ cancelled: null
   boxes close in STEP-M3A-130.
 
 **Definition of done**
-- [ ] `updateConfig`: only the given settings in the body; unknown keys and
+- [x] `updateConfig`: only the given settings in the body; unknown keys and
       `wipeout` raise `HemValidationError` with zero `fetch` calls; result
       and 400-body mapping as above; `storage_disk0size` warning in TSDoc.
-- [ ] `generateCsr`: `{gen_csr: true}` only; `csr` required in the reply.
-- [ ] `importTls`: both body shapes; `key` length checked; works over
+- [x] `generateCsr`: `{gen_csr: true}` only; `csr` required in the reply.
+- [x] `importTls`: both body shapes; `key` length checked; works over
       `http:`; no token on an uninitialised device; `rebootRequired` in the
       result.
-- [ ] Each operation has unit tests asserting method, path, headers, body
+- [x] Each operation has unit tests asserting method, path, headers, body
       and response mapping (Node 24 and the browser run), and TSDoc stating
       scope and milestone (`Introduced in M3.`).
-- [ ] `implements:` and `verifies:` tags exist for the REQs above; the
+- [x] `implements:` and `verifies:` tags exist for the REQs above; the
       non-`(M3B)` acceptance boxes this step closes are ticked in the REQ
       files (revision bumped); §11 risk 7 updated.
-- [ ] `npm run surface:update` adds entries only; `npm run check` passes.
+- [x] `npm run surface:update` adds entries only; `npm run check` passes.
