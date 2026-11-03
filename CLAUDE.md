@@ -19,7 +19,10 @@ AI-assisted requirements and workplan process.
   merged into `main`, by the user (user decision 2026-10-27). Commit only while
   implementing milestone steps or when the user asks directly. Never move,
   re-point or delete a tag; every release is preceded by a release candidate
-  `vX.Y.Z-rc.N` through the release workflow (user rules 2026-10-28). Keep
+  `vX.Y.Z-rc.N` through the release workflow (user rules 2026-10-28).
+  Release tags are annotated and their message is the release page text:
+  draft it into a file at the release step and give the user the
+  `git tag -a <tag> -F <file>` command (user decision 2026-11-03). Keep
   commit messages short, and never reference Claude/AI
   in them (no `Co-Authored-By` or "Generated with" lines).
 - Tag code `// implements: REQ-…` and tests `// verifies: REQ-…`;

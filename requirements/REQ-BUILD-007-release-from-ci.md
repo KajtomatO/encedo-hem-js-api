@@ -1,9 +1,9 @@
 ---
 id: REQ-BUILD-007
 title: Releases are published from CI on a version tag
-status: verified
+status: needs-reverify
 priority: must
-revision: 7
+revision: 8
 source: user decision 2026-10-27; approved 2026-10-27
 depends_on: ["REQ-BUILD-005", "REQ-BUILD-006"]
 supersedes: null
@@ -15,10 +15,10 @@ traces:
 # Releases are published from CI on a version tag
 
 A workflow under `.github/workflows/` SHALL stage the package on npm
-(`npm stage publish`) and create a draft GitHub Release when a tag `v*`
-whose name matches the `package.json` version is pushed. The version
-becomes public when the user approves the staged package on npmjs.com (or
-with `npm stage approve`) and publishes the draft release.
+(`npm stage publish`) and publish a GitHub Release whose text is the
+annotated tag's message when a tag `v*` whose name matches the
+`package.json` version is pushed. The npm version becomes public when the
+user approves the staged package on npmjs.com (or with `npm stage approve`).
 
 **Rationale:** Pushing the tag stays the user's decision, as it was for
 0.1.0 (REQ-BUILD-006). The publish itself then runs from a clean checkout
@@ -31,13 +31,19 @@ analysis at STEP-M2B-080; revision 4): a trusted publisher created after
 only as an opt-in, and a staged version goes live only after a maintainer
 approves it with 2FA — which an OIDC token cannot do (docs.npmjs.com,
 "Staged publishing" and "npm stage": npm CLI 11.15.0 or later). The
-GitHub Release is a draft for the same reason: a rejected staging leaves no
-public release page. Provenance is expected for a public package staged
-from a public repository; the staging documentation does not state it, so
-the first run records it. 0.1.0 was published by hand on 2026-10-27 because
-a trusted publisher is configured on a package that already exists on the
-registry. Introduced after M1B; implemented in M2A, first exercised at the
-0.2.0 release (M2B).
+GitHub Release is published by the workflow itself, with the annotated
+tag's message as its text, the way the release workflow of
+https://github.com/KajtomatO/encedo-hem-c-api does it (user decision
+2026-11-03, §6.2 impact analysis at STEP-M2B-090; revision 8): the tag is
+the one human act of a release, its message — drafted at the release step
+— is the release text, and a lightweight tag fails the run before anything
+is staged. The page is public before the npm approval; the user accepted
+that gap. Until 2026-11-03 the workflow drafted the release from the
+CHANGELOG section (revisions 4–7) and the user published the page by hand.
+Provenance is kept by staging (observed 2026-11-03, 0.2.1-rc.1 and 0.2.1).
+0.1.0 was published by hand on 2026-10-27 because a trusted publisher is
+configured on a package that already exists on the registry. Introduced
+after M1B; implemented in M2A, first exercised at the 0.2.1 release (M2B).
 
 **Acceptance criteria:**
 - [x] `.github/workflows/release.yml` runs on `push` of tags `v*` only, plus
@@ -55,19 +61,24 @@ registry. Introduced after M1B; implemented in M2A, first exercised at the
       other registry secret) — a step also fails the job if the runner's
       npm is older than 11.15.0, the first version with `npm stage`
       (Node 24 bundles 11.19.1; STEP-M2B-080, 2026-10-28).
-- [x] A draft GitHub Release named after the tag is created with the
-      matching `CHANGELOG.md` section as its notes, using the workflow's own
-      `GITHUB_TOKEN` (`contents: write`); the user publishes it when
-      approving the npm release — the section is cut by an awk program that
-      the unit test runs against the 0.1.0 entry; `--draft` since
-      STEP-M2B-080 (2026-10-28).
+- [x] A GitHub Release named after the tag is published by the workflow
+      with the annotated tag's message as its text (a signature block
+      excluded), followed by an install block (package, version, dist-tag,
+      tarball integrity), using the workflow's own `GITHUB_TOKEN`
+      (`contents: write`); a lightweight tag, or one with an empty message,
+      fails the job before the npm stage step — STEP-M2B-095 (2026-11-03):
+      the unit test runs the step's shell against a stubbed `gh` for an
+      annotated tag (signature stripped), a lightweight tag and an empty
+      message. Until then the release was a draft cut from the CHANGELOG
+      section (STEP-M2A-080, STEP-M2B-080); the 0.2.1-rc.1 and 0.2.1 pages
+      were published by the user.
 - [x] A pre-release version (one with a hyphen, such as `0.2.1-rc.1`) is
       staged under the dist-tag `rc` — npm requires an explicit tag for a
-      pre-release (docs.npmjs.com, "npm stage") — and its draft release is
-      marked pre-release, with the changelog section of the final version
-      as notes; a final version is staged under `latest` — user rule
+      pre-release (docs.npmjs.com, "npm stage") — and its release is marked
+      pre-release; a final version is staged under `latest` — user rule
       2026-10-28 (release candidates first), STEP-M2B-080: the unit test
-      runs the workflow's shell step for both kinds.
+      runs the workflow's shell step for both kinds; re-checked at
+      STEP-M2B-095 without the draft.
 - [x] The workflow holds no device credentials and runs no integration or
       attended test (as REQ-BUILD-005).
 - [x] A unit test in the style of `tests/unit/ci.node.test.ts` checks the
@@ -108,7 +119,8 @@ registry. Introduced after M1B; implemented in M2A, first exercised at the
       empty Node 24 ESM project imports `HemClient` and the M2 operations.
       The trusted publisher therefore survived the two-day window after the
       rc staging. The GitHub Release stays a draft until the user
-      publishes it. First attempt of a release
+      publishes it; published by the user on 2026-11-03 with the text
+      drafted here. First attempt of a release
       2026-10-28 (tag `v0.2.0` on `main`): checks passed, the provenance
       statement was signed and logged, then `npm publish` was refused with
       `403 OIDC permission denied for this action`. Two documented causes
@@ -120,3 +132,9 @@ registry. Introduced after M1B; implemented in M2A, first exercised at the
       cannot be edited, only replaced — the user chose staged publishing
       instead (2026-10-28), 0.2.0 is skipped because tags are never moved,
       and a release candidate goes first.
+- [ ] (M2B) The next release candidate's tag, annotated, publishes its
+      pre-release page with the tag message and the install block, and the
+      integrity in that block equals the registry's `dist.integrity` once
+      the version is approved — first live run of the published-release
+      path (STEP-M2B-095 implements it; checked at the next rc, whether
+      that is a 0.2.2-rc.1 or the 1.0.0-rc.1 of M3B — the user's call).

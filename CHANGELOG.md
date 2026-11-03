@@ -4,6 +4,15 @@ All notable changes to `@kajtomato/encedo-hem-sdk`. Releases are cut at the
 B gate of each milestone (ARCHITECTURE.md §10); versions follow semantic
 versioning and the public surface only grows between releases.
 
+## Unreleased
+
+- **Release workflow:** the GitHub Release is published by the workflow
+  itself, with the annotated tag's message as its text and an install block
+  with the tarball integrity; a lightweight tag fails the run before
+  anything is staged (user decision 2026-11-03, as the Encedo HEM C SDK
+  releases). The 0.2.1 pages were drafted from this file and published by
+  hand.
+
 ## 0.2.1 — 2026-11-03
 
 Milestone M2, daily usage and audit logs: implemented and unit-tested in

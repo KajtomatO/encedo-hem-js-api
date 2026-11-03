@@ -1,12 +1,16 @@
-# Stage on npm and create a draft GitHub Release when a version tag (v<version>) is pushed.
+# Stage on npm and publish a GitHub Release when a version tag (v<version>) is pushed.
 # implements: REQ-BUILD-007
-# The tag must equal "v" + the package.json version. Staging uses npm trusted
-# publishing (OIDC) — no npm token is stored anywhere. A pre-release version (one
-# with a hyphen, e.g. 0.2.1-rc.1) is staged under the dist-tag "rc" and its draft
-# release is marked pre-release; a final version is staged under "latest". The
-# version goes live when a maintainer approves the staged package on npmjs.com with
-# 2FA and publishes the draft release. A manual run performs the same checks and a
-# staging dry run only; it never stages.
+# The tag must equal "v" + the package.json version and must be annotated: its
+# message is the release text (as the release workflow of encedo-hem-c-api does
+# it), followed by an install block with the tarball integrity; a lightweight tag
+# fails the run before anything is staged. Staging uses npm trusted publishing
+# (OIDC) — no npm token is stored anywhere. A pre-release version (one with a
+# hyphen, e.g. 0.2.1-rc.1) is staged under the dist-tag "rc" and its release is
+# marked pre-release; a final version is staged under "latest". The release page
+# is public when the run ends; the npm version goes live when a maintainer
+# approves the staged package on npmjs.com with 2FA (the gap is accepted, user
+# decision 2026-11-03). A manual run performs the same checks and a staging dry
+# run only; it never stages or releases.
 # As ci.yml: unit tests only, no integration or attended runs, no device credentials.
 name: Release
 
@@ -38,6 +42,19 @@ jobs:
       - name: Tag matches the package version
         if: github.event_name == 'push'
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - name: Release text from the annotated tag (a lightweight tag fails here)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          type="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.type)"
+          if [ "$type" != tag ]; then
+            echo "::error::$GITHUB_REF_NAME is a lightweight tag; the release text is the tag message: git tag -a $GITHUB_REF_NAME -F notes.md"
+            exit 1
+          fi
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)"
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .message | sed '/^-----BEGIN /,$d' > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md
       - name: Release kind from the package version (a hyphen marks a pre-release)
         id: kind
         run: |
@@ -52,13 +69,17 @@ jobs:
       - name: Stage on npm
         if: github.event_name == 'push'
         run: npm stage publish --tag ${{ steps.kind.outputs.dist_tag }}
-      - name: Draft GitHub Release with the CHANGELOG section of the final version
+      - name: Publish the GitHub Release (tag message + install block)
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          version="${version%%-*}"
-          awk -v v="$version" '$0 ~ "^## " v "( |$)" { p = 1; next } /^## / { p = 0 } p' CHANGELOG.md > release-notes.md
-          test -s release-notes.md
-          gh release create "$GITHUB_REF_NAME" --draft ${{ steps.kind.outputs.prerelease }} --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          integrity="$(npm pack --dry-run --json --ignore-scripts | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8'))[0].integrity")"
+          {
+            printf '\n## Install\n\n```\nnpm install %s@%s\n```\n\n' "$name" "$version"
+            printf 'Staged on npm by this run through trusted publishing, with provenance; live once a maintainer approves it (dist-tag `%s`). Verify an install with `npm audit signatures`.\n\n' "${{ steps.kind.outputs.dist_tag }}"
+            printf '```\n%s  %s-%s.tgz\n```\n' "$integrity" "${name#*/}" "$version"
+          } >> release-notes.md
+          gh release create "$GITHUB_REF_NAME" ${{ steps.kind.outputs.prerelease }} --title "$GITHUB_REF_NAME" --notes-file release-notes.md

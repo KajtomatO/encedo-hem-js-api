@@ -1,7 +1,7 @@
 // The release workflow stages on npm from CI on a version tag, after the A-gate checks, through npm trusted
-// publishing; the user approves the staged version and publishes the draft GitHub Release.
+// publishing, and publishes the GitHub Release with the annotated tag's message; the user approves the staged version.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,13 +58,75 @@ describe('release workflow', () => {
   });
 
   // verifies: REQ-BUILD-007
-  it('creates a draft GitHub Release named after the tag with the matching CHANGELOG section, using the workflow token', () => {
+  it('publishes the GitHub Release named after the tag from the annotated tag message plus an install block, using the workflow token', () => {
     expect(commands).toMatch(/^permissions:\n(?: {2}\w[\w-]*: \w+\n)*? {2}contents: write\n/m);
     expect(commands).toContain('GH_TOKEN: ${{ github.token }}');
-    expect(commands).toMatch(/gh release create "\$GITHUB_REF_NAME" --draft \$\{\{ steps\.kind\.outputs\.prerelease \}\} --title "\$GITHUB_REF_NAME" --notes-file release-notes\.md/);
-    expect(commands).toContain('test -s release-notes.md');
-    // A pre-release takes the notes of its final version: 0.2.1-rc.1 → 0.2.1.
-    expect(commands).toContain('version="${version%%-*}"');
+    expect(commands).toMatch(/gh release create "\$GITHUB_REF_NAME" \$\{\{ steps\.kind\.outputs\.prerelease \}\} --title "\$GITHUB_REF_NAME" --notes-file release-notes\.md/);
+    expect(commands).not.toMatch(/--draft|CHANGELOG/);
+    // The text comes from the tag object through the GitHub API, as in encedo-hem-c-api's release workflow.
+    expect(commands).toContain('gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.type');
+    expect(commands).toContain('gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .message');
+    // The annotation is checked before anything is staged.
+    expect(lineOf('git/ref/tags/$GITHUB_REF_NAME')).toBeLessThan(lineOf(/run: npm stage publish --tag/));
+    // The install block: package, version, dist-tag and the tarball integrity of this build.
+    expect(commands).toContain("npm install %s@%s");
+    expect(commands).toContain('npm pack --dry-run --json --ignore-scripts');
+    expect(commands).toContain('${{ steps.kind.outputs.dist_tag }}');
+    expect(commands).toContain('npm audit signatures');
+  });
+
+  // verifies: REQ-BUILD-007
+  describe('release text step (run against a stubbed gh)', () => {
+    const script = (workflow.match(/Release text from the annotated tag[^\n]*\n(?:[^\n]*\n)*?\s*run: \|\n((?:[^\n]*\n)*?)(?= {6}- name:)/) as RegExpMatchArray)[1] as string;
+    const message = '1.2.3 - summary (M9)\n\n## New\n\n- a thing\n';
+    const signature = '-----BEGIN PGP SIGNATURE-----\nabc\n-----END PGP SIGNATURE-----\n';
+    const run = (type: string, tagMessage: string): { status: number; output: string; notes: string | undefined } => {
+      const dir = mkdtempSync(join(tmpdir(), 'hem-release-notes-'));
+      try {
+        const stub = join(dir, 'gh');
+        writeFileSync(stub, [
+          '#!/usr/bin/env bash',
+          'case "$* " in',
+          '  *"repos/o/r/git/ref/tags/v1.2.3 --jq .object.type "*) echo "$STUB_TYPE" ;;',
+          '  *"repos/o/r/git/ref/tags/v1.2.3 --jq .object.sha "*) echo "deadbeef" ;;',
+          '  *"repos/o/r/git/tags/deadbeef --jq .message "*) printf "%s" "$STUB_MESSAGE" ;;',
+          '  *) echo "unexpected gh $*" >&2; exit 2 ;;',
+          'esac',
+          '',
+        ].join('\n'));
+        chmodSync(stub, 0o755);
+        const env = { ...process.env, PATH: `${dir}:${process.env['PATH'] ?? ''}`, GITHUB_REPOSITORY: 'o/r', GITHUB_REF_NAME: 'v1.2.3', GH_TOKEN: 'x', STUB_TYPE: type, STUB_MESSAGE: tagMessage };
+        let status = 0;
+        let output = '';
+        try {
+          execFileSync('bash', ['-e', '-c', script], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+        } catch (error) {
+          const failure = error as { status: number; stdout: Buffer; stderr: Buffer };
+          status = failure.status;
+          output = String(failure.stdout) + String(failure.stderr);
+        }
+        const notesPath = join(dir, 'release-notes.md');
+        return { status, output, notes: existsSync(notesPath) ? readFileSync(notesPath, 'utf8') : undefined };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    it('writes the annotated tag message as the release text, without a signature block', () => {
+      expect(run('tag', message)).toEqual({ status: 0, output: '', notes: message });
+      expect(run('tag', message + signature)).toEqual({ status: 0, output: '', notes: message });
+    });
+
+    it('fails on a lightweight tag before writing anything', () => {
+      const result = run('commit', message);
+      expect(result.status).not.toBe(0);
+      expect(result.output).toContain('::error::v1.2.3 is a lightweight tag');
+      expect(result.notes).toBeUndefined();
+    });
+
+    it('fails on an empty tag message', () => {
+      expect(run('tag', ' \n\n').status).not.toBe(0);
+    });
   });
 
   // verifies: REQ-BUILD-007
@@ -86,18 +148,6 @@ describe('release workflow', () => {
       rmSync(dir, { recursive: true, force: true });
     }
     expect(lineOf('id: kind')).toBeLessThan(lineOf(/run: npm stage publish --tag/));
-  });
-
-  // verifies: REQ-BUILD-007
-  it('extracts exactly the CHANGELOG section of a version (checked with the 0.1.0 entry)', () => {
-    const program = (workflow.match(/awk -v v="\$version" '([^']+)'/) as RegExpMatchArray)[1] as string;
-    const notes = execFileSync('awk', ['-v', 'v=0.1.0', program, join(root, 'CHANGELOG.md')], { encoding: 'utf8' });
-    expect(notes).toMatch(/^\nFirst release: milestone M1/);
-    expect(notes).toContain('### Operations');
-    expect(notes).not.toContain('## 0.1.0');
-    expect(notes).not.toContain('Unreleased');
-    expect(execFileSync('awk', ['-v', 'v=9.9.9', program, join(root, 'CHANGELOG.md')], { encoding: 'utf8' })).toBe('');
-    expect(execFileSync('awk', ['-v', 'v=0.2.1', program, join(root, 'CHANGELOG.md')], { encoding: 'utf8' })).toMatch(/^\nMilestone M2, daily usage and audit logs/);
   });
 
   // verifies: REQ-BUILD-007

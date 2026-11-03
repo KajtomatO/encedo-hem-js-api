@@ -1,9 +1,9 @@
 ---
 id: REQ-BUILD-006
 title: A versioned release at the end of each milestone
-status: verified
+status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point G4; ARCHITECTURE.md §4
 depends_on: ["REQ-API-008", "REQ-BUILD-001"]
 supersedes: null
@@ -25,7 +25,10 @@ release candidate exercises the release path with a pre-release version, so
 the final tag is never the first run of a changed workflow; pushed tags are
 never moved or deleted, so a version whose tag failed is skipped (user
 rules 2026-10-28, §6.2 impact analysis at STEP-M2B-080; revision 4).
-Introduced in M1B.
+Release tags are annotated: the tag message is the release text, which the
+workflow publishes (REQ-BUILD-007 revision 8; user decision 2026-11-03,
+§6.2 impact analysis at STEP-M2B-090; revision 7 — the §4 wording changed,
+this requirement's criteria did not). Introduced in M1B.
 
 **Acceptance criteria:**
 - [ ] The version is 0.1.0 after the M1B gate, 0.2.1 after M2B and 1.0.0

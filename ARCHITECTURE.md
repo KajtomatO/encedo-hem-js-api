@@ -253,11 +253,16 @@ during M1A and then frozen by the additive-API rule (D13).
   after M1B, 0.2.1 after M2B (0.2.0 was tagged but never published), 1.0.0
   after M3B. Every final version is preceded by at least one release
   candidate `X.Y.Z-rc.N`, tagged `vX.Y.Z-rc.N`, that goes through the same
-  release workflow (staged on npm under the dist-tag `rc`, draft
-  pre-release on GitHub), is approved by the user and installs from the
-  registry before the final tag is created. Pushed tags are never moved or
-  deleted; a version whose tag cannot be released is skipped (user rules
-  2026-10-28). The public surface only grows between releases.
+  release workflow (staged on npm under the dist-tag `rc`, pre-release
+  page on GitHub), is approved by the user and installs from the registry
+  before the final tag is created. Pushed tags are never moved or deleted;
+  a version whose tag cannot be released is skipped (user rules
+  2026-10-28). Release tags are annotated: the tag message is the release
+  text, which the workflow publishes as a GitHub Release together with an
+  install block, the way https://github.com/KajtomatO/encedo-hem-c-api
+  releases; a lightweight tag fails the run before anything is staged
+  (user decision 2026-11-03). The public surface only grows between
+  releases.
 
 ## 5. Auth & session
 
