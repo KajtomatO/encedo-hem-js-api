@@ -1,9 +1,9 @@
 ---
 id: REQ-SYS-013
 title: User passphrase change
-status: draft
+status: approved
 priority: must
-revision: 2
+revision: 3
 source: start_point §5; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/encedo/encedo-manager
 depends_on: ["REQ-SYS-008", "REQ-AUTH-003", "REQ-AUTH-011"]
 supersedes: null
