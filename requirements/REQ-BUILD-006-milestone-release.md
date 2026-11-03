@@ -3,7 +3,7 @@ id: REQ-BUILD-006
 title: A versioned release at the end of each milestone
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point G4; ARCHITECTURE.md §4
 depends_on: ["REQ-API-008", "REQ-BUILD-001"]
 supersedes: null
@@ -37,7 +37,9 @@ Introduced in M1B.
 - [ ] A final version is tagged only after a release candidate of it was
       staged by the workflow, approved on npm and installed from the
       registry; pushed tags are never moved or deleted — first exercised
-      with 0.2.1-rc.1 (STEP-M2B-080).
+      with 0.2.1-rc.1 (STEP-M2B-080): staged by the workflow from the tag
+      `v0.2.1-rc.1`, approved by the user and installed from the registry
+      on 2026-11-03; the final tag `v0.2.1` follows (STEP-M2B-090).
 - [x] The changelog entry lists the operations the release adds —
       `CHANGELOG.md`, 0.1.0 entry (2026-10-20) and 0.2.1 entry (which
       notes the skipped 0.2.0), each with the device findings callers must

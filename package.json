@@ -1,6 +1,6 @@
 {
   "name": "@kajtomato/encedo-hem-sdk",
-  "version": "0.2.1-rc.1",
+  "version": "0.2.1",
   "description": "TypeScript client for the Encedo HEM REST API",
   "license": "MIT",
   "repository": {

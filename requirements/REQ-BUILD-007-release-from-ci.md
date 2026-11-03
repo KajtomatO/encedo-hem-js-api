@@ -3,7 +3,7 @@ id: REQ-BUILD-007
 title: Releases are published from CI on a version tag
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: user decision 2026-10-27; approved 2026-10-27
 depends_on: ["REQ-BUILD-005", "REQ-BUILD-006"]
 supersedes: null
@@ -72,17 +72,32 @@ registry. Introduced after M1B; implemented in M2A, first exercised at the
       attended test (as REQ-BUILD-005).
 - [x] A unit test in the style of `tests/unit/ci.node.test.ts` checks the
       workflow file for the criteria above — `tests/unit/release.node.test.ts`.
-- [ ] (user) The trusted publisher for `@kajtomato/encedo-hem-sdk` is
+- [x] (user) The trusted publisher for `@kajtomato/encedo-hem-sdk` is
       configured on npmjs.com: GitHub Actions, owner `KajtomatO`, repository
       `encedo-hem-js-api`, workflow filename `release.yml`. `npm stage
       publish` is always allowed for a trusted publisher, so no option is
-      needed. Open: whether a staged publish counts as the first successful
-      publish that validates a new trusted publisher within two days
-      (docs.npmjs.com, "Trusted publishers") — recorded at the first run.
-- [ ] (M2B) Pushing the tag `v0.2.1-rc.1` stages 0.2.1-rc.1 under `rc` and
+      needed — configured by the user before 2026-11-03; the staged publish
+      of 0.2.1-rc.1 went through it (`npm view` shows the publisher as
+      `GitHub Actions`, `trustedPublisher: github`, approver the user).
+      Whether that staged publish counted as the first successful publish
+      that validates a new trusted publisher within two days
+      (docs.npmjs.com, "Trusted publishers") shows at the `v0.2.1` run: a
+      publisher that was not validated would have been removed by then.
+- [x] (M2B) Pushing the tag `v0.2.1-rc.1` stages 0.2.1-rc.1 under `rc` and
       creates its draft pre-release; after the user's approval the package
       installs from the registry as `@kajtomato/encedo-hem-sdk@rc` — the
-      first live run of the workflow (STEP-M2B-080).
+      first live run of the workflow (STEP-M2B-080): tag on the merge
+      commit of `main` (4dd6f6d), release run 41664724928 green on
+      2026-11-03 (checks, npm guard, tag check, kind step, `npm stage
+      publish`, draft release; the dry-run step skipped), the user approved
+      the staged version on npmjs.com the same day. From here:
+      `npm view @kajtomato/encedo-hem-sdk dist-tags` → `latest: 0.1.0`,
+      `rc: 0.2.1-rc.1`; the version carries a SLSA v1 provenance
+      attestation and a registry signature (`npm audit signatures`: one
+      verified attestation), so staging keeps provenance; an install of
+      `@rc` into an empty Node 24 ESM project imports `HemClient` and the
+      M2 operations. The draft pre-release is not visible without
+      authentication; its step succeeded in the run.
 - [ ] (M2B) Pushing the tag `v0.2.1` stages 0.2.1 under `latest`; after the
       user's approval `npm view` shows 0.2.1 (STEP-M2B-090). First attempt
       of a release

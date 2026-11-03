@@ -4,7 +4,7 @@ All notable changes to `@kajtomato/encedo-hem-sdk`. Releases are cut at the
 B gate of each milestone (ARCHITECTURE.md §10); versions follow semantic
 versioning and the public surface only grows between releases.
 
-## 0.2.1 — 2026-10-28
+## 0.2.1 — 2026-11-03
 
 Milestone M2, daily usage and audit logs: implemented and unit-tested in
 M2A and verified against a development Encedo HEM (firmware 1.2.2-DIAG) in
