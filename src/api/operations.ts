@@ -9,6 +9,7 @@ import type { OperationSpec } from './core.js';
 import { CRYPTO_OPERATIONS } from './crypto.js';
 import { KEYMGMT_OPERATIONS } from './keymgmt.js';
 import { LOGGER_OPERATIONS } from './logger.js';
+import { STORAGE_OPERATIONS } from './storage.js';
 import { SYSTEM_OPERATIONS } from './system.js';
 
 export const ALL_OPERATIONS: readonly OperationSpec[] = Object.freeze([
@@ -17,4 +18,5 @@ export const ALL_OPERATIONS: readonly OperationSpec[] = Object.freeze([
   ...KEYMGMT_OPERATIONS,
   ...CRYPTO_OPERATIONS,
   ...LOGGER_OPERATIONS,
+  ...STORAGE_OPERATIONS,
 ]);

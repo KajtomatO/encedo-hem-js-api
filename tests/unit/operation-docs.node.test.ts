@@ -20,7 +20,7 @@ function declarationFiles(dir: string): string[] {
 const methods: DocumentedMethod[] = existsSync(dist)
   ? declarationFiles(dist).flatMap((file) => documentedMethods(readFileSync(file, 'utf8')))
   : [];
-const namespaceClass: Record<string, string> = { system: 'SystemApi', keys: 'KeysApi', crypto: 'CryptoApi', auth: 'AuthApi', logger: 'LoggerApi' };
+const namespaceClass: Record<string, string> = { system: 'SystemApi', keys: 'KeysApi', crypto: 'CryptoApi', auth: 'AuthApi', logger: 'LoggerApi', storage: 'StorageApi' };
 
 describe('operation documentation in the emitted declarations', () => {
   // verifies: REQ-API-007
@@ -43,7 +43,9 @@ describe('operation documentation in the emitted declarations', () => {
       const [namespace, method] = spec.name.split('.') as [string, string];
       const documented = methods.find((m) => m.className === namespaceClass[namespace] && m.method === method);
       if (!documented) continue; // internal device calls (the login challenge and proof) have no public method
-      const expected = spec.scope === null ? 'Token scope: none' : `Token scope: \`${spec.scope.replace('{kid}', '<kid>')}\``;
+      // A method covering several path variants (storage.unlock) lists each variant's scope after one "Token scope:".
+      expect(documented.doc, spec.name).toContain('Token scope: ');
+      const expected = spec.scope === null ? 'Token scope: none' : `\`${spec.scope.replace(/\{(\w+)\}/g, '<$1>')}\``;
       expect(documented.doc, spec.name).toContain(expected);
       // verifies: REQ-API-011 — operations that exist only on mass-storage hardware say so.
       expect(docProblems(documented.doc, { mscOnly: spec.mscOnly === true }), spec.name).toEqual([]);

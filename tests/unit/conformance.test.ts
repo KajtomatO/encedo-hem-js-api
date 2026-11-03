@@ -72,6 +72,7 @@ function device(): FakeFetch {
     .always('POST', '/api/crypto/pqc/mldsa/verify', { status: 200 })
     .always('GET', '/api/logger/key', { body: { key: 'AQ==', nonce: 'Ag==', nonce_signed: 'Aw==' } })
     .always('GET', /^\/api\/logger\/list/, { body: { total: 2, id: ['0000a1b2'] } })
+    .always('GET', /^\/api\/storage\//, { status: 200 })
     .always('GET', '/api/logger/0000a1b2', { body: new TextEncoder().encode('a|b\n'), headers: { 'content-type': 'text/plain' } });
 }
 
@@ -287,6 +288,9 @@ const samples: Record<string, Sample> = {
     body: undefined,
     result: { id: '0000a1b2', bytes: new TextEncoder().encode('a|b\n'), contentType: 'text/plain', text: 'a|b\n' },
   },
+  'storage.lock /api/storage/lock': { run: (c) => c.storage.lock(1), path: '/api/storage/lock', body: undefined, result: undefined },
+  'storage.unlock /api/storage/unlock/ro': { run: (c) => c.storage.unlock(1, 'ro'), path: '/api/storage/unlock/ro', body: undefined, result: undefined },
+  'storage.unlock /api/storage/unlock/rw': { run: (c) => c.storage.unlock(1, 'rw'), path: '/api/storage/unlock/rw', body: undefined, result: undefined },
   'crypto.verify /api/crypto/exdsa/verify': {
     run: (c) => c.crypto.verify({ kid: UPPER_KID, msg: Uint8Array.from([1]), sign: Uint8Array.from([13, 14]), alg: 'Ed25519' }),
     path: '/api/crypto/exdsa/verify',
@@ -338,6 +342,8 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'logger.key': 'logger:get',
   'logger.list': 'logger:get',
   'logger.download': 'logger:get',
+  'storage.lock': 'storage:disk1',
+  'storage.unlock': 'storage:disk1',
 };
 
 // Operations the reference marks as unauthenticated on a factory-fresh device
@@ -390,9 +396,11 @@ describe('scopes', () => {
   it.each(operations.filter((o) => o.spec.scope !== null))('$key requests the scope listed in ARCHITECTURE.md §6', async ({ spec, key }) => {
     const fake = device();
     await (samples[key] as Sample).run(loggedInClient(fake));
-    expect(loginScopes(fake)).toEqual([ARCHITECTURE_SCOPES[spec.name]]);
+    // The read-write unlock is the one path variant whose scope differs from its sibling's.
+    const expected = key === 'storage.unlock /api/storage/unlock/rw' ? 'storage:disk1:rw' : ARCHITECTURE_SCOPES[spec.name];
+    expect(loginScopes(fake)).toEqual([expected]);
     const request = requestOf(fake, spec.method, (samples[key] as Sample).path, spec.name);
-    expect(claimsOf((request.headers['authorization'] as string).replace('Bearer ', ''))['scope']).toBe(ARCHITECTURE_SCOPES[spec.name]);
+    expect(claimsOf((request.headers['authorization'] as string).replace('Bearer ', ''))['scope']).toBe(expected);
   });
 
   // verifies: REQ-AUTH-005
@@ -556,6 +564,9 @@ const LIMITS: Limit[] = [
   { name: 'tls crt: 1 byte, not 0', parameter: 'crt', atLimit: (c) => c.system.importTls({ crt: bytes(1) }), pastLimit: (c) => c.system.importTls({ crt: bytes(0) }) },
   { name: 'attestation crt: 1 byte, not 0', parameter: 'crt', atLimit: (c) => c.system.writeAttestationCertificate({ genuine: 'g', crt: bytes(1) }), pastLimit: (c) => c.system.writeAttestationCertificate({ genuine: 'g', crt: bytes(0) }) },
   { name: 'attestation genuine: not empty', parameter: 'genuine', atLimit: (c) => c.system.writeAttestationCertificate({ genuine: 'g', crt: bytes(1) }), pastLimit: (c) => c.system.writeAttestationCertificate({ genuine: '', crt: bytes(1) }) },
+  { name: 'storage slot: 1, not 2', parameter: 'slot', atLimit: (c) => c.storage.lock(1), pastLimit: (c) => c.storage.lock(2 as never) },
+  { name: 'storage slot: 0, not -1', parameter: 'slot', atLimit: (c) => c.storage.unlock(0, 'ro'), pastLimit: (c) => c.storage.unlock(-1 as never, 'ro') },
+  { name: 'storage access: ro or rw', parameter: 'access', atLimit: (c) => c.storage.unlock(0, 'rw'), pastLimit: (c) => c.storage.unlock(0, 'write' as never) },
   { name: 'log list offset: 0, not -1', parameter: 'offset', atLimit: (c) => c.logger.list({ offset: 0 }), pastLimit: (c) => c.logger.list({ offset: -1 }) },
   { name: 'log file id: 8 hex characters, not 9', parameter: 'file', atLimit: (c) => c.logger.download('0000a1b2'), pastLimit: (c) => c.logger.download('0000a1b20') },
   { name: 'log file id: 8 hex characters, not 7', parameter: 'file', atLimit: (c) => c.logger.download('0000A1B2'), pastLimit: (c) => c.logger.download('0000a1b') },
@@ -587,6 +598,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['authreply', 'body', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'genuine', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pubkey', 'scope', 'settings', 'sign', 'tag', 'user', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['access', 'authreply', 'body', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'genuine', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pubkey', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'wipeout']);
   });
 });

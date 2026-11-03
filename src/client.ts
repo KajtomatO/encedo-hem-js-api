@@ -12,6 +12,7 @@ import { HemValidationError } from './errors.js';
 import { type CryptoApi, CryptoApiImpl } from './api/crypto.js';
 import { type KeysApi, KeysApiImpl } from './api/keymgmt.js';
 import { type LoggerApi, LoggerApiImpl } from './api/logger.js';
+import { type StorageApi, StorageApiImpl } from './api/storage.js';
 import { type SystemApi, SystemApiImpl } from './api/system.js';
 import { type ApprovalRelay, EncedoApprovalRelay } from './relay/approval.js';
 import { type CheckinRelay, EncedoCheckinRelay } from './relay/checkin.js';
@@ -150,6 +151,8 @@ export class HemClient {
   readonly crypto: CryptoApi;
   /** Audit log: verification key, file listing, file download. */
   readonly logger: LoggerApi;
+  /** Storage slots of mass-storage hardware: hide from or expose to the USB host. */
+  readonly storage: StorageApi;
 
   constructor(options: HemClientOptions) {
     const transport = new Transport({
@@ -198,6 +201,7 @@ export class HemClient {
     this.keys = new KeysApiImpl(context);
     this.crypto = new CryptoApiImpl(context);
     this.logger = new LoggerApiImpl(context);
+    this.storage = new StorageApiImpl(context);
     contexts.set(this, context);
   }
 }

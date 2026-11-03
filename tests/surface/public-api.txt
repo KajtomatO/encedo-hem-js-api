@@ -202,6 +202,7 @@ HemClient.constructor	constructor(options:HemClientOptions)
 HemClient.crypto	readonly crypto:CryptoApi
 HemClient.keys	readonly keys:KeysApi
 HemClient.logger	readonly logger:LoggerApi
+HemClient.storage	readonly storage:StorageApi
 HemClient.system	readonly system:SystemApi
 HemClientOptions	export interface HemClientOptions
 HemClientOptions.approvalRelay	approvalRelay?:ApprovalRelay|null|undefined
@@ -438,6 +439,11 @@ SignParams.ctx	ctx?:Uint8Array|undefined
 SignParams.kid	kid:string
 SignParams.msg	msg:Uint8Array
 SignatureAlgorithm	export type SignatureAlgorithm=(typeof SIGNATURE_ALGORITHMS)[number]
+StorageAccess	export type StorageAccess='ro'|'rw'
+StorageApi	export interface StorageApi
+StorageApi.lock	lock(slot:StorageSlot,options?:CallOptions):Promise<void>
+StorageApi.unlock	unlock(slot:StorageSlot,access:StorageAccess,options?:CallOptions):Promise<void>
+StorageSlot	export type StorageSlot=0|1
 SystemApi	export interface SystemApi
 SystemApi.attestation	attestation(options?:CallOptions):Promise<AttestationMaterial>
 SystemApi.checkin	checkin(options?:CallOptions):Promise<CheckinResult>

@@ -3,7 +3,7 @@ id: REQ-SYS-031
 title: Expose a storage slot
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point §5; start_point M3.6; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-011"]
 supersedes: null
@@ -31,11 +31,11 @@ another the plain one. [C-SDK] records a firmware defect in these handlers
 predictable. Introduced in M3.
 
 **Acceptance criteria:**
-- [ ] Slot and mode map to path and scope as stated.
-- [ ] A slot other than 0 or 1, or an unknown mode, raises
+- [x] Slot and mode map to path and scope as stated.
+- [x] A slot other than 0 or 1, or an unknown mode, raises
       `HemValidationError`.
-- [ ] A 406 raises `HemOperationFailedError`.
-- [ ] The documentation states that the operation needs mass-storage
+- [x] A 406 raises `HemOperationFailedError`.
+- [x] The documentation states that the operation needs mass-storage
       hardware.
 - [ ] (M3B) attended: exercised only if the user decides to; which path
       variants the device accepts is recorded.
