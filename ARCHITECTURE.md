@@ -657,6 +657,18 @@ strict sequence (D8). Scope comes from [BRIEF] §3–§5.
   REQs: REQ-API-012…014, REQ-AUTH-021…026, REQ-SYS-012…031.
   **Gate:** A gate; the coverage document accounts for every operation in
   [YAML].
+  **Passed 2026-11-03** (STEP-M3A-130): every M3A REQ implemented and
+  unit-verified in Node 24 and Chromium (125 files, 2828 tests); the public
+  surface of 0.2.1 unchanged, 189 entries added; `docs/COVERAGE.md` maps
+  all 58 operations and a test holds it to the reference. Decisions taken
+  in the A part and recorded in the step evidence: uploads are read to the
+  end before sending in every runtime (the device needs `Content-Length`,
+  browsers cannot stream to HTTP/1.1); provisioning does not adopt the
+  user passphrase as the session credential; the master key of
+  provisioning is derived from a passphrase as REQ-AUTH-022 says, while
+  [MGR] and [C-SDK] derive it from a BIP39 mnemonic (conflict recorded in
+  the REQ). REQ-SYS-013 was reworded with the `userkey_hmac` computation
+  from [DOC] and [MGR] and re-approved (2026-11-03).
 - **M3B — full specification: hardware verification.** Non-destructive
   operations are verified live as before. Which destructive operations are
   exercised on hardware, and on which device, is chosen by the user when
