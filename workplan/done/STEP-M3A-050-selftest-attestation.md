@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#4-public-api--conventions"]
 depends_on: ["STEP-M3A-010"]
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["d21edb4"]
+  tests: ["verifies: REQ-SYS-027 (tests/unit/system-selftest-attestation.test.ts, tests/unit/conformance.test.ts)", "verifies: REQ-SYS-018 (tests/unit/system-selftest-attestation.test.ts, tests/unit/conformance.test.ts)", "verifies: REQ-SYS-019 (tests/unit/system-selftest-attestation.test.ts, tests/unit/conformance.test.ts)"]
+  notes: "npm run check on 2026-11-03: 105 files, 2361 tests passed in Node v24.21.0 and headless Chromium (2293 before). Surface snapshot: 27 additions, nothing changed (SelftestResult, RepositoryStats, AttestationMaterial, AttestationCertificate and their fields; SystemApi.selftest/attestation/writeAttestationCertificate). Self-test and attestation use scope system:config (the device accepts any) and are fresh-optional; attestation and the certificate write are mass-storage only (404 → HemUnsupportedError) and their TSDoc says so; the certificate write has no scope and never carries a bearer. The 500 body text of attestation comes through the existing error mapping (bodyText). The (M3B) boxes stay open."
 reopened: []
 cancelled: null
 ---
@@ -40,14 +40,14 @@ cancelled: null
   (REQ-API-011 docs check).
 
 **Definition of done**
-- [ ] Self-test: scope, fresh-optional, required and optional fields.
-- [ ] Attestation: mass-storage flag, fields as bytes, 500 body text.
-- [ ] Certificate write: body, no `Authorization`, 403/406 mappings, no
+- [x] Self-test: scope, fresh-optional, required and optional fields.
+- [x] Attestation: mass-storage flag, fields as bytes, 500 body text.
+- [x] Certificate write: body, no `Authorization`, 403/406 mappings, no
       retry.
-- [ ] Each operation has unit tests asserting method, path, headers, body
+- [x] Each operation has unit tests asserting method, path, headers, body
       and response mapping (Node 24 and the browser run), and TSDoc stating
       scope and milestone (`Introduced in M3.`).
-- [ ] `implements:` and `verifies:` tags exist for the REQs above; the
+- [x] `implements:` and `verifies:` tags exist for the REQs above; the
       non-`(M3B)` acceptance boxes this step closes are ticked in the REQ
       files (revision bumped).
-- [ ] `npm run surface:update` adds entries only; `npm run check` passes.
+- [x] `npm run surface:update` adds entries only; `npm run check` passes.
