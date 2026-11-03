@@ -9,7 +9,7 @@ depends_on: ["STEP-M2B-080"]
 evidence:
   commits: []
   tests: []
-  notes: null
+  notes: "2026-11-03: started after STEP-M2B-080 confirmed 0.2.1-rc.1 from the registry. package.json 0.2.1; CHANGELOG 0.2.1 entry dated 2026-11-03; npm run check: 99 files, 2111 tests (the pack-and-install test packs and imports 0.2.1). Waiting for the user: merge development into main, tag v0.2.1 on the merge commit and push it, approve the staged version, publish the draft release."
 reopened: []
 cancelled: null
 ---
@@ -31,7 +31,8 @@ cancelled: null
 - Never push; never touch a tag (CLAUDE.md).
 
 **Definition of done**
-- [ ] `package.json` is 0.2.1; changelog dated; checks pass.
+- [x] `package.json` is 0.2.1; changelog dated; checks pass — 2026-11-03,
+      99 files, 2111 tests.
 - [ ] The workflow run for `v0.2.1` is green, the user approved it, the
       registry shows 0.2.1 as `latest`, the GitHub Release is published.
 - [ ] REQ-BUILD-006 and REQ-BUILD-007: every open box ticked or carried by
