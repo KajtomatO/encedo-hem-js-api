@@ -724,7 +724,11 @@ strict sequence (D8). Scope comes from [BRIEF] §3–§5.
    dev device was valid until 2026-10-06; the user renewed it outside this
    library on 2026-10-07 (valid to 2027-01-05). The risk stays until TLS
    import lands in M3; custom trust is available through `createNodeFetch`
-   (REQ-NET-013).
+   (REQ-NET-013). **Implemented (2026-11-03, STEP-M3A-020):**
+   `system.importTls` sends a certificate chain, or a full bundle, through
+   the configuration write, over plain HTTP as well and without a token on
+   a factory-fresh device (REQ-SYS-014); the device check is an `(M3B)`
+   criterion, so the risk closes at the M3B gate.
 8. **Largest token lifetime unknown.** 8 hours works [C-SDK]; nothing
    above was tested and no maximum is documented. *Resolved by:* M1B probe.
    **RESOLVED (2026-10-09):** the device copies whatever lifetime is

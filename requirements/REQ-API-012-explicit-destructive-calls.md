@@ -3,7 +3,7 @@ id: REQ-API-012
 title: Destructive actions reachable only through dedicated calls
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point M3.2; ref/api/hem-api-1.2.2.yaml
 depends_on: []
 supersedes: null
@@ -24,7 +24,7 @@ could erase a device. A separately named call makes the intent visible in
 code review. Introduced in M3.
 
 **Acceptance criteria:**
-- [ ] The general configuration-write call has no way to send `wipeout`: the
+- [x] The general configuration-write call has no way to send `wipeout`: the
       field is absent from its input type, and an untyped object carrying it
       is rejected with `HemValidationError`.
 - [ ] Each of the five actions is its own named method.

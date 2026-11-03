@@ -3,7 +3,7 @@ id: REQ-SYS-012
 title: Change device configuration
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point §5; ref/api/hem-api-1.2.2.yaml
 depends_on: ["REQ-AUTH-005", "REQ-API-012", "REQ-API-003"]
 supersedes: null
@@ -29,11 +29,11 @@ these settings. Keeping the dangerous uses of the endpoint out of this call
 is what REQ-API-012 requires. Introduced in M3.
 
 **Acceptance criteria:**
-- [ ] The scope used is `system:config`; only the given settings are sent.
-- [ ] The result contains `updated`, and `reboot_required` when present.
-- [ ] A 400 whose body has the shape of the success response [YAML] exposes
+- [x] The scope used is `system:config`; only the given settings are sent.
+- [x] The result contains `updated`, and `reboot_required` when present.
+- [x] A 400 whose body has the shape of the success response [YAML] exposes
       that body on the error.
-- [ ] The documentation warns that changing `storage_disk0size` reformats
+- [x] The documentation warns that changing `storage_disk0size` reformats
       the storage [YAML].
 - [ ] (M3B) a setting chosen by the user is changed on the device and
       restored.

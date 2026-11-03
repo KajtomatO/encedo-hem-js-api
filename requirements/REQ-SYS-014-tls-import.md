@@ -3,7 +3,7 @@ id: REQ-SYS-014
 title: TLS certificate and key import
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: start_point §5; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005"]
 supersedes: null
@@ -24,10 +24,10 @@ certificate chain sent as `tls.crt` followed by a reboot takes effect
 has none [YAML]. Introduced in M3.
 
 **Acceptance criteria:**
-- [ ] A certificate chain alone is sent as `{tls: {crt}}`; a full bundle as
+- [x] A certificate chain alone is sent as `{tls: {crt}}`; a full bundle as
       `{tls: {emp, key, crt}}`.
-- [ ] The result reports `reboot_required`.
-- [ ] The call works on an `http:` client, since a device without TLS
+- [x] The result reports `reboot_required`.
+- [x] The call works on an `http:` client, since a device without TLS
       material serves only plain HTTP.
 - [ ] (M3B) attended: a certificate is installed on the test device and
       served after a reboot, if the user chooses to.

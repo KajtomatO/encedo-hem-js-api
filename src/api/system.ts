@@ -1,10 +1,11 @@
 /**
  * System bindings: status, version, health and check-in (M1); config read
- * (M2); reboot and shutdown (M3).
+ * (M2); config write, CSR, TLS import, reboot and shutdown (M3).
  *
  * @packageDocumentation
  */
-import { HemAbortError, HemError, HemTimeoutError, HemUnreachableError, HemUnsupportedError } from '../errors.js';
+import { bytesToBase64 } from '../codec/base64.js';
+import { HemAbortError, HemError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
 import type { CheckinRelay } from '../relay/checkin.js';
 import { guardRelay, isString } from '../relay/http.js';
 import type { CallOptions } from '../transport/transport.js';
@@ -95,6 +96,37 @@ export const SYSTEM_CONFIG: OperationSpec = {
   ],
 };
 
+/**
+ * The three M3 uses of `POST /api/system/config` that are not dangerous:
+ * general settings, CSR generation and TLS import. Wipe and user-key
+ * rotation use the same endpoint through their own calls (REQ-API-012).
+ * All are unauthenticated on a factory-fresh device [YAML].
+ */
+export const SYSTEM_CONFIG_WRITE: OperationSpec = {
+  name: 'system.updateConfig',
+  group: 'system',
+  method: 'POST',
+  path: '/api/system/config',
+  scope: 'system:config',
+  tlsOnly: false,
+  required: ['updated'],
+  freshDevice: true,
+};
+
+export const SYSTEM_CSR: OperationSpec = {
+  ...SYSTEM_CONFIG_WRITE,
+  name: 'system.generateCsr',
+  required: ['csr'],
+};
+
+export const SYSTEM_TLS_IMPORT: OperationSpec = {
+  ...SYSTEM_CONFIG_WRITE,
+  name: 'system.importTls',
+  // A fresh device answers with an empty body; an initialised one with the update result.
+  required: [],
+  emptyResponse: true,
+};
+
 export const SYSTEM_REBOOT: OperationSpec = {
   name: 'system.reboot',
   group: 'system',
@@ -126,9 +158,176 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
   SYSTEM_CHECKIN_GET,
   SYSTEM_CHECKIN_POST,
   SYSTEM_CONFIG,
+  SYSTEM_CONFIG_WRITE,
+  SYSTEM_CSR,
+  SYSTEM_TLS_IMPORT,
   SYSTEM_REBOOT,
   SYSTEM_SHUTDOWN,
 ];
+
+/**
+ * General device settings that {@link SystemApi.updateConfig} can change.
+ * Names follow {@link DeviceConfig}; every field is optional and only the
+ * given ones are sent. `hostname` and `ip` cannot be changed after
+ * provisioning [YAML]; the dangerous uses of the endpoint (wipe, user-key
+ * rotation, TLS import, CSR) have their own calls and are refused here.
+ */
+export interface ConfigUpdate {
+  /** Owner's user label, 1 to 32 characters (`user`). */
+  user?: string | undefined;
+  /** Owner's e-mail address. */
+  email?: string | undefined;
+  /** Browser origin allow-list (`origin`), for example `*` or `https://app.example.com`. */
+  origin?: string | undefined;
+  /** Trusted-time option (`trusted_ts`). */
+  trustedTime?: boolean | undefined;
+  /** Trusted-backend option (`trusted_backend`): check-in replies may carry management actions. */
+  trustedBackend?: boolean | undefined;
+  /** Whether key search is allowed (`allow_keysearch`). */
+  allowKeysearch?: boolean | undefined;
+  /** Context number, 0 or more (`ctx`). */
+  ctx?: number | undefined;
+  /** HTTP Strict Transport Security option (`http_option_hsts`). */
+  hsts?: boolean | undefined;
+  /** Denial-of-service protection mode, 0 to 4 (`http_option_dosprot_mode`). */
+  dosProtectionMode?: number | undefined;
+  /** Mass-storage hardware: DNS daemon option (`dnsd`). */
+  dnsd?: boolean | undefined;
+  /** Mass-storage hardware: storage mode (`storage_mode`); changing the disk 1 crypto mode reformats it. */
+  storageMode?: number | undefined;
+  /**
+   * Mass-storage hardware: disk 0 size in sectors (`storage_disk0size`).
+   * **Changing it reformats the storage** [YAML].
+   */
+  storageDisk0Size?: number | undefined;
+}
+
+/** Result of {@link SystemApi.updateConfig}. */
+export interface ConfigUpdateResult {
+  /** Whether any persisted setting actually changed. */
+  readonly updated: boolean;
+  /** Present (`true`) when the change takes effect only after a reboot. */
+  readonly rebootRequired?: boolean;
+}
+
+/** Result of {@link SystemApi.generateCsr}. */
+export interface CsrResult {
+  /** The certificate signing request in PEM. */
+  readonly csr: string;
+  /** Hardware attestation token, when the device sends one alongside the CSR. */
+  readonly genuine?: string;
+}
+
+/** A certificate chain alone: replaces the stored certificate, the device keeps its private key. */
+export interface TlsCertificate {
+  /** DER certificate (chain). */
+  crt: Uint8Array;
+}
+
+/**
+ * A full TLS bundle for a device without TLS material: the private key
+ * encrypted for the device's secure element, as the reference describes
+ * [YAML].
+ */
+export interface TlsBundle {
+  /** DER P-256 ephemeral public key the private key was encrypted with (`emp`). */
+  emp: Uint8Array;
+  /** The encrypted private key, `"<base64 IV>.<base64 AES-256-CBC ciphertext>"`, exactly 113 characters (`key`). */
+  key: string;
+  /** DER certificate (chain). */
+  crt: Uint8Array;
+}
+
+/** Result of {@link SystemApi.importTls}. */
+export interface TlsImportResult {
+  /** `true` when the device needs a reboot for the material to be served; a factory-fresh device starts HTTPS at once. */
+  readonly rebootRequired: boolean;
+}
+
+/** Length of the encrypted private key string of a TLS bundle. */
+export const TLS_BUNDLE_KEY_LENGTH = 113;
+
+const SETTING_FIELDS: Readonly<Record<keyof ConfigUpdate, { wire: string; check: (value: unknown, parameter: string) => void }>> = {
+  user: { wire: 'user', check: (v, p) => requireText(v, p, 1, 32) },
+  email: { wire: 'email', check: requireString },
+  origin: { wire: 'origin', check: requireString },
+  trustedTime: { wire: 'trusted_ts', check: requireBoolean },
+  trustedBackend: { wire: 'trusted_backend', check: requireBoolean },
+  allowKeysearch: { wire: 'allow_keysearch', check: requireBoolean },
+  ctx: { wire: 'ctx', check: (v, p) => requireInteger(v, p, 0) },
+  hsts: { wire: 'http_option_hsts', check: requireBoolean },
+  dosProtectionMode: { wire: 'http_option_dosprot_mode', check: (v, p) => requireInteger(v, p, 0, 4) },
+  dnsd: { wire: 'dnsd', check: requireBoolean },
+  storageMode: { wire: 'storage_mode', check: (v, p) => requireInteger(v, p, 0) },
+  storageDisk0Size: { wire: 'storage_disk0size', check: (v, p) => requireInteger(v, p, 0) },
+};
+
+function invalid(parameter: string, problem: string): never {
+  throw new HemValidationError(`Invalid ${parameter}: ${problem}`, { parameter });
+}
+
+function requireString(value: unknown, parameter: string): void {
+  if (typeof value !== 'string') invalid(parameter, 'must be a string');
+}
+
+function requireText(value: unknown, parameter: string, min: number, max: number): void {
+  requireString(value, parameter);
+  const length = (value as string).length;
+  if (length < min || length > max) invalid(parameter, `must be ${min} to ${max} characters long`);
+}
+
+function requireBoolean(value: unknown, parameter: string): void {
+  if (typeof value !== 'boolean') invalid(parameter, 'must be a boolean');
+}
+
+function requireInteger(value: unknown, parameter: string, min: number, max = Number.MAX_SAFE_INTEGER): void {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    invalid(parameter, max === Number.MAX_SAFE_INTEGER ? `must be a whole number of ${min} or more` : `must be a whole number from ${min} to ${max}`);
+  }
+}
+
+function requireBytes(value: unknown, parameter: string): Uint8Array {
+  if (!(value instanceof Uint8Array) || value.length === 0) invalid(parameter, 'must be a non-empty Uint8Array');
+  return value;
+}
+
+/**
+ * The wire body of a settings update: only the given settings, each checked;
+ * any key outside the settings — `wipeout` above all — is refused.
+ */
+// implements: REQ-API-012, REQ-SYS-012
+function settingsBody(settings: unknown): Record<string, unknown> {
+  if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) invalid('settings', 'must be an object of settings');
+  const body: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(settings as Record<string, unknown>)) {
+    if (value === undefined) continue;
+    const field = Object.hasOwn(SETTING_FIELDS, name) ? SETTING_FIELDS[name as keyof ConfigUpdate] : undefined;
+    if (!field) invalid(name, 'is not a general setting; wipe, user-key rotation, TLS import and CSR generation have their own calls');
+    field.check(value, name);
+    body[field.wire] = value;
+  }
+  if (Object.keys(body).length === 0) invalid('settings', 'must contain at least one setting');
+  return body;
+}
+
+/** The wire `tls` object of a TLS import. */
+// implements: REQ-SYS-014
+function tlsBody(material: unknown): Record<string, string> {
+  if (typeof material !== 'object' || material === null) invalid('material', 'must be {crt} or {emp, key, crt}');
+  const m = material as Record<string, unknown>;
+  const extra = Object.keys(m).filter((k) => !['emp', 'key', 'crt'].includes(k) && m[k] !== undefined);
+  if (extra.length > 0) invalid(extra[0] as string, 'is not part of a TLS import');
+  const tls: Record<string, string> = { crt: bytesToBase64(requireBytes(m['crt'], 'crt')) };
+  if (m['emp'] === undefined && m['key'] === undefined) return tls;
+  if (m['emp'] === undefined || m['key'] === undefined) invalid('material', 'a bundle needs emp, key and crt together; a certificate alone needs only crt');
+  tls['emp'] = bytesToBase64(requireBytes(m['emp'], 'emp'));
+  const key = m['key'];
+  if (typeof key !== 'string' || key.length !== TLS_BUNDLE_KEY_LENGTH || !/^[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/.test(key)) {
+    invalid('key', `must be "<base64 IV>.<base64 ciphertext>" of exactly ${TLS_BUNDLE_KEY_LENGTH} characters`);
+  }
+  tls['key'] = key;
+  return tls;
+}
 
 /**
  * Device configuration and identity, as read by {@link SystemApi.config}.
@@ -376,6 +575,55 @@ export interface SystemApi {
   version(options?: CallOptions): Promise<SystemVersion>;
 
   /**
+   * Change general device settings: only the given ones are sent, as a
+   * partial update. Changing `storageDisk0Size` **reformats the storage**
+   * [YAML]. Dangerous uses of the same endpoint — wipe, user-key rotation,
+   * TLS import, CSR generation — are separate calls and any such field here
+   * is refused with `HemValidationError` before anything is sent.
+   *
+   * A 400 means at least one setting failed validation and nothing was
+   * changed; the device's JSON body, in the shape of the result, is on
+   * `HemBadRequestError.body`. On a factory-fresh device the call is sent
+   * without a token (the device then expects TLS material; see
+   * {@link SystemApi.importTls}).
+   *
+   * Device call: `POST /api/system/config`.
+   *
+   * @remarks Token scope: `system:config`. Introduced in M3.
+   */
+  updateConfig(settings: ConfigUpdate, options?: CallOptions): Promise<ConfigUpdateResult>;
+
+  /**
+   * Make the device generate a certificate signing request from its stored
+   * TLS private key, with its current hostname and e-mail. The device
+   * ignores the request when TLS material is imported in the same call, so
+   * this call never carries any.
+   *
+   * Device call: `POST /api/system/config` with `gen_csr`.
+   *
+   * @throws HemProtocolError when the device answers 200 without a CSR.
+   * @remarks Token scope: `system:config`. Introduced in M3.
+   */
+  generateCsr(options?: CallOptions): Promise<CsrResult>;
+
+  /**
+   * Import TLS material: a certificate (chain) alone, which replaces the
+   * stored certificate and keeps the device's private key, or a full bundle
+   * (`emp`, `key`, `crt`) that restores TLS on a device that has none. This
+   * is the working way to renew the device certificate — firmware 1.2.2
+   * does not install certificates delivered by check-in. An initialised
+   * device serves the new material after a reboot (`rebootRequired`); a
+   * factory-fresh device, where the call is sent without a token, starts
+   * HTTPS at once. Works on an `http:` client, since a device without TLS
+   * material serves only plain HTTP.
+   *
+   * Device call: `POST /api/system/config` with `tls`.
+   *
+   * @remarks Token scope: `system:config`. Introduced in M3.
+   */
+  importTls(material: TlsCertificate | TlsBundle, options?: CallOptions): Promise<TlsImportResult>;
+
+  /**
    * Reboot the device. It answers 200, closes the connection and restarts
    * about two seconds later; a connection that drops after the request was
    * sent is reported as success with `acknowledged: false`, not as an
@@ -523,6 +771,30 @@ export class SystemApiImpl implements SystemApi {
       spk: readBase64(spec, r, 'spk'),
       nonce: readBase64(spec, r, 'nonce'),
     } as DeviceConfig);
+  }
+
+  // implements: REQ-SYS-012
+  async updateConfig(settings: ConfigUpdate, options?: CallOptions): Promise<ConfigUpdateResult> {
+    const spec = SYSTEM_CONFIG_WRITE;
+    const r = await invoke(this.#context, spec, { body: settingsBody(settings) }, options);
+    return defined<ConfigUpdateResult>({
+      updated: readBoolean(spec, r, 'updated'),
+      rebootRequired: optional(readBoolean, spec, r, 'reboot_required'),
+    } as ConfigUpdateResult);
+  }
+
+  // implements: REQ-SYS-015
+  async generateCsr(options?: CallOptions): Promise<CsrResult> {
+    const spec = SYSTEM_CSR;
+    const r = await invoke(this.#context, spec, { body: { gen_csr: true } }, options);
+    return defined<CsrResult>({ csr: readString(spec, r, 'csr'), genuine: optional(readString, spec, r, 'genuine') } as CsrResult);
+  }
+
+  // implements: REQ-SYS-014
+  async importTls(material: TlsCertificate | TlsBundle, options?: CallOptions): Promise<TlsImportResult> {
+    const spec = SYSTEM_TLS_IMPORT;
+    const r = await invoke(this.#context, spec, { body: { tls: tlsBody(material) } }, options);
+    return { rebootRequired: optional(readBoolean, spec, r, 'reboot_required') === true };
   }
 
   // implements: REQ-SYS-029

@@ -47,6 +47,22 @@ CheckinResult.status	readonly status:string
 CipherAlgorithm	export type CipherAlgorithm=(typeof CIPHER_ALGORITHMS)[number]
 CipherMode	export type CipherMode='ECB'|'CBC'|'GCM'
 Clock	export type Clock=()=>number
+ConfigUpdate	export interface ConfigUpdate
+ConfigUpdate.allowKeysearch	allowKeysearch?:boolean|undefined
+ConfigUpdate.ctx	ctx?:number|undefined
+ConfigUpdate.dnsd	dnsd?:boolean|undefined
+ConfigUpdate.dosProtectionMode	dosProtectionMode?:number|undefined
+ConfigUpdate.email	email?:string|undefined
+ConfigUpdate.hsts	hsts?:boolean|undefined
+ConfigUpdate.origin	origin?:string|undefined
+ConfigUpdate.storageDisk0Size	storageDisk0Size?:number|undefined
+ConfigUpdate.storageMode	storageMode?:number|undefined
+ConfigUpdate.trustedBackend	trustedBackend?:boolean|undefined
+ConfigUpdate.trustedTime	trustedTime?:boolean|undefined
+ConfigUpdate.user	user?:string|undefined
+ConfigUpdateResult	export interface ConfigUpdateResult
+ConfigUpdateResult.rebootRequired	readonly rebootRequired?:boolean
+ConfigUpdateResult.updated	readonly updated:boolean
 CreateKeyParams	export interface CreateKeyParams
 CreateKeyParams.descr	descr?:Uint8Array|undefined
 CreateKeyParams.label	label:string
@@ -66,6 +82,9 @@ CryptoApi.sign	sign(params:SignParams,options?:CallOptions):Promise<Uint8Array>
 CryptoApi.unwrap	unwrap(params:WrapParams,options?:CallOptions):Promise<Uint8Array>
 CryptoApi.verify	verify(params:VerifyParams,options?:CallOptions):Promise<boolean>
 CryptoApi.wrap	wrap(params:WrapParams,options?:CallOptions):Promise<Uint8Array>
+CsrResult	export interface CsrResult
+CsrResult.csr	readonly csr:string
+CsrResult.genuine	readonly genuine?:string
 DERIVABLE_KEY_TYPES	export declare const DERIVABLE_KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","SECP256K1","CURVE25519","CURVE448","ED25519","ED448","SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512","AES128","AES192","AES256"]
 DecryptParams	export interface DecryptParams
 DecryptParams.aad	aad?:Uint8Array|undefined
@@ -398,12 +417,15 @@ SignatureAlgorithm	export type SignatureAlgorithm=(typeof SIGNATURE_ALGORITHMS)[
 SystemApi	export interface SystemApi
 SystemApi.checkin	checkin(options?:CallOptions):Promise<CheckinResult>
 SystemApi.config	config(options?:CallOptions):Promise<DeviceConfig>
+SystemApi.generateCsr	generateCsr(options?:CallOptions):Promise<CsrResult>
 SystemApi.getCheckin	getCheckin(options?:CallOptions):Promise<string>
 SystemApi.health	health(options?:CallOptions):Promise<HealthReport>
+SystemApi.importTls	importTls(material:TlsCertificate|TlsBundle,options?:CallOptions):Promise<TlsImportResult>
 SystemApi.postCheckin	postCheckin(checked:string,options?:CallOptions):Promise<CheckinResult>
 SystemApi.reboot	reboot(options?:CallOptions):Promise<RestartResult>
 SystemApi.shutdown	shutdown(options?:CallOptions):Promise<RestartResult>
 SystemApi.status	status(options?:CallOptions):Promise<SystemStatus>
+SystemApi.updateConfig	updateConfig(settings:ConfigUpdate,options?:CallOptions):Promise<ConfigUpdateResult>
 SystemApi.version	version(options?:CallOptions):Promise<SystemVersion>
 SystemStatus	export interface SystemStatus
 SystemStatus.clockSet	readonly clockSet:boolean
@@ -431,6 +453,15 @@ SystemVersion.hwv	readonly hwv:string
 SystemVersion.sdCid	readonly sdCid?:Uint8Array
 SystemVersion.sdCsd	readonly sdCsd?:Uint8Array
 SystemVersion.uis	readonly uis?:Uint8Array
+TLS_BUNDLE_KEY_LENGTH	export declare const TLS_BUNDLE_KEY_LENGTH=113
+TlsBundle	export interface TlsBundle
+TlsBundle.crt	crt:Uint8Array
+TlsBundle.emp	emp:Uint8Array
+TlsBundle.key	key:string
+TlsCertificate	export interface TlsCertificate
+TlsCertificate.crt	crt:Uint8Array
+TlsImportResult	export interface TlsImportResult
+TlsImportResult.rebootRequired	readonly rebootRequired:boolean
 UpdateKeyParams	export interface UpdateKeyParams
 UpdateKeyParams.descr	descr:Uint8Array
 UpdateKeyParams.kid	kid:string

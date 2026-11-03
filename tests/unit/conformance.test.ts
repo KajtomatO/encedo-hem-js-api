@@ -42,6 +42,7 @@ function device(): FakeFetch {
     .always('GET', '/api/system/checkin', { body: { check: 'chk' } })
     .always('POST', '/api/system/checkin', { body: { status: 'OK' } })
     .always('GET', '/api/system/config', { body: CONFIG })
+    .always('POST', '/api/system/config', { body: { updated: true, reboot_required: true, csr: 'PEM' } })
     .always('GET', '/api/system/reboot', { status: 200 })
     .always('GET', '/api/system/shutdown', { status: 200 })
     .always('POST', '/api/keymgmt/create', { body: { kid: KID } })
@@ -115,6 +116,19 @@ const samples: Record<string, Sample> = {
     result: { status: 'OK' },
   },
   'system.config /api/system/config': { run: (c) => c.system.config(), path: '/api/system/config', body: undefined, result: CONFIG_RESULT },
+  'system.updateConfig /api/system/config': {
+    run: (c) => c.system.updateConfig({ origin: '*', trustedTime: true }),
+    path: '/api/system/config',
+    body: { origin: '*', trusted_ts: true },
+    result: { updated: true, rebootRequired: true },
+  },
+  'system.generateCsr /api/system/config': { run: (c) => c.system.generateCsr(), path: '/api/system/config', body: { gen_csr: true }, result: { csr: 'PEM' } },
+  'system.importTls /api/system/config': {
+    run: (c) => c.system.importTls({ crt: Uint8Array.from([1, 2]) }),
+    path: '/api/system/config',
+    body: { tls: { crt: 'AQI=' } },
+    result: { rebootRequired: true },
+  },
   'system.reboot /api/system/reboot': { run: (c) => c.system.reboot(), path: '/api/system/reboot', body: undefined, result: { acknowledged: true } },
   'system.shutdown /api/system/shutdown': { run: (c) => c.system.shutdown(), path: '/api/system/shutdown', body: undefined, result: { acknowledged: true } },
   'keys.create /api/keymgmt/create': {
@@ -270,6 +284,9 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'system.getCheckin': null,
   'system.postCheckin': null,
   'system.config': 'system:config',
+  'system.updateConfig': 'system:config',
+  'system.generateCsr': 'system:config',
+  'system.importTls': 'system:config',
   'system.reboot': 'system:config',
   'system.shutdown': 'system:shutdown',
   'keys.create': 'keymgmt:gen',
@@ -302,7 +319,7 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
 // and authenticated afterwards (REQ-SYS-017): config write, attestation,
 // self-test, reboot, USB mode, and firmware and dashboard upload, check and
 // install. Shutdown always needs a token. Grows as the M3 steps land.
-const FRESH_DEVICE_OPERATIONS = new Set(['system.reboot']);
+const FRESH_DEVICE_OPERATIONS = new Set(['system.updateConfig', 'system.generateCsr', 'system.importTls', 'system.reboot']);
 
 // Operations after which the device closes the connection and restarts
 // (REQ-API-013): firmware install, reboot, shutdown, wipe, USB mode.
@@ -504,6 +521,14 @@ const LIMITS: Limit[] = [
   { name: 'mldsaSign ctx: 255 bytes, not 256', parameter: 'ctx', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(1), ctx: bytes(255) }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(1), ctx: bytes(256) }) },
   { name: 'mldsaVerify sign: 4627 bytes, not 4628', parameter: 'sign', atLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(1), sign: bytes(4627) }), pastLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(1), sign: bytes(4628) }) },
   { name: 'mldsaVerify body: 7300 bytes, not more', parameter: 'body', atLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(798), sign: bytes(4627) }), pastLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(2048), sign: bytes(4627) }) },
+  { name: 'config user: 32 characters, not 33', parameter: 'user', atLimit: (c) => c.system.updateConfig({ user: chars(32) }), pastLimit: (c) => c.system.updateConfig({ user: chars(33) }) },
+  { name: 'config user: 1 character, not 0', parameter: 'user', atLimit: (c) => c.system.updateConfig({ user: 'u' }), pastLimit: (c) => c.system.updateConfig({ user: '' }) },
+  { name: 'config dosProtectionMode: 4, not 5', parameter: 'dosProtectionMode', atLimit: (c) => c.system.updateConfig({ dosProtectionMode: 4 }), pastLimit: (c) => c.system.updateConfig({ dosProtectionMode: 5 }) },
+  { name: 'config dosProtectionMode: 0, not -1', parameter: 'dosProtectionMode', atLimit: (c) => c.system.updateConfig({ dosProtectionMode: 0 }), pastLimit: (c) => c.system.updateConfig({ dosProtectionMode: -1 }) },
+  { name: 'config settings: one, not none', parameter: 'settings', atLimit: (c) => c.system.updateConfig({ ctx: 1 }), pastLimit: (c) => c.system.updateConfig({}) },
+  { name: 'config settings: no wipeout', parameter: 'wipeout', atLimit: (c) => c.system.updateConfig({ ctx: 1 }), pastLimit: (c) => c.system.updateConfig({ wipeout: true } as never) },
+  { name: 'tls bundle key: 113 characters, not 112', parameter: 'key', atLimit: (c) => c.system.importTls({ emp: bytes(1), key: `${chars(24)}.${chars(88)}`, crt: bytes(1) }), pastLimit: (c) => c.system.importTls({ emp: bytes(1), key: `${chars(24)}.${chars(87)}`, crt: bytes(1) }) },
+  { name: 'tls crt: 1 byte, not 0', parameter: 'crt', atLimit: (c) => c.system.importTls({ crt: bytes(1) }), pastLimit: (c) => c.system.importTls({ crt: bytes(0) }) },
   { name: 'log list offset: 0, not -1', parameter: 'offset', atLimit: (c) => c.logger.list({ offset: 0 }), pastLimit: (c) => c.logger.list({ offset: -1 }) },
   { name: 'log file id: 8 hex characters, not 9', parameter: 'file', atLimit: (c) => c.logger.download('0000a1b2'), pastLimit: (c) => c.logger.download('0000a1b20') },
   { name: 'log file id: 8 hex characters, not 7', parameter: 'file', atLimit: (c) => c.logger.download('0000A1B2'), pastLimit: (c) => c.logger.download('0000a1b') },
@@ -529,11 +554,12 @@ describe('documented limits', () => {
     expect(fake.requests).toHaveLength(0);
 
     await atLimit(client);
-    expect(operationRequests(fake)).toHaveLength(1);
+    // A fresh-device operation probes the status first (REQ-SYS-017); that probe is not the operation.
+    expect(operationRequests(fake).filter((r) => r.path !== '/api/system/status')).toHaveLength(1);
   });
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['authreply', 'body', 'count', 'ct', 'ctx', 'descr', 'epk', 'file', 'iv', 'kid', 'label', 'limit', 'mac', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pubkey', 'scope', 'sign', 'tag']);
+    expect([...parameters].sort()).toEqual(['authreply', 'body', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'msg', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pubkey', 'scope', 'settings', 'sign', 'tag', 'user', 'wipeout']);
   });
 });
