@@ -641,7 +641,8 @@ strict sequence (D8). Scope comes from [BRIEF] §3–§5.
   `SECP*` key). Release: 0.2.0 was tagged on 2026-10-28 but npm refused the
   workflow's publish; the workflow now stages. The release candidate
   0.2.1-rc.1 was staged from its tag, approved and installed from the
-  registry with provenance on 2026-11-03 (STEP-M2B-080); 0.2.1 follows
+  registry with provenance on 2026-11-03 (STEP-M2B-080); 0.2.1 was
+  staged from `v0.2.1`, approved and published as `latest` the same day
   (STEP-M2B-090).
 - **M3A — full specification: implementation and unit tests.**
   Provisioning; config write with user-key rotation, TLS import, CSR and

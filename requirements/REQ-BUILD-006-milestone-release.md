@@ -3,7 +3,7 @@ id: REQ-BUILD-006
 title: A versioned release at the end of each milestone
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point G4; ARCHITECTURE.md §4
 depends_on: ["REQ-API-008", "REQ-BUILD-001"]
 supersedes: null
@@ -33,13 +33,16 @@ Introduced in M1B.
       STEP-M1B-140. 0.2.0 was set 2026-10-27 after the gate of STEP-M2B-070
       and tagged 2026-10-28, but npm refused the workflow (REQ-BUILD-007);
       the tag stays, so the M2 release is 0.2.1, preceded by 0.2.1-rc.1
-      (STEP-M2B-080); the final version is set at STEP-M2B-090.
-- [ ] A final version is tagged only after a release candidate of it was
+      (STEP-M2B-080); 0.2.1 set and published 2026-11-03 (STEP-M2B-090,
+      `npm view @kajtomato/encedo-hem-sdk version` → `0.2.1`). 1.0.0 is
+      checked at M3B.
+- [x] A final version is tagged only after a release candidate of it was
       staged by the workflow, approved on npm and installed from the
       registry; pushed tags are never moved or deleted — first exercised
       with 0.2.1-rc.1 (STEP-M2B-080): staged by the workflow from the tag
       `v0.2.1-rc.1`, approved by the user and installed from the registry
-      on 2026-11-03; the final tag `v0.2.1` follows (STEP-M2B-090).
+      on 2026-11-03; the tag `v0.2.1` was created the same day, after the
+      rc check, on a later commit (STEP-M2B-090); the rc tag is untouched.
 - [x] The changelog entry lists the operations the release adds —
       `CHANGELOG.md`, 0.1.0 entry (2026-10-20) and 0.2.1 entry (which
       notes the skipped 0.2.0), each with the device findings callers must

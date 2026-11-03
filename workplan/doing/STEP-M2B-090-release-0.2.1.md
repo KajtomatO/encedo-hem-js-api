@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#4-public-api--conventions", "ARCHITECTURE.md#10-milestones"]
 depends_on: ["STEP-M2B-080"]
 evidence:
-  commits: []
+  commits: ["4d08d59"]
   tests: []
-  notes: "2026-11-03: started after STEP-M2B-080 confirmed 0.2.1-rc.1 from the registry. package.json 0.2.1; CHANGELOG 0.2.1 entry dated 2026-11-03; npm run check: 99 files, 2111 tests (the pack-and-install test packs and imports 0.2.1). Waiting for the user: merge development into main, tag v0.2.1 on the merge commit and push it, approve the staged version, publish the draft release."
+  notes: "2026-11-03: started after STEP-M2B-080 confirmed 0.2.1-rc.1 from the registry. package.json 0.2.1; CHANGELOG 0.2.1 entry dated 2026-11-03; npm run check: 99 files, 2111 tests (the pack-and-install test packs and imports 0.2.1). Waiting for the user: merge development into main, tag v0.2.1 on the merge commit and push it, approve the staged version, publish the draft release. Later on 2026-11-03: the user merged main into development (6fb07dc, on origin/development; origin/main stays at the rc merge 4dd6f6d), tagged v0.2.1 on it, pushed, and approved the staged version; release run 41667124900 green. From here: dist-tags latest 0.2.1 and rc 0.2.1-rc.1; publisher GitHub Actions through the trusted publisher with the user as approver; SLSA v1 provenance and registry signature verified by npm audit signatures; a fresh install of latest imports HemClient and the M2 operations. REQ-BUILD-007 rev 7 and REQ-BUILD-006 rev 6 ticked. The GitHub API lists no public release, so the draft release for v0.2.1 is not yet published; that and the draft pre-release for the rc remain the user's."
 reopened: []
 cancelled: null
 ---
@@ -34,6 +34,11 @@ cancelled: null
 - [x] `package.json` is 0.2.1; changelog dated; checks pass — 2026-11-03,
       99 files, 2111 tests.
 - [ ] The workflow run for `v0.2.1` is green, the user approved it, the
-      registry shows 0.2.1 as `latest`, the GitHub Release is published.
+      registry shows 0.2.1 as `latest`, the GitHub Release is published —
+      run green, approved, `latest` 0.2.1 on 2026-11-03; the GitHub
+      Release is still a draft (the user publishes it, or decides it stays
+      a draft).
 - [ ] REQ-BUILD-006 and REQ-BUILD-007: every open box ticked or carried by
-      a recorded user decision; trace regenerated.
+      a recorded user decision; trace regenerated — boxes ticked
+      2026-11-03 (REQ-BUILD-006 keeps its 1.0.0 box for M3B); the §4.3 run
+      restores both to `verified` when this step is in `done/`.

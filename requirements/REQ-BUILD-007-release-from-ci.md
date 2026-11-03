@@ -3,7 +3,7 @@ id: REQ-BUILD-007
 title: Releases are published from CI on a version tag
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: user decision 2026-10-27; approved 2026-10-27
 depends_on: ["REQ-BUILD-005", "REQ-BUILD-006"]
 supersedes: null
@@ -98,9 +98,17 @@ registry. Introduced after M1B; implemented in M2A, first exercised at the
       `@rc` into an empty Node 24 ESM project imports `HemClient` and the
       M2 operations. The draft pre-release is not visible without
       authentication; its step succeeded in the run.
-- [ ] (M2B) Pushing the tag `v0.2.1` stages 0.2.1 under `latest`; after the
-      user's approval `npm view` shows 0.2.1 (STEP-M2B-090). First attempt
-      of a release
+- [x] (M2B) Pushing the tag `v0.2.1` stages 0.2.1 under `latest`; after the
+      user's approval `npm view` shows 0.2.1 (STEP-M2B-090) — 2026-11-03:
+      tag on the merge commit 6fb07dc, release run 41667124900 green, the
+      user approved the staged version; `npm view` dist-tags `latest:
+      0.2.1`, `rc: 0.2.1-rc.1`, publisher GitHub Actions through the
+      trusted publisher, SLSA v1 provenance attestation and registry
+      signature verified by `npm audit signatures`; an install into an
+      empty Node 24 ESM project imports `HemClient` and the M2 operations.
+      The trusted publisher therefore survived the two-day window after the
+      rc staging. The GitHub Release stays a draft until the user
+      publishes it. First attempt of a release
       2026-10-28 (tag `v0.2.0` on `main`): checks passed, the provenance
       statement was signed and logged, then `npm publish` was refused with
       `403 OIDC permission denied for this action`. Two documented causes
