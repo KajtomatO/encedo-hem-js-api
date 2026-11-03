@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-016
 title: Device wipe
-status: approved
+status: verified
 priority: must
 revision: 2
 source: start_point §5; start_point M3.2; start_point M3.3; ref/api/hem-api-1.2.2.yaml
