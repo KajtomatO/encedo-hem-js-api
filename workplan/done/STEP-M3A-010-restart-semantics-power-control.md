@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#52-session-behaviour", "ARCHITECTURE.md#7-transport"]
 depends_on: []
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["65d546e"]
+  tests: ["verifies: REQ-API-013 (tests/unit/system-power.test.ts, tests/unit/conformance.test.ts, tests/unit/node-transport.node.test.ts)", "verifies: REQ-SYS-017 (tests/unit/system-power.test.ts, tests/unit/conformance.test.ts)", "verifies: REQ-SYS-028 (tests/unit/system-power.test.ts)", "verifies: REQ-SYS-029 (tests/unit/system-power.test.ts)"]
+  notes: "npm run check on 2026-11-03: 101 files, 2177 tests passed in Node v24.21.0 and headless Chromium (2113 before). Surface snapshot: 6 additions, nothing changed (HemErrorOptions.requestSent, HemUnreachableError.requestSent, RestartResult and its field, SystemApi.reboot, SystemApi.shutdown); the first attempt put requestSent into the constructor signature, which the snapshot check refused as a change, so it lives in HemErrorOptions. Restart class: OperationSpec.restarts, invokeRestart in src/api/core.ts resolves {acknowledged} and calls tokens.forgetAll(); HemUnreachableError.requestSent is true/false from the Node transport ('finish' event before 'error') and undefined from a generic fetch, so there any rejection of a restart call counts as dropped. A 200 whose body is cut off resolves acknowledged on a fetch that delivers the status; the Node transport loses the status with the body and reports requestSent: true (acknowledged: false). Fresh-device policy: OperationSpec.freshDevice; invokeRaw probes GET /api/system/status once when tokens.has(scope) is false and sends bare on inited: false; a probe failure is attributed to the operation with requestSent: false. Session gains has() and forgetAll(). REQ-API-013 box 1 (all five operations) stays open until wipe (030) and install/USB mode (080) land; boxes 2–4 ticked. The (M3B) boxes stay open."
 reopened: []
 cancelled: null
 ---
