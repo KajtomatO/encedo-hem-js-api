@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-017
 title: Operations that work with and without a token
-status: approved
+status: verified
 priority: must
 revision: 2
 source: start_point M3.1; ref/api/hem-api-1.2.2.yaml
