@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings"]
 depends_on: ["STEP-M3A-010"]
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["2a9a0a9"]
+  tests: ["verifies: REQ-SYS-021 (tests/unit/system-upgrade-check.test.ts, tests/unit/conformance.test.ts)", "verifies: REQ-SYS-024 (tests/unit/system-upgrade-check.test.ts, tests/unit/conformance.test.ts)"]
+  notes: "npm run check on 2026-11-03: 119 files, 2713 tests passed in Node v24.21.0 and headless Chromium (2667 before). Surface snapshot: 9 additions, nothing changed (UpgradeCheckOptions with intervalMs and totalTimeoutMs, UpgradeCheckResult, the two default constants, SystemApi.checkFirmware/checkDashboard). One private poll loop serves both: 201 and 202 keep polling, 200 resolves verified, a 406 resolves failed, any other 2xx is HemProtocolError; the overall limit (totalTimeoutMs, default 300 s; CallOptions.timeoutMs stays the per-poll limit) raises HemTimeoutError naming the operation, the signal HemAbortError. The firmware 404 is reported through unsupportedOn404 with both readings (nothing staged, or no mass storage). Fake-clock tests log in before faking the clock: the login's PBKDF2 runs in real time and fake time racing ahead trips the transport's own request timer. The (M3B) boxes stay open."
 reopened: []
 cancelled: null
 ---
@@ -37,15 +37,15 @@ cancelled: null
   (the token is cached).
 
 **Definition of done**
-- [ ] With a `fetch` replaying 201, 202, 202, 200 the firmware check
+- [x] With a `fetch` replaying 201, 202, 202, 200 the firmware check
       resolves verified; 201, 202, 200 the dashboard check; a final 406
       resolves failed; 404 and 409 raise as above.
-- [ ] Interval and limit configurable; limit → `HemTimeoutError`; abort →
+- [x] Interval and limit configurable; limit → `HemTimeoutError`; abort →
       `HemAbortError`; the poll count matches the fake clock.
-- [ ] Each operation has unit tests asserting method, path, headers, body
+- [x] Each operation has unit tests asserting method, path, headers, body
       and response mapping (Node 24 and the browser run), and TSDoc stating
       scope and milestone (`Introduced in M3.`) and the mass-storage note.
-- [ ] `implements:` and `verifies:` tags exist for the REQs above; the
+- [x] `implements:` and `verifies:` tags exist for the REQs above; the
       non-`(M3B)` acceptance boxes this step closes are ticked in the REQ
       files (revision bumped).
-- [ ] `npm run surface:update` adds entries only; `npm run check` passes.
+- [x] `npm run surface:update` adds entries only; `npm run check` passes.
