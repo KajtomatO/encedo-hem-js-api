@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#9-directory-layout"]
 depends_on: []
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["9c69c08"]
+  tests: ["verifies: REQ-SYS-030 (tests/unit/storage.test.ts, tests/unit/conformance.test.ts)", "verifies: REQ-SYS-031 (tests/unit/storage.test.ts, tests/unit/conformance.test.ts)"]
+  notes: "npm run check on 2026-11-03: 107 files, 2425 tests passed in Node v24.21.0 and headless Chromium (2361 before). Surface snapshot: 6 additions, nothing changed (HemClient.storage, StorageApi.lock/unlock, StorageAccess, StorageApi, StorageSlot). Three operation descriptions in src/api/storage.ts: lock (storage:disk{slot}), unlock ro (/unlock/ro, storage:disk{slot}) and unlock rw (/unlock/rw, storage:disk{slot}:rw); the plain /api/storage/unlock is not bound and is documented as covered by storage.unlock. All mass-storage only, not TLS-only. The operation-docs test now reads the scope template generically ({slot} as <slot>) and accepts one 'Token scope:' line listing each path variant's scope. The (M3B) boxes stay open; which unlock paths the device accepts is recorded there."
 reopened: []
 cancelled: null
 ---
@@ -37,14 +37,14 @@ cancelled: null
 - Both operations are empty-response calls.
 
 **Definition of done**
-- [ ] Lock and unlock: path and scope per slot and mode; validation;
+- [x] Lock and unlock: path and scope per slot and mode; validation;
       406 and 404 mappings; mass-storage note.
-- [ ] `client.storage` in the surface snapshot, the conformance tables and
+- [x] `client.storage` in the surface snapshot, the conformance tables and
       the operation-docs test.
-- [ ] Each operation has unit tests asserting method, path, headers, body
+- [x] Each operation has unit tests asserting method, path, headers, body
       and response mapping (Node 24 and the browser run), and TSDoc stating
       scope and milestone (`Introduced in M3.`).
-- [ ] `implements:` and `verifies:` tags exist for the REQs above; the
+- [x] `implements:` and `verifies:` tags exist for the REQs above; the
       non-`(M3B)` acceptance boxes this step closes are ticked in the REQ
       files (revision bumped).
-- [ ] `npm run surface:update` adds entries only; `npm run check` passes.
+- [x] `npm run surface:update` adds entries only; `npm run check` passes.
