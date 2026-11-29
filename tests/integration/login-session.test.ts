@@ -2,7 +2,7 @@
 // claims and lifetime, renewal, a wrong passphrase, the role. Findings go to the
 // run log (prefix `[login]`). The clock is synced first so lifetimes measure true.
 import { expect, it } from 'vitest';
-import { HemClient, HemUnauthenticatedError } from '../../src/index.js';
+import { HemClient, HemUnauthenticatedError, HemValidationError } from '../../src/index.js';
 import type { FetchFunction } from '../../src/transport/transport.js';
 import { describeDevice, deviceClient, requireDevice, deviceTransport } from '../support/integration-env.js';
 import { claimsOf } from '../support/login.js';
@@ -85,20 +85,19 @@ describeDevice('passphrase login and session', () => {
     expect(client.auth.role).toEqual({ kind: 'user' });
     expect(recorder.logins).toHaveLength(1);
     expect(recorder.logins[0]?.status).toBe(200);
-    expect(Math.abs(lifetimeOf(claims) - 28_800)).toBeLessThan(120);
+    // The token's iat is the device clock, its exp the requested one: equal up to the rounding of the two clocks.
+    expect(Math.abs(lifetimeOf(claims) - 28_800)).toBeLessThanOrEqual(2);
   });
 
-  // verifies: REQ-AUTH-006 — ARCHITECTURE.md §11 risk 8: the largest lifetime is unknown; the device's reaction is recorded.
-  it('records how the device treats lifetimes above 8 hours', async () => {
-    for (const seconds of [86_400, 604_800]) {
-      const recorder = new Recorder();
-      const client = deviceClient({ fetch: recorder.fetch, tokenLifetimeSeconds: seconds });
-      const outcome = await client.keys.list().then(
-        () => ({ accepted: true, issuedFor: lifetimeOf(claimsOf(recorder.lastToken)) }),
-        (error: unknown) => ({ accepted: false, error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) }),
-      );
-      log(`requested lifetime ${seconds} s`, { ...outcome, loginStatus: recorder.logins[0]?.status });
-    }
+  // verifies: REQ-AUTH-006 — firmware 1.3.1 caps tokens at 12 hours (OAS 231, 484-489); the client refuses more, and accepts the cap itself.
+  it('refuses a lifetime above 12 hours before any request and is issued the full 12 hours at the cap', async () => {
+    expect(() => deviceClient({ tokenLifetimeSeconds: 43_201 })).toThrow(HemValidationError);
+    const recorder = new Recorder();
+    const client = deviceClient({ fetch: recorder.fetch, tokenLifetimeSeconds: 43_200 });
+    await client.keys.list();
+    const issued = lifetimeOf(claimsOf(recorder.lastToken));
+    log('requested lifetime 43200 s', { issuedFor: issued, loginStatus: recorder.logins[0]?.status });
+    expect(Math.abs(issued - 43_200)).toBeLessThanOrEqual(2);
   });
 
   // verifies: REQ-AUTH-007

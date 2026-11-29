@@ -14,9 +14,14 @@ function log(label: string, value: unknown): void {
 }
 
 describeDisposable('an API reboot of the run’s own module', () => {
-  // verifies: REQ-SYS-029, REQ-AUTH-009
-  it('reboots, comes back, and a login afterwards recovers the clock through one check-in', async () => {
+  // verifies: REQ-SYS-029, REQ-AUTH-009, REQ-AUTH-008
+  it('reboots, comes back, and a login afterwards recovers the clock through one check-in; a client with a token from before needs exactly one new login', async () => {
     const probe = deviceClient({ passphrase: undefined, minIntervalMs: 0 });
+    // A client whose token dies with the reboot: its next call meets the 401 and logs in once (REQ-AUTH-008).
+    const earlier = new DeviceRecorder();
+    const sameClient = deviceClient({ fetch: earlier.fetch });
+    await sameClient.keys.list();
+    const proofsBefore = earlier.proofs;
     const before = await probe.system.status();
     const started = Date.now();
     const result = await deviceClient().system.reboot();
@@ -31,5 +36,10 @@ describeDisposable('an API reboot of the run’s own module', () => {
     log('login after the reboot', { listed: keys.length, proofs: recorder.proofs, checkins: recorder.checkins, clockWasSet: after.clockSet });
     if (!after.clockSet) expect(recorder.checkins).toBe(1);
     expect((await probe.system.status()).clockSet).toBe(true);
+
+    await sameClient.keys.list();
+    log('the client from before the reboot', { newProofs: earlier.proofs - proofsBefore, checkins: earlier.checkins });
+    expect(earlier.proofs - proofsBefore).toBe(1);
+    expect(earlier.checkins).toBe(0);
   });
 });
