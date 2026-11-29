@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-004
 title: Paged key listing
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point §3; start_point M1.4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4122-4329 list routes, 4127-4134 record set, 4149-4152 paging, 4205-4234 statuses, 9008-9036 offset / limit, 11332-11361 envelope); https://github.com/KajtomatO/encedo-hem-c-api
