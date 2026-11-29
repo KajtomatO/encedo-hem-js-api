@@ -46,16 +46,53 @@ describe('README', () => {
   });
 
   // verifies: REQ-NET-011
-  it('documents browser use: 412, where the allow-list is set, its syntax, the error class, and whose job it is', () => {
+  it('documents browser use: 412, where the allow-list is set and read, the 1.3.1 match rules, the error class, and whose job it is', () => {
     const text = section('Using the library in a browser');
     expect(text).toContain('412');
     expect(text).toContain('HemOriginRejectedError');
     expect(text).toMatch(/provisioning/);
     expect(text).toMatch(/configuration write/);
+    expect(text).toContain('hem.system.config()');
     expect(text).toContain('`*`');
     expect(text).toContain('`*.example.com`');
-    expect(text).toMatch(/exact origin/);
+    expect(text).toMatch(/exactly one extra label/);
+    expect(text).toMatch(/case-insensitively/);
+    expect(text).toMatch(/scheme is ignored/);
+    expect(text).toMatch(/only when the entry carries that port/);
+    expect(text).toContain('`null` origin');
+    expect(text).toMatch(/127 characters/);
+    expect(text).toMatch(/exact host\[:port\]/);
+    expect(text).toContain('OAS 173-182');
     expect(text).toMatch(/your\s+responsibility/);
+  });
+
+  // verifies: REQ-NET-011, REQ-NET-009, REQ-NET-014
+  it('documents what a browser sees for a 412, the allowed headers, private network access, credentials and the idle close', () => {
+    const text = section('Using the library in a browser');
+    // A non-browser caller gets the class, a browser a transport failure.
+    expect(text).toMatch(/In a browser it does not/);
+    expect(text).toContain('HemUnreachableError');
+    expect(text).toContain('OAS 180-183');
+    for (const header of ['`Content-Type`', '`Authorization`', '`X-Request-ID`', '`Content-Disposition`']) expect(text).toContain(header);
+    expect(text).not.toContain('Cache-Control');
+    expect(text).toContain('Access-Control-Expose-Headers');
+    expect(text).toMatch(/Private Network Access/);
+    expect(text).toMatch(/an EPA does\s+not/);
+    expect(text).toMatch(/local network access/);
+    expect(text).toMatch(/No credentials/);
+    expect(text).toMatch(/within 2 s/);
+    expect(text).toContain('OAS 52, 424');
+  });
+
+  // verifies: REQ-NET-014
+  it('documents the request ID: format, refusal, where it goes, and that it carries no secret', () => {
+    const text = section('Quick start');
+    expect(text).toContain('{ signal, timeoutMs, requestId }');
+    expect(text).toContain('X-Request-ID');
+    expect(text).toMatch(/1 to 64 characters/);
+    expect(text).toContain('HemValidationError');
+    expect(text).toMatch(/not sent on logins or to the cloud relays/);
+    expect(text).toMatch(/must carry no secret/);
   });
 
   // verifies: REQ-NET-012
@@ -68,6 +105,18 @@ describe('README', () => {
     expect(text).toMatch(/Browsers offer no such override/);
     expect(text).toMatch(/no TLS option/);
     expect(text).toMatch(/does \*\*not\*\* recover automatically from an expired/);
+  });
+
+  // verifies: REQ-NET-013, REQ-NET-006, REQ-NET-012
+  it('gives the 1.3.1 reasons for the Node.js transport, the TLS 1.3 facts and the failed-handshake class', () => {
+    const text = section("Trusting the device's TLS certificate");
+    expect(text).toMatch(/one connection per\s+request/);
+    expect(text).toContain('OAS 51');
+    expect(text).toMatch(/3 HTTPS workers/);
+    expect(text).toMatch(/TLS 1\.3 only/);
+    expect(text).toContain('TLS_CHACHA20_POLY1305_SHA256');
+    expect(text).toContain('CERT_HAS_EXPIRED');
+    expect(text).not.toMatch(/answers\s+with 411/);
   });
 
   it('references no file outside this repository', () => {

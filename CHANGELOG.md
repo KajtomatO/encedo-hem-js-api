@@ -456,6 +456,26 @@ surface is frozen again and only grows within 1.x.
   firmware upload of the largest image, check, install, restart with
   `fwUpgrade` and a login through the clock recovery; dashboard upload,
   failed check and refused activation; USB mode as a new boot.
+- **Added — request IDs** (OAS 111, 197, 331): every call takes an
+  optional `requestId` in its call options, 1 to 64 characters of
+  `[A-Za-z0-9._-]`, sent as `X-Request-ID` on the call's own device
+  requests and on the repeat after a re-login — never on a login or to a
+  cloud relay. Any other value raises `HemValidationError` before anything
+  is sent (also on `auth.login`, which sends none). The device's echo is
+  not returned.
+- **Transport on firmware 1.3.1** (OAS 45-52, 168-202, 298-319, 418-428):
+  the Node.js default stays the library's `node:https` transport with one
+  connection per request (each request says `Connection: close`), kept
+  by decision although 1.3.1 matches header names case-insensitively and
+  honours keep-alive; its documentation gives the 1.3.1 reasons. A device
+  request carries only `Content-Type`, `Authorization`,
+  `Content-Disposition` (uploads) and `X-Request-ID`. The README's browser
+  section describes the 1.3.1 CORS rules (match rules, the 412 a browser
+  cannot read and sees as `HemUnreachableError`, Private Network Access on
+  a PPA, no credentials, the 2 s idle close) and the TLS section the
+  TLS 1.3 facts; an expired certificate under a trusted issuer is
+  unit-tested (`HemUnreachableError`, cause `CERT_HAS_EXPIRED`). No
+  surface change beyond `CallOptions.requestId`.
 - **Tests — a simulated authenticator** (`tests/support/sim-authenticator.ts`,
   Web Crypto only): its own X25519 keys per run, the pairing reply and the
   check of the device's confirmation code, opening the `authreq` and sealing

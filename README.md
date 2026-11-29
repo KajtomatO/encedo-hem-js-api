@@ -59,7 +59,12 @@ const wrapped = await hem.crypto.wrap({ kid, msg: dataKey });
 const unwrapped = await hem.crypto.unwrap({ kid, msg: wrapped });
 ```
 
-Every call accepts `{ signal, timeoutMs }` as its last argument. Binary values
+Every call accepts `{ signal, timeoutMs, requestId }` as its last argument.
+`requestId` (1 to 64 characters of `A-Z a-z 0-9 . _ -`, anything else raises
+`HemValidationError` before sending) goes out as the `X-Request-ID` header of
+that call's device requests, so you can find the call in your own or a
+proxy's logs; it is not sent on logins or to the cloud relays, travels in
+clear on an `http:` URL, and must carry no secret. Binary values
 are `Uint8Array`; key ids are 32 lower-case hex characters. The device
 address (`url`) is a string or a `URL`.
 
@@ -476,31 +481,66 @@ carry the same `ctx`, or redeeming it fails with `HemUnauthenticatedError`
 <!-- implements: REQ-NET-011 -->
 
 A browser adds an `Origin` header to every request. The device checks that
-origin against its **origin allow-list** and answers **`412`** when it is not
-on the list. Any endpoint can do this. The library raises
-**`HemOriginRejectedError`** for a 412. It cannot change the list for you:
-**putting your page's origin on the device's allow-list is your
-responsibility.**
+origin against its **origin allow-list** and answers **`412`** (and closes
+the connection) when it is not on the list. Any endpoint can do this, the
+CORS preflight included. It cannot change the list for you: **putting your
+page's origin on the device's allow-list is your responsibility.**
 
-- **Where the list is set:** the `origin` field of the device configuration.
-  It is given once at provisioning (`POST /api/auth/init`). It can be changed
-  later through a configuration write (`POST /api/system/config`, scope
-  `system:config`): `hem.system.updateConfig({ origin: '*' })`.
-- **Match syntax:** `*` (any origin), an exact origin such as
-  `https://app.example.com`, or a wildcard subdomain such as
-  `*.example.com`.
-- The device's CORS preflight allows only the headers `Content-Type`,
-  `Cache-Control`, `Pragma`, `Expires`, `Authorization` and
-  `Content-Disposition`. The library sends nothing else.
-
+- **Where the list is set:** the `origin` field of the device configuration,
+  at most 127 characters, factory default `*`. It is given once at
+  provisioning (`auth.provision`, `config.origin`). It can be changed later
+  through a configuration write (`POST /api/system/config`, scope
+  `system:config`): `hem.system.updateConfig({ origin: '*' })`, and read
+  back with `hem.system.config()` (`origin`).
+- **Match rules** (firmware 1.3.1, OAS 173-182): the list is space-separated;
+  each entry is compared, case-insensitively, with the part of the `Origin`
+  after `scheme://` — host and port, the scheme is ignored. `*` matches any
+  origin. `*.example.com` matches exactly one extra label in front
+  (`app.example.com`, not `example.com` and not `a.b.example.com`), and an
+  origin with a port only when the entry carries that port
+  (`*.example.com:8443`). Anything else is an exact host[:port], such as
+  `app.example.com` or `localhost:8080`. An origin without `://` — the
+  `null` origin of a `file://` page or a sandboxed frame — never matches,
+  and an empty list refuses every origin. An `Origin` over 256 characters
+  is answered with 400 instead (OAS 184-187).
+- **What you see on a refusal:** outside a browser (Node.js sending an
+  `Origin` header itself) the 412 raises **`HemOriginRejectedError`**.
+  In a browser it does not: since firmware 1.3.1 the 412 carries no
+  `Access-Control-Allow-Origin` (OAS 180-183), so the browser blocks the
+  response, its `fetch` rejects, and the library reports a transport
+  failure, **`HemUnreachableError`** — the same as a device that cannot be
+  reached. If a page that worked stops reaching the device, check the
+  allow-list first. (This browser outcome follows from the reference; it is
+  confirmed on the physical device at milestone M4B.)
+- **Headers:** the device's preflight allows only `Content-Type`,
+  `Authorization` and `X-Request-ID`, plus `Content-Disposition` on a PPA
+  (OAS 195-199). The library sends nothing else: `Content-Type` with a body,
+  `Authorization` on authenticated calls, `Content-Disposition` on uploads
+  (PPA only) and `X-Request-ID` only when you give a call a `requestId`.
+  The device echoes that ID, but sends no `Access-Control-Expose-Headers`
+  (OAS 194), so a page cannot read the echo.
+- **No credentials.** The device sends no `Access-Control-Allow-Credentials`
+  (OAS 193-194), and the library asks the browser for no cookies or other
+  credentials; the token travels in `Authorization`.
+- **Private Network Access:** a PPA answers a preflight that carries
+  `Access-Control-Request-Private-Network: true` with
+  `Access-Control-Allow-Private-Network: true` (OAS 199-202); an EPA does
+  not.
 - **The browser asks the user first.** The device sits on a local address
   (`192.168.7.1`, also behind `my.ence.do`). Chromium-based browsers let a
   page from any other origin reach a local address only after the user
   allows "local network access" for that site; until then every device call
   fails with `HemUnreachableError` before anything is sent. A page served
   by the device itself is not affected.
+- **Idle connections are closed.** The device's DoS protection, on by
+  factory default, closes a connection whose request headers have not
+  arrived within 2 s of the connection start or of the previous reply, with
+  no HTTP status (OAS 52, 424). A browser's pre-opened or kept-alive idle
+  connection is closed that way and the browser opens a new one; nothing to
+  do on your side. The library itself, on Node.js, opens one connection per
+  request.
 
-Verified on a device (firmware 1.2.2) from headless Chromium 153: with
+History, firmware 1.2.2: verified on a device from headless Chromium 153: with
 local network access allowed, pages at `https://app.example` and
 `http://localhost:8080` logged in, listed keys and ran a check-in; the
 device's preflight allowed the request, and both cloud relays
@@ -518,11 +558,19 @@ self-signed certificate, or for connecting by IP address, supply your own
 `fetch`. The library does **not** recover automatically from an expired
 device certificate; renew it on the device.
 
-On Node.js the library does not use Node's built-in `fetch` for the device
-at all: firmware 1.2.2 matches header names case-sensitively, and Node's
-`fetch` writes its `content-length` in lowercase, which the device answers
-with 411. By default the client therefore sends through `node:https` with
-the names spelled as the device expects, with system trust. For other
+On Node.js the library does not use Node's built-in `fetch` for the device:
+by default the client sends through its own `node:https` transport, with
+system trust and one connection per request. That transport was needed for
+firmware 1.2.2, which matched header names case-sensitively; firmware 1.3.1
+does not (OAS 51), and the transport is kept because it reports whether a
+request was sent before a connection dropped (the restart operations rely on
+it) and because the device has only 3 HTTPS workers, which an idle
+kept-alive connection would hold for 2 s (OAS 45-46, 52). The device speaks
+TLS 1.3 only, with `TLS_CHACHA20_POLY1305_SHA256` and
+`TLS_AES_256_GCM_SHA384` (OAS 46); Node's defaults offer both. A handshake
+that fails — an untrusted, expired or mismatched certificate — gets no HTTP
+reply (OAS 48) and raises `HemUnreachableError` with the TLS error as its
+`cause` (for an expired certificate, code `CERT_HAS_EXPIRED`). For other
 trust, `createNodeFetch` builds a `fetch` on that same transport (both
 methods below were tried against a local HTTPS server with a self-signed
 certificate, through this library):
@@ -559,7 +607,7 @@ for a laboratory only.
 
 **Browsers offer no such override.** A page can reach the device only when
 the browser itself trusts the certificate for the address used. Browsers
-use their own `fetch`, which spells header names as the device expects; the
+use their own `fetch`; the
 `node:https` and `node:http` imports exist only for Node and are dynamic —
 if your bundler complains about them, mark them external.
 
