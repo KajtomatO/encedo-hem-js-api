@@ -2,13 +2,14 @@
  * System bindings: status, version, health and check-in (M1); config read
  * (M2); config write, CSR, TLS import, self-test, attestation, firmware and
  * dashboard upload, verification and install, USB mode, reboot and shutdown
- * (M3).
+ * (M3); the firmware compatibility check (M4). Replies follow firmware 1.3.1
+ * (`ref/api/hem-api-1.3.1.yaml`, cited as OAS <line>).
  *
  * @packageDocumentation
  */
 import { bytesToBase64, strictBase64ToBytes } from '../codec/base64.js';
 import { validateText } from '../codec/validate.js';
-import { HemAbortError, HemError, HemOperationFailedError, HemProtocolError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
+import { HemAbortError, HemError, HemOperationFailedError, HemProtocolError, HemRemoteLockError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
 import type { CheckinRelay } from '../relay/checkin.js';
 import { type TlsRecoveryRelay, isTlsBundleObject } from '../relay/tls-recovery.js';
 import { guardRelay, isString } from '../relay/http.js';
@@ -41,7 +42,8 @@ export const SYSTEM_STATUS: OperationSpec = {
   path: '/api/system/status',
   scope: null,
   tlsOnly: false,
-  required: ['ctx', 'uptime', 'temp', 'fls_state'],
+  // implements: REQ-SYS-001 — the 1.3.1 required list (OAS 10011).
+  required: ['ctx', 'uptime', 'temp', 'fls_state', 'cc_mode'],
 };
 
 export const SYSTEM_VERSION: OperationSpec = {
@@ -94,6 +96,7 @@ export const SYSTEM_CONFIG: OperationSpec = {
     'trusted_ts',
     'trusted_backend',
     'allow_keysearch',
+    'policy',
     'origin',
     'ctx',
     'ip',
@@ -148,10 +151,11 @@ export const SYSTEM_SELFTEST: OperationSpec = {
   group: 'system',
   method: 'GET',
   path: '/api/system/selftest',
-  // Any token is accepted by the device; the library uses the configuration scope.
+  // Exactly `system:config` on an initialised device (OAS 1720-1722); no token on a fresh one.
   scope: 'system:config',
   tlsOnly: false,
-  required: ['fls_state', 'selftest_ts', 'repo_stats'],
+  // implements: REQ-SYS-027 — the 1.3.1 required list (OAS 10194).
+  required: ['last_selftest_ts', 'last_fls_state', 'last_entropytest_ts', 'last_kat_ts', 'fls_state', 'selftest_ts', 'cc_mode', 'fls_raw', 'repo_stats'],
   freshDevice: true,
 };
 
@@ -326,11 +330,29 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
 ];
 
 /**
+ * The storage modes a PPA accepts (`storage_mode`, OAS 9626-9633,
+ * 10643-10650): the low nibble is Disk0 (0x0 hidden, 0x1 read-only, 0x3
+ * writable), the high nibble the Disk1 encryption (0x5 CTR, 0xA XTS).
+ *
+ * @since M4
+ */
+// implements: REQ-AUTH-022, REQ-SYS-012
+export const STORAGE_MODES = Object.freeze([80, 81, 83, 160, 161, 163] as const);
+
+/** One of the {@link STORAGE_MODES}. */
+export type StorageMode = (typeof STORAGE_MODES)[number];
+
+/** Largest context number the device stores (`ctx`, a uint32; OAS 10589-10594). */
+const MAX_CTX = 4_294_967_295;
+
+/**
  * General device settings that {@link SystemApi.updateConfig} can change.
  * Names follow {@link DeviceConfig}; every field is optional and only the
  * given ones are sent. `hostname` and `ip` cannot be changed after
- * provisioning (OAS 10666-10669); the dangerous uses of the endpoint (wipe, user-key
- * rotation, TLS import, CSR) have their own calls and are refused here.
+ * provisioning (OAS 10666-10669), nor can the device policy (set once at
+ * provisioning; the device refuses the whole request, OAS 2237-2241); the
+ * dangerous uses of the endpoint (wipe, user-key rotation, TLS import, CSR)
+ * have their own calls and are refused here.
  */
 export interface ConfigUpdate {
   /** Owner's user label, 1 to 63 printable ASCII characters (`user`). */
@@ -345,7 +367,7 @@ export interface ConfigUpdate {
   trustedBackend?: boolean | undefined;
   /** Whether key search is allowed (`allow_keysearch`). */
   allowKeysearch?: boolean | undefined;
-  /** Context number, 0 or more (`ctx`). */
+  /** Context number, a whole number from 0 to 4 294 967 295 (`ctx`, OAS 10589-10594). */
   ctx?: number | undefined;
   /** HTTP Strict Transport Security option (`http_option_hsts`). */
   hsts?: boolean | undefined;
@@ -353,11 +375,16 @@ export interface ConfigUpdate {
   dosProtectionMode?: number | undefined;
   /** Mass-storage hardware: DNS daemon option (`dnsd`). */
   dnsd?: boolean | undefined;
-  /** Mass-storage hardware: storage mode (`storage_mode`); changing the disk 1 crypto mode reformats it. */
-  storageMode?: number | undefined;
   /**
-   * Mass-storage hardware: disk 0 size in sectors (`storage_disk0size`).
-   * **Changing it reformats the storage** (OAS 10651-10657).
+   * Mass-storage hardware: storage mode (`storage_mode`), one of
+   * {@link STORAGE_MODES}. **Changing the Disk1 nibble re-formats both disks**
+   * (OAS 10643-10650).
+   */
+  storageMode?: StorageMode | undefined;
+  /**
+   * Mass-storage hardware: disk 0 size in sectors (`storage_disk0size`), at
+   * least 1 (the device allows up to `storageCapacity` + 1). **Changing it
+   * re-formats both disks** (OAS 10651-10657).
    */
   storageDisk0Size?: number | undefined;
 }
@@ -371,23 +398,54 @@ export interface RepositoryStats {
   readonly freeslots: number;
 }
 
-/** Result of {@link SystemApi.selftest}. */
+/**
+ * Which runtime self-tests run (`selftests`, OAS 10222-10231): `true` = the
+ * test runs at runtime and sets the fault state, `false` = disabled by
+ * `cc_mode`. A member the device leaves out is absent.
+ *
+ * @since M4
+ */
+export interface SelftestFlags {
+  /** Known-answer tests. */
+  readonly kat?: boolean;
+  /** Entropy (TRNG) test. */
+  readonly trng?: boolean;
+  /** Temperature check. */
+  readonly temp?: boolean;
+  /** Key-repository integrity test. */
+  readonly integrity?: boolean;
+}
+
+/**
+ * Result of {@link SystemApi.selftest} (`SystemSelftestReply`, OAS
+ * 10191-10246; every field the reference marks as required is required).
+ */
 export interface SelftestResult {
-  /** Result of this run (`fls_state`); 0 means every check passed. */
+  /** Fault state after this call's synchronous tests (`fls_state`, sticky); 0 means every check passed. Bits as in {@link SystemStatus.flsState}. */
   readonly flsState: number;
   /** When this run happened, Unix seconds (`selftest_ts`). */
   readonly selftestTs: number;
-  /** Key-repository statistics (`repo_stats`). */
+  /**
+   * Key-repository statistics (`repo_stats`): `fragmented` is the space of the
+   * deleted records in percent, `freeslots` the free 32-byte chunks; the
+   * ranges of a broken key chain are not counted (OAS 10232-10243).
+   */
   readonly repoStats: RepositoryStats;
-  /** When the previous self-test ran, when reported (`last_selftest_ts`). */
-  readonly lastSelftestTs?: number;
-  /** Result of the previous run, when reported (`last_fls_state`). */
-  readonly lastFlsState?: number;
-  /** When the entropy test last ran, when reported (`last_entropytest_ts`). */
-  readonly lastEntropytestTs?: number;
-  /** When the known-answer tests last ran, when reported (`last_kat_ts`). */
-  readonly lastKatTs?: number;
-  /** `true` while a known-answer test is running (`kat_busy`); absent otherwise. */
+  /** When the previous on-demand run happened, Unix seconds; 0 = none since power-up (`last_selftest_ts`). */
+  readonly lastSelftestTs: number;
+  /** Fault state before this run (`last_fls_state`). */
+  readonly lastFlsState: number;
+  /** When the entropy test last ran, Unix seconds (`last_entropytest_ts`). */
+  readonly lastEntropytestTs: number;
+  /** When the known-answer tests last ran, Unix seconds (`last_kat_ts`). */
+  readonly lastKatTs: number;
+  /** Runtime self-tests disabled (`cc_mode`): as {@link SystemStatus.ccMode}. @since M4 */
+  readonly ccMode: number;
+  /** Every failure since power-up, also of the tests `cc_mode` disables, which do not set the fault state (`fls_raw`). @since M4 */
+  readonly flsRaw: number;
+  /** Which tests run at runtime (`selftests`), when reported. @since M4 */
+  readonly selftests?: SelftestFlags;
+  /** `true` when a known-answer run was already in progress and this call did not start another (`kat_busy`); absent otherwise. */
   readonly katBusy?: boolean;
   /** Mass-storage hardware: secure-element status, when reported (`se_state`). */
   readonly seState?: number;
@@ -539,13 +597,34 @@ const SETTING_FIELDS: Readonly<Record<keyof ConfigUpdate, { wire: string; check:
   trustedTime: { wire: 'trusted_ts', check: requireBoolean },
   trustedBackend: { wire: 'trusted_backend', check: requireBoolean },
   allowKeysearch: { wire: 'allow_keysearch', check: requireBoolean },
-  ctx: { wire: 'ctx', check: (v, p) => requireInteger(v, p, 0) },
+  // implements: REQ-SYS-012 — the device's validators (OAS 10589-10604, 10643-10657); a failed field would be dropped silently.
+  ctx: { wire: 'ctx', check: (v, p) => requireInteger(v, p, 0, MAX_CTX) },
   hsts: { wire: 'http_option_hsts', check: requireBoolean },
   dosProtectionMode: { wire: 'http_option_dosprot_mode', check: (v, p) => requireInteger(v, p, 0, 4) },
   dnsd: { wire: 'dnsd', check: requireBoolean },
-  storageMode: { wire: 'storage_mode', check: (v, p) => requireInteger(v, p, 0) },
-  storageDisk0Size: { wire: 'storage_disk0size', check: (v, p) => requireInteger(v, p, 0) },
+  storageMode: { wire: 'storage_mode', check: requireStorageMode },
+  storageDisk0Size: { wire: 'storage_disk0size', check: (v, p) => requireInteger(v, p, 1) },
 };
+
+function requireStorageMode(value: unknown, parameter: string): void {
+  if (!(STORAGE_MODES as readonly unknown[]).includes(value)) invalid(parameter, `must be one of ${STORAGE_MODES.join(', ')}`);
+}
+
+/** The optional `selftests` object of a self-test reply (OAS 10222-10231). */
+function selftestFlags(spec: OperationSpec, reply: ResponseObject): SelftestFlags | undefined {
+  const flags = reply['selftests'];
+  if (flags === undefined || flags === null) return undefined;
+  if (typeof flags !== 'object' || Array.isArray(flags)) {
+    throw new HemProtocolError(`${spec.name}: response field "selftests" is not an object`, { operation: spec.name });
+  }
+  const f = flags as ResponseObject;
+  return defined<SelftestFlags>({
+    kat: optional(readBoolean, spec, f, 'kat'),
+    trng: optional(readBoolean, spec, f, 'trng'),
+    temp: optional(readBoolean, spec, f, 'temp'),
+    integrity: optional(readBoolean, spec, f, 'integrity'),
+  } as SelftestFlags);
+}
 
 function invalid(parameter: string, problem: string): never {
   throw new HemValidationError(`Invalid ${parameter}: ${problem}`, { parameter });
@@ -637,16 +716,20 @@ export const DEVICE_POLICY_NAMES = Object.freeze(['raw_ecdh_enabled', 'pubkey_in
 export type DevicePolicyName = (typeof DEVICE_POLICY_NAMES)[number];
 
 /**
- * Device configuration and identity, as read by {@link SystemApi.config}.
- * Field names follow the device's (`eid_sign` → `eidSign`); key material is
- * bytes. Fields the device sends only on some builds are optional.
+ * Device configuration and identity, as read by {@link SystemApi.config}
+ * (`SystemConfigReply`, OAS 10322-10420; every field of the 1.3.1 required
+ * list, OAS 10325, is required). Field names follow the device's
+ * (`eid_sign` → `eidSign`); key material is bytes. Fields the device sends
+ * only on some builds or in some states are optional. Firmware 1.3.x no
+ * longer sends `devid` (OAS 437, 2062-2063), so there is no such member; the
+ * removal is listed in docs/MIGRATION-1.0.md.
  */
 export interface DeviceConfig {
   /** When the configuration was created, Unix seconds (`iat`). */
   readonly createdAt: number;
   /** When the configuration was last updated, Unix seconds (`uts`). */
   readonly updatedAt: number;
-  /** Device instance UUID, when the device reports one (`instanceid`). */
+  /** Device instance UUID (`instanceid`); present only on an initialised device (OAS 10333-10339). It identifies the device. */
   readonly instanceid?: string;
   /** X25519 identity public key (`eid`). */
   readonly eid: Uint8Array;
@@ -666,6 +749,15 @@ export interface DeviceConfig {
   readonly trustedBackend: boolean;
   /** Whether key search is allowed (`allow_keysearch`). */
   readonly allowKeysearch: boolean;
+  /**
+   * The device policy (`policy`), set once at provisioning and read-only
+   * afterwards (OAS 10373-10377): the names of {@link DEVICE_POLICY_NAMES}
+   * that are on; `[]` = none. A name this library does not know is passed
+   * through as the device sent it.
+   *
+   * @since M4
+   */
+  readonly policy: readonly (DevicePolicyName | (string & {}))[];
   /** Browser origin allow-list (`origin`), for example `*` or `https://app.example.com`. */
   readonly origin: string;
   /** Configured context number. */
@@ -686,13 +778,33 @@ export interface DeviceConfig {
   readonly storageCapacity?: number;
   /** Session X25519 public key for the user-key rotation of config write (`spk`). */
   readonly spk: Uint8Array;
-  /** Fresh nonce to echo in a user-key rotation (`nonce`). */
+  /**
+   * Fresh nonce to echo in a user-key rotation (`nonce`): every read mints a
+   * new one, accepted once, within 15 minutes (OAS 2056-2058, 10417-10420).
+   */
   readonly nonce: Uint8Array;
 }
 
 /**
- * Device status. The device leaves fields out instead of sending defaults;
- * this result states them explicitly.
+ * An audit-logger problem that status reports (`logger`, OAS 10094-10103):
+ * `open` the session log file cannot be created (retried every 30 s),
+ * `write` a write or sync error (reopened after 30 s), `rename` the session
+ * log stays in `log.tmp`, `mqtt` (EPA) the MQTT broker is unavailable,
+ * `queue` events were dropped because the queue stayed full for 5 s.
+ *
+ * @since M4
+ */
+export type LoggerProblem = 'open' | 'write' | 'rename' | 'mqtt' | 'queue';
+
+/**
+ * Device status (`SystemStatusReply`, OAS 10008-10135). The device leaves
+ * fields out instead of sending defaults (OAS 1564-1568); this result states
+ * them explicitly: `inited` appears only when false, `ts` / `time` only when
+ * the clock is set, `https` only on a plain-HTTP request, `hostname` only
+ * when the request's `Host` does not start with the configured name, `tts`
+ * only when trusted time is off, `fw_upgrade` only after a firmware upgrade
+ * until the next reboot, and `logger`, `defrag` and `keystore` only in their
+ * fault states.
  */
 export interface SystemStatus {
   /** `false` only when the device is not initialised (`inited: false`). */
@@ -709,8 +821,24 @@ export interface SystemStatus {
   readonly uptime: number;
   /** Device temperature. */
   readonly temp: number;
-  /** Latched self-test fault state; 0 means healthy. */
+  /**
+   * Latched fault state (`fls_state`), sticky until power-up; 0 means
+   * healthy. Bits (OAS 10073-10093): 0x01 known-answer test, 0x02 entropy
+   * test or session-key generation, 0x04 temperature, 0x08 key-repository
+   * integrity, configuration CRC or policy word, 0x10 memory allocation,
+   * 0x20 task stack overflow, 0x40 remote lock (check-in `L`). 0x80, the
+   * remote soft brick, is never seen here: the device then answers 503
+   * (`HemRemoteLockError`).
+   */
   readonly flsState: number;
+  /**
+   * Runtime self-tests disabled (`cc_mode`): a set bit disables that test
+   * at runtime (0x01 known-answer, 0x02 entropy, 0x04 temperature, 0x08
+   * integrity); 0 = CC mode, every test runs (OAS 10104-10108).
+   *
+   * @since M4
+   */
+  readonly ccMode: number;
   /** `false` only when the trusted-time option is off (`tts: false`). */
   readonly trustedTime: boolean;
   /** `true` right after a firmware upgrade completed. */
@@ -719,42 +847,94 @@ export interface SystemStatus {
   readonly https?: boolean;
   /** Configured hostname; reported only when the request's host does not match it. */
   readonly hostname?: string;
-  /** Mass-storage hardware only: per-slot `"<sectors>:rw|ro|-"` strings. */
+  /**
+   * Mass-storage hardware only: per disk (Disk0 plain, Disk1 encrypted)
+   * `"<sectors-1>:rw"`, `":ro"` or `":-"` (not ready or locked); `"0:-"`
+   * before the SD card is mapped, early after power-up (OAS 10049-10062).
+   */
   readonly storage?: readonly string[];
   /** Mass-storage hardware only: disk-format task progress (`"status<N>"` or `"done"`). */
   readonly format?: string;
+  /** The audit-logger problem (`logger`), present only while the audit log is not being written; another value is passed through. @since M4 */
+  readonly logger?: LoggerProblem | (string & {});
+  /** `"service"` (`defrag`) when a key-storage reclaim could not be finished at boot: key storage is locked (OAS 10113-10121); see {@link SystemStatus.keyStorageLocked}. @since M4 */
+  readonly defrag?: string;
+  /** `"broken"` (`keystore`) when the boot found broken ranges in the key chain (OAS 10122-10135); see {@link SystemStatus.keyChainBroken}. @since M4 */
+  readonly keystore?: string;
+  /**
+   * `true` when `defrag` is `"service"`: the key storage is locked, key
+   * operations fail, and only Encedo can recover the device with a service
+   * firmware (OAS 10113-10121). `false` when `defrag` is absent.
+   *
+   * @since M4
+   */
+  readonly keyStorageLocked: boolean;
+  /**
+   * `true` when `keystore` is `"broken"`: the keys in the broken ranges are
+   * lost, the other keys work and new keys can be added; details come from
+   * the defragmentation check (OAS 10122-10135). `false` when `keystore` is
+   * absent.
+   *
+   * @since M4
+   */
+  readonly keyChainBroken: boolean;
 }
 
-/** Hardware and firmware identity. */
+/**
+ * Hardware and firmware identity (`SystemVersionReply`, OAS 10137-10190).
+ * The bootloader group (`blv`, `blk`, `bls`, `blc`) is present only when the
+ * bootloader's publisher equals the firmware's, and the release CIDs only on
+ * release builds (OAS 1644-1647).
+ */
 export interface SystemVersion {
-  /** Hardware version, for example `"PPA rev 2.2"`. */
+  /** Hardware version: `"PPA rev 2.2"`, `"EPA rev 1.0 @<slot>"` or `"devboard"` (OAS 10140-10144). */
   readonly hwv: string;
-  /** Firmware name from the signed image footer; compare with `HEM_API_VERSION`. */
+  /**
+   * Firmware name from the signed image footer, for example `Encedo nGINE FW
+   * v1.3.1`; DIAG and DEBUG builds and the virtual HEM append a suffix such
+   * as `-DIAG` or `-sim`. {@link SystemApi.checkFirmwareSupport} reads the
+   * version from it.
+   */
   readonly fwv: string;
-  /** Firmware public key. */
+  /**
+   * The firmware footer's X25519 application public key, 32 bytes — the
+   * check-in `aud`; not the Ed25519 publisher key that `blk` shows
+   * (OAS 10149-10151).
+   */
   readonly fwk: Uint8Array;
   /** Firmware signature. */
   readonly fws: Uint8Array;
+  /** Firmware release CID (CIDv1, base32), present only on a release build whose footer holds one (OAS 10156-10162). @since M4 */
+  readonly fwc?: string;
   /** Bootloader name, when the device reports it. */
   readonly blv?: string;
-  /** Bootloader public key, when the device reports it. */
+  /** Bootloader publisher public key, when the device reports it. */
   readonly blk?: Uint8Array;
   /** Bootloader signature, when the device reports it. */
   readonly bls?: Uint8Array;
-  /** Mass-storage hardware: SD card CSD register, when the device reports it. */
+  /** Bootloader release CID, with the bootloader group and only when its footer holds one (OAS 10174-10177). @since M4 */
+  readonly blc?: string;
+  /**
+   * Mass-storage hardware: SD card CSD register. The device sends it on an
+   * initialised PPA only with a valid token, which this public call never
+   * sends (OAS 1635-1637), so it appears only on an uninitialised PPA.
+   */
   readonly sdCsd?: Uint8Array;
-  /** Mass-storage hardware: SD card CID register, when the device reports it. */
+  /** Mass-storage hardware: SD card CID register; the same condition as `sdCsd`. */
   readonly sdCid?: Uint8Array;
   /** Mass-storage hardware: dashboard version hash, when the device reports it. */
   readonly uis?: Uint8Array;
 }
 
 /**
- * Result of {@link SystemApi.health}. `healthy` is true only when all four
- * facts are true.
+ * Result of {@link SystemApi.health}. `healthy` is true only when the device
+ * is reachable, initialised, free of a latched fault, has its clock set and
+ * its key storage usable. A broken key chain and an audit-logger problem are
+ * reported as facts of their own and leave `healthy` unchanged. When no
+ * status could be read, every fact is `false`.
  */
 export interface HealthReport {
-  /** The device answered the status request. */
+  /** The device answered the status request (also with 503, see `remoteLocked`). */
   readonly reachable: boolean;
   /** The device is initialised. */
   readonly initialised: boolean;
@@ -762,7 +942,21 @@ export interface HealthReport {
   readonly selfTestOk: boolean;
   /** The device clock is set (login needs it). */
   readonly clockSet: boolean;
-  /** All four of the above. */
+  /** The key storage is not locked (`defrag` absent from the status; OAS 10113-10121). @since M4 */
+  readonly keyStorageUsable: boolean;
+  /** The key chain has broken ranges (`keystore: "broken"`): some keys are lost, the storage stays usable (OAS 10122-10135). @since M4 */
+  readonly keyChainBroken: boolean;
+  /** The audit log is being written (`logger` absent from the status; OAS 10094-10103). @since M4 */
+  readonly loggerOk: boolean;
+  /**
+   * The device answered the status request with 503: it is remotely
+   * soft-bricked (check-in action `B`) and serves only check-in until a
+   * power cycle (OAS 357, 1554-1557). `error` is the `HemRemoteLockError`.
+   *
+   * @since M4
+   */
+  readonly remoteLocked: boolean;
+  /** Reachable, initialised, no latched fault, clock set and key storage usable. */
   readonly healthy: boolean;
   /** The status result, when the device answered with one. */
   readonly status?: SystemStatus;
@@ -770,16 +964,82 @@ export interface HealthReport {
   readonly error?: HemError;
 }
 
-/** Result of check-in step 2. */
+/**
+ * The actions a check-in reply can carry, as the device reports them in
+ * {@link CheckinResult.status} (OAS 10295-10303): `OK` none, `L` lock, `W`
+ * wipe, `R` report, `B` soft brick, `U` force upgrade, `???` the reply's
+ * action matches none.
+ *
+ * @since M4
+ */
+export const CHECKIN_STATUSES = Object.freeze(['OK', 'L', 'W', 'R', 'B', 'U', '???'] as const);
+
+/** One of the {@link CHECKIN_STATUSES}. */
+export type CheckinStatus = (typeof CHECKIN_STATUSES)[number];
+
+/** Result of check-in step 2 (`SystemCheckinReply`, OAS 10290-10320). */
 export interface CheckinResult {
-  /** Executed action: `OK`, `L`, `W`, `R`, `B`, `U`, or `???`. */
-  readonly status: string;
-  /** Result of a pushed TLS certificate install (`OK` or `ERROR`), when one was pushed. */
+  /**
+   * The decoded action of the backend's reply, one of
+   * {@link CHECKIN_STATUSES}; reported also when the trusted-backend option
+   * is off and nothing ran. Another string is passed through.
+   */
+  readonly status: CheckinStatus | (string & {});
+  /**
+   * Result of a certificate the reply delivered (`newcrt`), when it carried
+   * one: `OK` the stored certificate was replaced (served after a reboot) or
+   * already had that serial number, `ERROR` it was refused (OAS 10304-10314).
+   */
   readonly newcrt?: string;
   /** Newly available firmware signature, when reported. */
   readonly newfws?: string;
   /** Mass-storage hardware: newly available dashboard signature, when reported. */
   readonly newuis?: string;
+}
+
+/**
+ * The oldest firmware this library supports, `1.3.0`: from 1.0.0 it targets
+ * firmware 1.3.x (`HEM_API_VERSION`), and 0.2.1 is the last release for
+ * firmware 1.2.2. Newer firmware is accepted. See
+ * {@link SystemApi.checkFirmwareSupport}.
+ *
+ * @since M4
+ */
+// implements: REQ-SYS-033
+export const MIN_FIRMWARE_VERSION = '1.3.0';
+
+/** A firmware version read from `fwv`. @since M4 */
+export interface FirmwareVersion {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+}
+
+/** Result of {@link SystemApi.checkFirmwareSupport}: the version result plus the parsed firmware version. @since M4 */
+export interface FirmwareSupport extends SystemVersion {
+  /** The version read from the `v<major>.<minor>.<patch>` part of `fwv`. */
+  readonly firmware: FirmwareVersion;
+}
+
+/**
+ * The firmware version in `fwv`: the last `v<major>.<minor>.<patch>` token,
+ * its `v` at the start or after a character that is neither a letter nor a
+ * digit, each number 1 to 9 digits, followed by the end, a blank or a
+ * `-<suffix>` (`Encedo nGINE FW v1.3.1-sim`, OAS 14, 10145-10147). The same
+ * reading as https://github.com/KajtomatO/encedo-hem-c-api.
+ */
+// implements: REQ-SYS-033
+function parseFirmwareVersion(fwv: string): FirmwareVersion | undefined {
+  let found: FirmwareVersion | undefined;
+  for (const match of fwv.matchAll(/(?<![A-Za-z0-9])v(\d{1,9})\.(\d{1,9})\.(\d{1,9})(?=$|[\s-])/g)) {
+    found = { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) };
+  }
+  return found;
+}
+
+/** Whether `version` is at least {@link MIN_FIRMWARE_VERSION}. */
+function supportedFirmware(version: FirmwareVersion): boolean {
+  return version.major > 1 || (version.major === 1 && version.minor >= 3);
 }
 
 /** Copy the defined entries of `values` into a new object. */
@@ -791,11 +1051,16 @@ function defined<T extends object>(values: T): T {
 export interface SystemApi {
   /**
    * One-call health check for a circuit breaker: reachable, initialised, no
-   * latched self-test fault, clock set. Makes exactly one request, the status
-   * request. An unreachable device or an elapsed time limit is reported as
-   * `reachable: false` rather than thrown; so is any other failure of the
-   * status request, with `error` set. A caller abort still throws
-   * `HemAbortError`.
+   * latched self-test fault, clock set, key storage usable. Makes exactly
+   * one request, the status request. A key storage locked after a failed
+   * reclaim (`defrag: "service"`, OAS 10113-10121) makes the device
+   * unhealthy; a broken key chain (`keyChainBroken`, the storage stays
+   * usable, OAS 10122-10135) and an audit-logger problem (`loggerOk: false`)
+   * are reported but leave `healthy` unchanged. An unreachable device or an
+   * elapsed time limit is reported as `reachable: false` rather than thrown;
+   * a remotely soft-bricked device (503, OAS 357) as `reachable: true`,
+   * `remoteLocked: true`; any other failure of the status request with
+   * `error` set. A caller abort still throws `HemAbortError`.
    *
    * @remarks Token scope: none. Introduced in M1.
    */
@@ -803,10 +1068,12 @@ export interface SystemApi {
 
   /**
    * Check-in step 1: the device-signed check-in token (`check`), to be
-   * relayed to the check-in backend unmodified.
+   * relayed to the check-in backend unmodified. Works in every device state,
+   * also on a remotely soft-bricked device (OAS 1837-1840).
    *
    * Device call: `GET /api/system/checkin`.
    *
+   * @throws HemDeviceStateError (409) while a software install or the disk format after provisioning runs (OAS 1810-1812, 1860-1861).
    * @remarks Token scope: none. Introduced in M1.
    */
   getCheckin(options?: CallOptions): Promise<string>;
@@ -814,22 +1081,39 @@ export interface SystemApi {
   /**
    * Check-in step 2: hand the backend's reply (`checked`) to the device.
    *
-   * The device validates the reply (signature, nonce, trusted issuer) and
-   * sets its clock from it. When the device's trusted-backend option is on,
-   * it also executes the management action the reply carries:
+   * The device validates the reply (signature, nonce, trusted issuer),
+   * replaces its TLS certificate when the reply carries one (`newcrt`,
+   * served after a reboot; OAS 540-543, 1935-1949), and sets its clock from
+   * the reply's `iat` after replying — only when 1 631 050 000 < `iat` <
+   * 4 102 444 800, so a successful check-in can leave the clock unset
+   * (OAS 1951-1960). Only when the device's trusted-backend option is on
+   * does it also run the management action the reply carries
+   * (OAS 1904-1905, 1914-1933):
    * - `OK`: none;
-   * - `L`: lock — erases the user key;
-   * - `W`: wipes the device and reboots;
-   * - `R`: report;
-   * - `B`: soft-brick — stops the web servers;
-   * - `U`: forces a firmware upgrade.
+   * - `L`: lock — the user account is refused at login until the next
+   *   power-up, every issued token and nonce becomes invalid, only a master
+   *   login works; the configuration is not touched;
+   * - `W`: wipe — configuration and keys are wiped and the device reboots
+   *   **before** replying, so the call ends without a reply
+   *   (`HemUnreachableError`, the request sent);
+   * - `B`: soft brick — the device closes its listeners and answers every
+   *   other request on an open connection with 503 until power-up; the
+   *   reply is still sent;
+   * - `R` (report) and `U` (force upgrade): no action in this firmware.
    *
-   * With the option off, actions are suppressed. Only relay replies you
-   * trust. A rejected reply (invalid, unknown nonce, untrusted issuer)
-   * raises `HemUnauthenticatedError`; no login is attempted.
+   * `status` reports the decoded action also when the option is off and
+   * nothing ran (OAS 10295-10303). Whenever it is `L`, every cached token
+   * of this client is dropped before the call returns: the lock makes the
+   * device generate a new session key, so every token it issued is dead
+   * (OAS 216-221), and the library cannot tell without a configuration read
+   * whether the action ran — a dropped cache costs only a new login. Only
+   * relay replies you trust. A rejected reply (invalid, unknown nonce,
+   * untrusted issuer) raises `HemUnauthenticatedError`; no login is
+   * attempted.
    *
    * Device call: `POST /api/system/checkin`.
    *
+   * @throws HemDeviceStateError (409) while a software install or the disk format after provisioning runs (OAS 1881-1884).
    * @remarks Token scope: none. Introduced in M1.
    */
   postCheckin(checked: string, options?: CallOptions): Promise<CheckinResult>;
@@ -839,7 +1123,11 @@ export interface SystemApi {
    * relay, then {@link SystemApi.postCheckin}, each value passed on unchanged. A
    * failure's `operation` names its leg (`system.getCheckin`,
    * `relay.checkin`, `system.postCheckin`). See {@link SystemApi.postCheckin} for the
-   * management actions a backend reply can trigger.
+   * management actions a backend reply can trigger; as there, a result with
+   * `status` `L` drops every cached token of this client before the call
+   * returns. A result of `OK` does not by itself prove that the clock is
+   * set (the `iat` window, OAS 1951-1960); read {@link SystemApi.status} when
+   * it matters.
    *
    * @throws HemUnsupportedError when the client has no check-in relay.
    * @remarks Token scope: none. Introduced in M1.
@@ -847,31 +1135,47 @@ export interface SystemApi {
   checkin(options?: CallOptions): Promise<CheckinResult>;
 
   /**
-   * Device status: liveness, initialisation, clock and self-test fault state.
-   * Works on any device in any state.
+   * Device status: liveness, initialisation, clock and self-test fault
+   * state, the runtime self-test mode, and the key-storage and audit-logger
+   * problems the device reports (see {@link SystemStatus} for the fields the
+   * device sends only in some states). Works on any device in any state,
+   * also uninitialised, busy or in a fault state (OAS 1554-1557), except a
+   * remotely soft-bricked one.
    *
    * Device call: `GET /api/system/status`.
    *
+   * @throws HemRemoteLockError (503) when the device is remotely soft-bricked (OAS 357, 1554-1557).
+   * @throws HemProtocolError when a required field (`ctx`, `uptime`, `temp`, `fls_state`, `cc_mode`; OAS 10011) is missing.
    * @remarks Token scope: none. Introduced in M1.
    */
   status(options?: CallOptions): Promise<SystemStatus>;
 
   /**
    * The device configuration and identity keys: owner, hostname and
-   * address, origin allow-list, option flags, the identity and signing
-   * public keys, and the session key and nonce that a configuration write
-   * with user-key rotation needs. Read-only here; configuration write is a
-   * later milestone.
+   * address, origin allow-list, option flags, the device policy, the
+   * identity and signing public keys, and the session key and nonce that a
+   * user-key rotation needs. Each read mints a new `nonce`, accepted once
+   * within 15 minutes (OAS 2056-2058); `instanceid` exists only on an
+   * initialised device (OAS 10333-10339). Firmware 1.3.x removed `devid`
+   * (OAS 437, 2062-2063): `DeviceConfig` has no such member, a change listed
+   * in docs/MIGRATION-1.0.md. A token is needed in every device state, also
+   * uninitialised (OAS 2048-2049). Change settings with
+   * {@link SystemApi.updateConfig}.
    *
    * Device call: `GET /api/system/config`.
    *
+   * @throws HemProtocolError when a field of the 1.3.1 required list (OAS 10325) is missing.
+   * @throws HemDeviceStateError (409) while a software install or the disk format after provisioning runs (OAS 2054).
    * @remarks Token scope: `system:config`. Introduced in M2.
    */
   config(options?: CallOptions): Promise<DeviceConfig>;
 
   /**
-   * Hardware, firmware and bootloader identity. Compare `fwv` with
-   * `HEM_API_VERSION` to check compatibility.
+   * Hardware, firmware and bootloader identity. {@link SystemApi.checkFirmwareSupport}
+   * reads the firmware version from `fwv` and checks it. The call sends no
+   * token, so an initialised PPA leaves out `sd_csd` / `sd_cid`
+   * (OAS 1635-1637); the release CIDs `fwc` / `blc` exist only on release
+   * builds (OAS 1644-1647).
    *
    * Device call: `GET /api/system/version`.
    *
@@ -880,17 +1184,54 @@ export interface SystemApi {
   version(options?: CallOptions): Promise<SystemVersion>;
 
   /**
-   * Change general device settings: only the given ones are sent, as a
-   * partial update. Changing `storageDisk0Size` **reformats the storage**
-   * (OAS 10651-10657). Dangerous uses of the same endpoint — wipe, user-key rotation,
-   * TLS import, CSR generation — are separate calls and any such field here
-   * is refused with `HemValidationError` before anything is sent.
+   * Check that the device runs firmware this library supports: read
+   * {@link SystemApi.version}, take the version from the
+   * `v<major>.<minor>.<patch>` part of `fwv` (a build suffix such as `-DIAG`
+   * or `-sim` is allowed, OAS 14, 10145-10147) and accept
+   * {@link MIN_FIRMWARE_VERSION} (1.3.0) and newer. A device on firmware
+   * 1.2.x needs release 0.2.1 of this package — or an upgrade, after which
+   * it cannot read its old key storage and must be wiped and initialised
+   * again (OAS 452-463; README, "Supported firmware"). No other call of the
+   * library runs this check; call it once, before a session's real work.
+   * Works in any device state (OAS 1632-1634).
    *
-   * A 400 means at least one setting failed validation and nothing was
-   * changed; the device's JSON body, in the shape of the result, is on
-   * `HemBadRequestError.body`. On a factory-fresh device the call is sent
-   * without a token (the device then expects TLS material; see
-   * {@link SystemApi.importTls}).
+   * Device call: `GET /api/system/version`.
+   *
+   * @throws HemUnsupportedError when the firmware is older than 1.3.0; the message names the found and the required version.
+   * @throws HemProtocolError when `fwv` holds no `v<major>.<minor>.<patch>` version.
+   * @remarks Token scope: none. Introduced in M4.
+   */
+  checkFirmwareSupport(options?: CallOptions): Promise<FirmwareSupport>;
+
+  /**
+   * Change general device settings: only the given ones are sent, as a
+   * partial update. Each setting is checked against the device's own rule
+   * before anything is sent (`user`, `email` 1 to 63 and `origin` 1 to 127
+   * printable ASCII characters, `ctx` 0 to 4 294 967 295, `dosProtectionMode`
+   * 0 to 4, `storageMode` one of {@link STORAGE_MODES}, `storageDisk0Size`
+   * at least 1; OAS 10538-10669) and a value outside it raises
+   * `HemValidationError`. Changing `storageMode`'s Disk1 nibble or
+   * `storageDisk0Size` **re-formats both disks** (OAS 10643-10657).
+   * Dangerous uses of the same endpoint — wipe, user-key rotation, TLS
+   * import, CSR generation — are separate calls and any such field here is
+   * refused with `HemValidationError` before anything is sent; so is the
+   * device policy, which is set once at provisioning (OAS 2237-2241).
+   *
+   * The device validates each field on its own and applies the others when
+   * one fails, without reporting which (OAS 2243-2245, 2257-2263):
+   * `updated: true` means that something changed, **not that every field
+   * was applied** — read the configuration back ({@link SystemApi.config})
+   * when it matters; `updated: false` means nothing changed. Errors carry
+   * the device's `{"updated":false}` body on `body`: 400
+   * (`HemBadRequestError`) a field failed and nothing changed; 409
+   * (`HemDeviceStateError`) another configuration write saved first —
+   * repeat the request — or a software install or disk format runs; 406
+   * (`HemOperationFailedError`) the flash write failed, the old values are
+   * in effect but the next restart may bring the new ones back — read the
+   * configuration back after the next restart (OAS 2264-2268, 2495-2536).
+   * The call works in any fault state (OAS 2163-2168). On a factory-fresh
+   * device the call is sent without a token (the device then expects TLS
+   * material; see {@link SystemApi.importTls}).
    *
    * Device call: `POST /api/system/config`.
    *
@@ -914,9 +1255,10 @@ export interface SystemApi {
   /**
    * Import TLS material: a certificate (chain) alone, which replaces the
    * stored certificate and keeps the device's private key, or a full bundle
-   * (`emp`, `key`, `crt`) that restores TLS on a device that has none. This
-   * is the working way to renew the device certificate — firmware 1.2.2
-   * does not install certificates delivered by check-in. An initialised
+   * (`emp`, `key`, `crt`) that restores TLS on a device that has none. It
+   * is the explicit way to renew the device certificate; on firmware 1.3.1
+   * a certificate delivered by check-in (`newcrt`) replaces the stored one
+   * too (OAS 540-543, 1935-1949). An initialised
    * device serves the new material after a reboot (`rebootRequired`); a
    * factory-fresh device, where the call is sent without a token, starts
    * HTTPS at once. Works on an `http:` client, since a device without TLS
@@ -949,16 +1291,21 @@ export interface SystemApi {
   recoverTls(options?: CallOptions): Promise<TlsImportResult>;
 
   /**
-   * Run the device's full self-test suite synchronously and return its
-   * results and the key-repository statistics. It re-runs every check and
+   * Run the device's self-test suite and return its results and the
+   * key-repository statistics. It re-runs every check — also those that
+   * `cc_mode` disables at runtime, whose failures go only to `flsRaw` — and
    * updates the latched fault state that {@link SystemApi.status} reports;
-   * it takes about 5 seconds on the device, within the default time limit.
-   * The device accepts any token; on a factory-fresh device the call is
-   * sent without one.
+   * the known-answer tests run in the background, and `katBusy` says that
+   * a run was already going (OAS 1704-1718). Firmware 1.2.2 took about 5
+   * seconds per run, within the default time limit. On an initialised
+   * device it needs exactly `system:config` (OAS 1720-1722); on a
+   * factory-fresh device the call is sent without a token.
    *
    * Device call: `GET /api/system/selftest`.
    *
-   * @remarks Token scope: `system:config` (any scope is accepted). Introduced in M3.
+   * @throws HemDeviceStateError (409) when a run is already in progress — retry after a pause; a second call is not queued — or while a software install or disk format runs (OAS 1728-1734, 1787-1791).
+   * @throws HemProtocolError when a field of the 1.3.1 required list (OAS 10194) is missing.
+   * @remarks Token scope: `system:config`. Introduced in M3.
    */
   selftest(options?: CallOptions): Promise<SelftestResult>;
 
@@ -1210,15 +1557,23 @@ export class SystemApiImpl implements SystemApi {
     } catch (error) {
       if (error instanceof HemAbortError || !(error instanceof HemError)) throw error;
       const reachable = !(error instanceof HemUnreachableError || error instanceof HemTimeoutError);
-      return { reachable, initialised: false, selfTestOk: false, clockSet: false, healthy: false, error };
+      // A 503 is a remotely soft-bricked device: reachable, but unusable until a power cycle (OAS 357).
+      const remoteLocked = error instanceof HemRemoteLockError;
+      return { reachable, initialised: false, selfTestOk: false, clockSet: false, keyStorageUsable: false, keyChainBroken: false, loggerOk: false, remoteLocked, healthy: false, error };
     }
     const selfTestOk = status.flsState === 0;
+    // Only a locked key storage makes the device unusable; a broken chain loses some keys, a logger problem none (OAS 10094-10135).
+    const keyStorageUsable = status.defrag === undefined;
     return {
       reachable: true,
       initialised: status.initialised,
       selfTestOk,
       clockSet: status.clockSet,
-      healthy: status.initialised && selfTestOk && status.clockSet,
+      keyStorageUsable,
+      keyChainBroken: status.keyChainBroken,
+      loggerOk: status.logger === undefined,
+      remoteLocked: false,
+      healthy: status.initialised && selfTestOk && status.clockSet && keyStorageUsable,
       status,
     };
   }
@@ -1233,12 +1588,16 @@ export class SystemApiImpl implements SystemApi {
   async postCheckin(checked: string, options?: CallOptions): Promise<CheckinResult> {
     const spec = SYSTEM_CHECKIN_POST;
     const r = await invoke(this.#context, spec, { body: { checked } }, options);
-    return defined<CheckinResult>({
+    const result = defined<CheckinResult>({
       status: readString(spec, r, 'status'),
       newcrt: optional(readString, spec, r, 'newcrt'),
       newfws: optional(readString, spec, r, 'newfws'),
       newuis: optional(readString, spec, r, 'newuis'),
     } as CheckinResult);
+    // implements: REQ-SYS-034 — a lock regenerates the session key, every issued token is dead (OAS 216-221, 1914-1922);
+    // `L` is reported also when nothing ran (OAS 10295-10303), and dropping the cache then costs only a new login.
+    if (result.status === 'L') this.#context.tokens.forgetAll();
+    return result;
   }
 
   // implements: REQ-SYS-007
@@ -1259,6 +1618,9 @@ export class SystemApiImpl implements SystemApi {
     const inited = optional(readBoolean, spec, r, 'inited');
     const tts = optional(readBoolean, spec, r, 'tts');
     const fwUpgrade = optional(readBoolean, spec, r, 'fw_upgrade');
+    // The three fault strings, present only in their states (OAS 10094-10103, 10113-10135); unknown values pass through.
+    const defrag = optional(readString, spec, r, 'defrag');
+    const keystore = optional(readString, spec, r, 'keystore');
     return defined<SystemStatus>({
       initialised: inited !== false,
       clockSet: time !== undefined || ts !== undefined,
@@ -1268,12 +1630,18 @@ export class SystemApiImpl implements SystemApi {
       uptime: readInteger(spec, r, 'uptime'),
       temp: readNumber(spec, r, 'temp'),
       flsState: readInteger(spec, r, 'fls_state'),
+      ccMode: readInteger(spec, r, 'cc_mode'),
       trustedTime: tts !== false,
       fwUpgrade: fwUpgrade === true,
       https: optional(readBoolean, spec, r, 'https'),
       hostname: optional(readString, spec, r, 'hostname'),
       storage: optional(readStringArray, spec, r, 'storage'),
       format: optional(readString, spec, r, 'format'),
+      logger: optional(readString, spec, r, 'logger'),
+      defrag,
+      keystore,
+      keyStorageLocked: defrag === 'service',
+      keyChainBroken: keystore === 'broken',
     } as SystemStatus);
   }
 
@@ -1294,6 +1662,8 @@ export class SystemApiImpl implements SystemApi {
       trustedTime: readBoolean(spec, r, 'trusted_ts'),
       trustedBackend: readBoolean(spec, r, 'trusted_backend'),
       allowKeysearch: readBoolean(spec, r, 'allow_keysearch'),
+      // implements: REQ-SYS-008 — required since 1.3.0, read-only (OAS 10325, 10373-10377); unknown names pass through.
+      policy: Object.freeze(readStringArray(spec, r, 'policy')),
       origin: readString(spec, r, 'origin'),
       ctx: readInteger(spec, r, 'ctx'),
       ip: readString(spec, r, 'ip'),
@@ -1363,10 +1733,13 @@ export class SystemApiImpl implements SystemApi {
         fragmented: readInteger(spec, s, 'fragmented'),
         freeslots: readInteger(spec, s, 'freeslots'),
       },
-      lastSelftestTs: optional(readInteger, spec, r, 'last_selftest_ts'),
-      lastFlsState: optional(readInteger, spec, r, 'last_fls_state'),
-      lastEntropytestTs: optional(readInteger, spec, r, 'last_entropytest_ts'),
-      lastKatTs: optional(readInteger, spec, r, 'last_kat_ts'),
+      lastSelftestTs: readInteger(spec, r, 'last_selftest_ts'),
+      lastFlsState: readInteger(spec, r, 'last_fls_state'),
+      lastEntropytestTs: readInteger(spec, r, 'last_entropytest_ts'),
+      lastKatTs: readInteger(spec, r, 'last_kat_ts'),
+      ccMode: readInteger(spec, r, 'cc_mode'),
+      flsRaw: readInteger(spec, r, 'fls_raw'),
+      selftests: selftestFlags(spec, r),
       katBusy: optional(readBoolean, spec, r, 'kat_busy'),
       seState: optional(readInteger, spec, r, 'se_state'),
     } as SelftestResult);
@@ -1499,12 +1872,34 @@ export class SystemApiImpl implements SystemApi {
       fwv: readString(spec, r, 'fwv'),
       fwk: readBase64(spec, r, 'fwk'),
       fws: readBase64(spec, r, 'fws'),
+      fwc: optional(readString, spec, r, 'fwc'),
       blv: optional(readString, spec, r, 'blv'),
       blk: optional(readBase64, spec, r, 'blk'),
       bls: optional(readBase64, spec, r, 'bls'),
+      blc: optional(readString, spec, r, 'blc'),
       sdCsd: optional(readHex, spec, r, 'sd_csd'),
       sdCid: optional(readHex, spec, r, 'sd_cid'),
       uis: optional(readBase64, spec, r, 'uis'),
     } as SystemVersion);
+  }
+
+  // implements: REQ-SYS-033 — explicit only: no other call sends this check.
+  async checkFirmwareSupport(options?: CallOptions): Promise<FirmwareSupport> {
+    const operation = 'system.checkFirmwareSupport';
+    const version = await this.version(options);
+    const firmware = parseFirmwareVersion(version.fwv);
+    const shown = version.fwv.length > 80 ? `${version.fwv.slice(0, 80)}…` : version.fwv;
+    if (firmware === undefined) {
+      throw new HemProtocolError(`${operation}: cannot read a firmware version from fwv ${JSON.stringify(shown)}`, { operation });
+    }
+    if (!supportedFirmware(firmware)) {
+      const found = `${firmware.major}.${firmware.minor}.${firmware.patch}`;
+      throw new HemUnsupportedError(
+        `${operation}: device firmware ${found} is not supported; this release needs firmware ${MIN_FIRMWARE_VERSION} or newer (release 0.2.1 supports firmware 1.2.2). ` +
+          'A device upgraded from 1.2.2 must be wiped and initialised again: see the README, "Supported firmware"',
+        { operation },
+      );
+    }
+    return { ...version, firmware };
   }
 }

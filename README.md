@@ -287,24 +287,33 @@ const { kid, code } = await hem.auth.waitForPairing(pending); // compare `code` 
 
 ## Checking compatibility with the device firmware
 
-<!-- implements: REQ-API-010, REQ-API-015 -->
+<!-- implements: REQ-API-010, REQ-API-015, REQ-SYS-033 -->
 
 The package exports the API version it was written for, `HEM_API_VERSION`
 (`'1.3.1'`, the `info.version` of the contract). The API has no version
-negotiation; the device reports its firmware through `system.version()`:
+negotiation; the device reports its firmware through `system.version()`,
+and `system.checkFirmwareSupport()` checks it:
 
 ```ts
-import { HEM_API_VERSION } from '@kajtomato/encedo-hem-sdk';
+import { HemUnsupportedError } from '@kajtomato/encedo-hem-sdk';
 
-const { fwv } = await hem.system.version(); // the firmware name from the signed image
-if (!fwv.includes(HEM_API_VERSION)) {
-  console.warn(`HEM firmware "${fwv}" may not match API ${HEM_API_VERSION}`);
+try {
+  const { firmware } = await hem.system.checkFirmwareSupport(); // GET /api/system/version, no token
+  console.log(`firmware ${firmware.major}.${firmware.minor}.${firmware.patch}`);
+} catch (error) {
+  if (!(error instanceof HemUnsupportedError)) throw error;
+  console.error(error.message); // firmware older than 1.3.0: use release 0.2.1, or upgrade (see below)
 }
 ```
 
-`fwv` is the firmware name from the signed image footer; firmware 1.3.1
-calls itself `Encedo nGINE FW v1.3.1` (`APP_NAME`, OAS 14), so the check
-above matches it. A looser check for the `1.3.` series fits as well.
+The check reads the `v<major>.<minor>.<patch>` part of `fwv`, the firmware
+name from the signed image footer (`Encedo nGINE FW v1.3.1`, `APP_NAME`,
+OAS 14; DIAG builds and the virtual HEM append `-DIAG` or `-sim`). It
+accepts `MIN_FIRMWARE_VERSION` (`'1.3.0'`) and newer, raises
+`HemUnsupportedError` naming the found version for anything older, and
+`HemProtocolError` when `fwv` holds no version. No other call runs it —
+the library never probes the version on its own; call it once, before a
+session's real work. It works in any device state, also uninitialised.
 
 **Supported firmware.** Version 1.x of this package supports firmware 1.3.x
 only. Devices that stay on firmware 1.2.2 use 0.2.1, the last release for

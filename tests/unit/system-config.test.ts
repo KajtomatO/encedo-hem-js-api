@@ -1,6 +1,6 @@
-// Config read (M2; 1.3.1 fields since M4): scope, required and optional fields, key material as bytes.
+// Config read (M2; 1.3.1 fields since M4): scope, required and optional fields, key material as bytes, the device policy.
 import { describe, expect, it } from 'vitest';
-import { HemForbiddenError, HemProtocolError } from '../../src/index.js';
+import { DEVICE_POLICY_NAMES, HemForbiddenError, HemProtocolError } from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
 
 const REQUIRED = {
@@ -15,6 +15,7 @@ const REQUIRED = {
   trusted_ts: true,
   trusted_backend: false,
   allow_keysearch: true,
+  policy: [],
   origin: '*',
   ctx: 3,
   ip: '192.168.7.1/24',
@@ -52,6 +53,7 @@ describe('system.config', () => {
       trustedTime: true,
       trustedBackend: false,
       allowKeysearch: true,
+      policy: [],
       origin: '*',
       ctx: 3,
       ip: '192.168.7.1/24',
@@ -60,6 +62,42 @@ describe('system.config', () => {
       spk: Uint8Array.from([7, 8, 9]),
       nonce: Uint8Array.from([10, 11, 12]),
     });
+  });
+
+  // verifies: REQ-SYS-008
+  it('maps the PPA reply example of the reference (OAS 2078-2104): policy, instanceid and the PPA fields, and has no devid member', async () => {
+    const ppa = {
+      iat: 1790000000, uts: 1792900000, instanceid: '378a463a-70a8-4d52-b199-b20cc4b8833c', eid: '2W/AbJwPedopPVrMvEXjxvAgZ2+goyuAly0mQF9ymDs=',
+      eid_sign: 'FgGbp8ddkg5JjxKlt36pUNHKKQQs6W8nU2mM1kVXc2M=', user: 'John Doe', email: 'john@example.com', hostname: 'my.ence.do', dnsd: true,
+      trusted_ts: false, trusted_backend: true, allow_keysearch: false, policy: ['raw_ecdh_enabled'], origin: '*', ctx: 0, ip: '192.168.7.1/24',
+      http_option_hsts: false, http_option_dosprot_mode: 0, genuine_id: '0123a5f61c9e2d4bee', storage_mode: 163, storage_disk0size: 1000000,
+      storage_capacity: 15622140, spk: '6d7ldUTY1tXhp4q131PcUY67rTND1cpUF4uUX1TYKgQ=', nonce: 'oTb3agYAepgb5YB227tu+g1E50fjhIP6NU6NIbIW4u0=',
+    };
+    const fake = loginDevice().on('GET', '/api/system/config', { body: ppa });
+    const config = await loggedInClient(fake).system.config();
+    expect(config).toMatchObject({ policy: ['raw_ecdh_enabled'], instanceid: ppa.instanceid, genuineId: ppa.genuine_id, storageMode: 163, storageDisk0Size: 1000000, storageCapacity: 15622140, trustedBackend: true, allowKeysearch: false });
+    expect(config.eid).toHaveLength(32);
+    expect(config.nonce).toHaveLength(32);
+    expect('devid' in config).toBe(false);
+  });
+
+  // verifies: REQ-SYS-008, REQ-AUTH-031, REQ-API-006
+  it('exposes policy as a read-only list of policy names and passes an unknown name through', async () => {
+    const policy = ['raw_ecdh_enabled', 'pubkey_in_search', 'pubkey_in_list', 'future_policy'];
+    const fake = loginDevice().on('GET', '/api/system/config', { body: { ...REQUIRED, policy } });
+    const config = await loggedInClient(fake).system.config();
+    expect(config.policy).toEqual(policy);
+    expect(Object.isFrozen(config.policy)).toBe(true);
+    const names: readonly string[] = DEVICE_POLICY_NAMES;
+    expect(config.policy.filter((name) => names.includes(name))).toEqual([...DEVICE_POLICY_NAMES]);
+  });
+
+  // verifies: REQ-SYS-008
+  it.each([[null], ['raw_ecdh_enabled'], [[1]], [{}]])('raises HemProtocolError naming policy for %j', async (policy) => {
+    const fake = loginDevice().on('GET', '/api/system/config', { body: { ...REQUIRED, policy } });
+    const error = await loggedInClient(fake).system.config().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemProtocolError);
+    expect((error as Error).message).toContain('"policy"');
   });
 
   // verifies: REQ-SYS-008

@@ -14,7 +14,7 @@ import {
 import { loggedInClient, loginDevice, loginScopes } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 
-const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
+const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 };
 const IMAGE = Uint8Array.from({ length: 1000 }, (_, i) => i % 251);
 const device = (): FakeFetch =>
   loginDevice().always('GET', '/api/system/status', { body: STATUS }).always('POST', '/api/system/upgrade/upload_fw', { status: 200 }).always('POST', '/api/system/upgrade/upload_ui', { status: 200 });

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   type CheckinRelay,
   EncedoCheckinRelay,
+  CHECKIN_STATUSES,
+  type CheckinStatus,
   HemClient,
+  HemDeviceStateError,
   HemError,
   HemProtocolError,
   HemRelayError,
@@ -10,6 +13,7 @@ import {
   HemUnsupportedError,
   HemValidationError,
 } from '../../src/index.js';
+import { loggedInClient, loginDevice, loginScopes } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 
 const CHECK = 'eyJhbGciOiJIUzI1NiJ9.eyJub25jZSI6Ii8rPSJ9.c2ln+/=';
@@ -70,6 +74,74 @@ describe('check-in step 2 (system.postCheckin)', () => {
   it('requires status in the reply', async () => {
     const fake = new FakeFetch().on('POST', '/api/system/checkin', { body: { newcrt: 'OK' } });
     await expect(deviceClient(fake, null).system.postCheckin(CHECKED)).rejects.toThrow(HemProtocolError);
+  });
+
+  // verifies: REQ-SYS-005, REQ-API-006
+  it('reports each of the seven status values of the reference, and passes another string through', async () => {
+    expect([...CHECKIN_STATUSES]).toEqual(['OK', 'L', 'W', 'R', 'B', 'U', '???']);
+    for (const status of [...CHECKIN_STATUSES, 'X-later']) {
+      const fake = new FakeFetch().on('POST', '/api/system/checkin', { body: { status } });
+      const result = await deviceClient(fake, null).system.postCheckin(CHECKED);
+      const typed: CheckinStatus | string = result.status;
+      expect(typed).toBe(status);
+    }
+  });
+
+  // verifies: REQ-SYS-005
+  it('maps the reply example of the reference (OAS 1992-1994) and raises HemDeviceStateError for the busy 409', async () => {
+    const fake = new FakeFetch().on('POST', '/api/system/checkin', { body: { newcrt: 'OK', status: 'OK' } }, { status: 409 });
+    const client = deviceClient(fake, null);
+    expect(await client.system.postCheckin(CHECKED)).toEqual({ status: 'OK', newcrt: 'OK' });
+    await expect(client.system.postCheckin(CHECKED)).rejects.toThrow(HemDeviceStateError);
+  });
+});
+
+describe('a lock check-in empties the token cache', () => {
+  /** A logged-in client whose device answers config reads and the given check-in replies. */
+  const lockDevice = (...statuses: string[]): FakeFetch =>
+    loginDevice()
+      .always('GET', '/api/system/status', { body: { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 } })
+      .always('GET', '/api/system/config/attestation', { body: { genuine: 'tok' } })
+      .always('GET', '/api/system/checkin', { body: { check: CHECK } })
+      .on('POST', '/api/system/checkin', ...statuses.map((status) => ({ body: { status } })));
+
+  // verifies: REQ-SYS-034
+  it('drops every cached token after postCheckin reports L: the next keyed operation logs in again', async () => {
+    const fake = lockDevice('L');
+    const client = loggedInClient(fake);
+    await client.auth.login('system:config');
+    await client.auth.login('keymgmt:list');
+    await client.system.attestation();
+    expect(loginScopes(fake)).toEqual(['system:config', 'keymgmt:list']);
+
+    expect(await client.system.postCheckin(CHECKED)).toEqual({ status: 'L' });
+    await client.system.attestation();
+    await client.auth.login('keymgmt:list');
+    expect(loginScopes(fake)).toEqual(['system:config', 'keymgmt:list', 'system:config', 'keymgmt:list']);
+  });
+
+  // verifies: REQ-SYS-034
+  it('drops every cached token after the one-call check-in returns L, before it returns', async () => {
+    const fake = lockDevice('L');
+    const relay = new MemoryRelay(CHECKED);
+    const client = loggedInClient(fake, { checkinRelay: relay });
+    await client.auth.login('system:config');
+    const result = await client.system.checkin();
+    expect(result.status).toBe('L');
+    // Nothing is cached any more: the next operation needs a login of its own.
+    await client.system.attestation();
+    expect(loginScopes(fake)).toEqual(['system:config', 'system:config']);
+  });
+
+  // verifies: REQ-SYS-034
+  it.each(['OK', 'R', 'B', 'U', 'W', '???', 'l'])('leaves the cache unchanged for status %s', async (status) => {
+    const fake = lockDevice(status, status);
+    const client = loggedInClient(fake, { checkinRelay: new MemoryRelay(CHECKED) });
+    await client.auth.login('system:config');
+    await client.system.postCheckin(CHECKED);
+    await client.system.checkin();
+    await client.system.attestation();
+    expect(loginScopes(fake)).toEqual(['system:config']);
   });
 });
 
@@ -214,7 +286,7 @@ describe('relay requests and the device queue', () => {
     const held = new Promise<void>((resolve) => (release = resolve));
     const device = new FakeFetch().on('GET', '/api/system/status', async () => {
       await held;
-      return { body: { ctx: 0, uptime: 1, temp: 1, fls_state: 0 } };
+      return { body: { ctx: 0, uptime: 1, temp: 1, fls_state: 0, cc_mode: 0 } };
     });
     const cloud = new FakeFetch().on('POST', '/checkin', { body: { checked: CHECKED } });
     const relay = new EncedoCheckinRelay({ fetch: cloud.fetch });

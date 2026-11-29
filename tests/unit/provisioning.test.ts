@@ -31,7 +31,7 @@ const CSR_B64 = bytesToBase64(CSR_DER);
 const TOKEN = fakeToken({ sub: 'U', scope: 'system:config', exp: v.iat + 28800 });
 const CONFIG = { user: 'owner', email: 'o@example.com', hostname: 'my.ence.do', origin: '*', trustedTime: true, trustedBackend: false, allowKeysearch: true };
 /** A system/config reply as the device sends it. */
-const CONFIG_REPLY = { iat: 1, uts: 2, eid: 'AQ==', eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true, trusted_backend: false, allow_keysearch: true, origin: '*', ctx: 0, ip: 'i', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'Aw==', nonce: 'BA==' };
+const CONFIG_REPLY = { iat: 1, uts: 2, eid: 'AQ==', eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true, trusted_backend: false, allow_keysearch: true, policy: [], origin: '*', ctx: 0, ip: 'i', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'Aw==', nonce: 'BA==' };
 const PARAMS: ProvisionParams = { userPassphrase: v.passphrase, masterPassphrase: 'master words here', config: CONFIG };
 
 /** A factory-fresh device with no passphrase configured on the client. */

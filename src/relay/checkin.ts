@@ -1,6 +1,9 @@
 /**
  * Check-in relay: carries the device's check-in token to the Encedo backend
- * and its reply back. Both values are opaque to the library.
+ * and its reply back. Both values are opaque to the library. The reply can
+ * carry a management action (lock, wipe, soft brick), which firmware 1.3.1
+ * runs when its trusted-backend option is on, and a new TLS certificate,
+ * which it installs (OAS 1914-1949); see `system.postCheckin`.
  *
  * @packageDocumentation
  */
@@ -11,6 +14,9 @@ import { type RelayCallOptions, relayFetch, relayRequest, relayStatusError, rela
  * Carries a check-in token from the device to a check-in backend and returns
  * the backend's reply. Implement it to route check-in through your own
  * infrastructure; pass `checkinRelay: null` to the client to disable check-in.
+ * The device accepts a reply only from one of its built-in trusted backend
+ * keys (OAS 1892-1895), so a custom relay forwards to the Encedo backend
+ * rather than answering itself.
  *
  * @since M1
  */

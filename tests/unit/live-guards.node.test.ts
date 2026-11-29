@@ -293,7 +293,7 @@ describe('global setup of the device projects', () => {
   it('after the gate, a module nobody initialised fails the sweep with the init-helper hint', async () => {
     const fake = new FakeFetch()
       .always('GET', '/api/system/version', { body: VERSION_131_SIM })
-      .always('GET', '/api/system/status', { body: { inited: false, ctx: 0, uptime: 3, temp: 30, fls_state: 0 } });
+      .always('GET', '/api/system/status', { body: { inited: false, ctx: 0, uptime: 3, temp: 30, fls_state: 0, cc_mode: 0 } });
     await expect(runGlobalSetup(context({ EHEM_TEST_URL: 'https://test.localhost', EHEM_TEST_PASSPHRASE: 'p' }, 'integration', { fetch: fake.fetch }))).rejects.toThrow(NOT_INITIALISED);
     expect(NOT_INITIALISED).toContain('scripts/playground-init.mjs');
     expect(fake.requests.map((r) => r.path)).toEqual(['/api/system/version', '/api/system/status']);

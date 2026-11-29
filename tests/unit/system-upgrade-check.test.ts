@@ -6,7 +6,7 @@ import { loggedInClient, loginDevice, loginScopes } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 import { advanceUntil, fakeClock, track } from '../support/timers.js';
 
-const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
+const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 };
 const FW = '/api/system/upgrade/check_fw';
 const UI = '/api/system/upgrade/check_ui';
 const device = (): FakeFetch => loginDevice().always('GET', '/api/system/status', { body: STATUS });

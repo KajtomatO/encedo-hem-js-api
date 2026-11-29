@@ -1,22 +1,39 @@
 // Self-test, attestation material and the attestation-certificate write (M3).
 import { describe, expect, it } from 'vitest';
-import { HemDeviceError, HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError } from '../../src/index.js';
+import { HemDeviceError, HemDeviceStateError, HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError } from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 
-const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
+const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 };
 const FRESH = { ...STATUS, inited: false };
-const SELFTEST = { fls_state: 0, selftest_ts: 1700000000, repo_stats: { total: 12, deleted: 1, invalid: 0, fragmented: 2, freeslots: 100 } };
+/** The reply example of OAS 1745-1770 without the optional members. */
+const SELFTEST = {
+  last_selftest_ts: 0,
+  last_fls_state: 0,
+  last_entropytest_ts: 1792922000,
+  last_kat_ts: 1792922000,
+  fls_state: 0,
+  selftest_ts: 1792922400,
+  cc_mode: 0,
+  fls_raw: 0,
+  repo_stats: { total: 12, deleted: 1, invalid: 0, fragmented: 0, freeslots: 240 },
+};
 const device = (): FakeFetch => loginDevice().always('GET', '/api/system/status', { body: STATUS });
 
 describe('system.selftest', () => {
   // verifies: REQ-SYS-027, REQ-AUTH-005
-  it('sends GET /api/system/selftest with scope system:config and maps the required fields', async () => {
+  it('sends GET /api/system/selftest with exactly the scope system:config and maps every required field of 1.3.1', async () => {
     const fake = device().on('GET', '/api/system/selftest', { body: SELFTEST });
     expect(await loggedInClient(fake).system.selftest()).toEqual({
       flsState: 0,
-      selftestTs: 1700000000,
-      repoStats: { total: 12, deleted: 1, invalid: 0, fragmented: 2, freeslots: 100 },
+      selftestTs: 1792922400,
+      lastSelftestTs: 0,
+      lastFlsState: 0,
+      lastEntropytestTs: 1792922000,
+      lastKatTs: 1792922000,
+      ccMode: 0,
+      flsRaw: 0,
+      repoStats: { total: 12, deleted: 1, invalid: 0, fragmented: 0, freeslots: 240 },
     });
     expect(loginScopes(fake)).toEqual(['system:config']);
     const request = fake.requestsTo('GET', '/api/system/selftest')[0];
@@ -25,19 +42,46 @@ describe('system.selftest', () => {
   });
 
   // verifies: REQ-SYS-027
-  it('includes the optional fields when present', async () => {
-    const body = { ...SELFTEST, last_selftest_ts: 1, last_fls_state: 2, last_entropytest_ts: 3, last_kat_ts: 4, kat_busy: true, se_state: 5 };
+  it('includes selftests, kat_busy and se_state when present (the full OAS example)', async () => {
+    const body = { ...SELFTEST, cc_mode: 3, fls_raw: 2, selftests: { kat: false, trng: false, temp: true, integrity: true }, kat_busy: true, se_state: 0 };
     const fake = device().on('GET', '/api/system/selftest', { body });
-    expect(await loggedInClient(fake).system.selftest()).toMatchObject({ lastSelftestTs: 1, lastFlsState: 2, lastEntropytestTs: 3, lastKatTs: 4, katBusy: true, seState: 5 });
+    expect(await loggedInClient(fake).system.selftest()).toMatchObject({ ccMode: 3, flsRaw: 2, selftests: { kat: false, trng: false, temp: true, integrity: true }, katBusy: true, seState: 0 });
   });
 
   // verifies: REQ-SYS-027, REQ-API-006
-  it.each(['fls_state', 'selftest_ts', 'repo_stats', 'repo_stats.freeslots'])('raises HemProtocolError when %s is missing', async (field) => {
+  it('passes a partial selftests object as sent and refuses one that is not an object', async () => {
+    const partial = device().on('GET', '/api/system/selftest', { body: { ...SELFTEST, selftests: { kat: true, future: 1 } } });
+    expect((await loggedInClient(partial).system.selftest()).selftests).toEqual({ kat: true });
+    const wrong = device().on('GET', '/api/system/selftest', { body: { ...SELFTEST, selftests: [true] } });
+    await expect(loggedInClient(wrong).system.selftest()).rejects.toThrow(/"selftests"/);
+  });
+
+  // verifies: REQ-SYS-027, REQ-API-006
+  it.each([
+    'last_selftest_ts',
+    'last_fls_state',
+    'last_entropytest_ts',
+    'last_kat_ts',
+    'fls_state',
+    'selftest_ts',
+    'cc_mode',
+    'fls_raw',
+    'repo_stats',
+    'repo_stats.freeslots',
+  ])('raises HemProtocolError naming %s when it is missing', async (field) => {
     const body: Record<string, unknown> = { ...SELFTEST, repo_stats: { ...SELFTEST.repo_stats } };
     if (field.startsWith('repo_stats.')) delete (body['repo_stats'] as Record<string, unknown>)[field.slice(11)];
     else delete body[field];
     const fake = device().on('GET', '/api/system/selftest', { body });
-    await expect(loggedInClient(fake).system.selftest()).rejects.toThrow(HemProtocolError);
+    const error = await loggedInClient(fake).system.selftest().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemProtocolError);
+    expect((error as Error).message).toContain(`"${field.replace('repo_stats.', '')}"`);
+  });
+
+  // verifies: REQ-SYS-027
+  it('raises HemDeviceStateError for a 409 (a run already in progress, or a busy device)', async () => {
+    const fake = device().on('GET', '/api/system/selftest', { status: 409 });
+    await expect(loggedInClient(fake).system.selftest()).rejects.toThrow(HemDeviceStateError);
   });
 
   // verifies: REQ-SYS-027, REQ-SYS-017

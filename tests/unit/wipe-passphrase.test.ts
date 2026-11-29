@@ -10,7 +10,7 @@ import { loginVector as v, passphraseChangeVector as pc } from '../support/vecto
 
 const CONFIG = {
   iat: 1, uts: 2, eid: pc.eid, eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true,
-  trusted_backend: false, allow_keysearch: true, origin: '*', ctx: 0, ip: '192.168.7.1/24', http_option_hsts: false, http_option_dosprot_mode: 0, spk: pc.spk, nonce: pc.nonce,
+  trusted_backend: false, allow_keysearch: true, policy: [], origin: '*', ctx: 0, ip: '192.168.7.1/24', http_option_hsts: false, http_option_dosprot_mode: 0, spk: pc.spk, nonce: pc.nonce,
 };
 const KEYS = { offset: 0, deleted: 0, total: 0, listed: 0, list: [] };
 

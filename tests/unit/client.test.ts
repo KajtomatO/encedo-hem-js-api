@@ -3,7 +3,7 @@ import { HemClient, HemValidationError } from '../../src/index.js';
 import * as hem from '../../src/index.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 
-const status = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
+const status = { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 };
 
 describe('HemClient construction', () => {
   // verifies: REQ-API-001

@@ -21,7 +21,7 @@ import { SYSTEM_UPLOAD_FIRMWARE } from '../../src/api/system.js';
 import { loggedInClient, loginDevice, operationRequests } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 
-const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
+const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 };
 const KID = '0123456789abcdef0123456789abcdef';
 const IMAGE = Uint8Array.from({ length: 1000 }, (_, i) => i % 251);
 const device = (): FakeFetch => loginDevice().always('GET', '/api/system/status', { body: STATUS });

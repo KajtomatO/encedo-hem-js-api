@@ -159,7 +159,7 @@ describe('public operations', () => {
   // verifies: REQ-AUTH-012
   it('carry no Authorization header while tokens are cached', async () => {
     const fake = device()
-      .always('GET', '/api/system/status', { body: { ctx: 0, uptime: 1, temp: 1, fls_state: 0 } })
+      .always('GET', '/api/system/status', { body: { ctx: 0, uptime: 1, temp: 1, fls_state: 0, cc_mode: 0 } })
       .always('GET', '/api/system/version', { body: { hwv: 'h', fwv: 'f', fwk: 'AA==', fws: 'AA==' } })
       .always('GET', '/api/system/checkin', { body: { check: 'c' } })
       .always('POST', '/api/system/checkin', { body: { status: 'OK' } });
@@ -206,7 +206,7 @@ describe('logout', () => {
   });
 
   it('leaves public calls working', async () => {
-    const fake = device().on('GET', '/api/system/status', { body: { ctx: 0, uptime: 1, temp: 1, fls_state: 0 } });
+    const fake = device().on('GET', '/api/system/status', { body: { ctx: 0, uptime: 1, temp: 1, fls_state: 0, cc_mode: 0 } });
     const client = newClient(fake);
     client.auth.logout();
     await expect(client.system.status()).resolves.toMatchObject({ ctx: 0 });

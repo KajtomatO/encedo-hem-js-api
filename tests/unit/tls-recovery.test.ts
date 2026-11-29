@@ -5,7 +5,7 @@ import { ENCEDO_TLS_REGISTER_URL, EncedoTlsRecoveryRelay, HemRelayError, HemUnsu
 import { loggedInClient, loginDevice, loginScopes } from '../support/device.js';
 import { FakeFetch, type ReplySpec } from '../support/fake-fetch.js';
 
-const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
+const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 };
 const BUNDLE = { emp: 'ZW1w', key: 'aXY=.Y2lwaGVy', crt: 'Y3J0', zzz: 'kept', nested: { a: 1 } };
 
 describe('EncedoTlsRecoveryRelay', () => {

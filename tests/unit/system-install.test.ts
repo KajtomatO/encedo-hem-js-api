@@ -6,7 +6,7 @@ import { contextOf } from '../../src/client.js';
 import { loggedInClient, loginDevice, loginScopes } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 
-const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
+const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 };
 const device = (): FakeFetch => loginDevice().always('GET', '/api/system/status', { body: STATUS });
 const FW = '/api/system/upgrade/install_fw';
 const UI = '/api/system/upgrade/install_ui';

@@ -15,18 +15,18 @@ const NEW_KID = '00112233445566778899aabbccddeeff';
 const IV16 = 'AQEBAQEBAQEBAQEBAQEBAQ==';
 const CONFIG = {
   iat: 1, uts: 2, eid: 'AQ==', eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true,
-  trusted_backend: false, allow_keysearch: true, origin: '*', ctx: 0, ip: '192.168.7.1/24', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=', nonce: 'BA==',
+  trusted_backend: false, allow_keysearch: true, policy: [], origin: '*', ctx: 0, ip: '192.168.7.1/24', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=', nonce: 'BA==',
 };
 const CONFIG_RESULT = {
   createdAt: 1, updatedAt: 2, eid: Uint8Array.from([1]), eidSign: Uint8Array.from([2]), user: 'u', email: 'e', hostname: 'h', dnsd: true,
-  trustedTime: true, trustedBackend: false, allowKeysearch: true, origin: '*', ctx: 0, ip: '192.168.7.1/24', hsts: false, dosProtectionMode: 0,
+  trustedTime: true, trustedBackend: false, allowKeysearch: true, policy: [], origin: '*', ctx: 0, ip: '192.168.7.1/24', hsts: false, dosProtectionMode: 0,
   spk: new Uint8Array(32).fill(1), nonce: Uint8Array.from([4]),
 };
 const EPK = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
 /** Base64 of 32 bytes using `+` and `/`, so the URL-safe form differs. */
 const EPK_SPECIAL = btoa(String.fromCharCode(...new Uint8Array(32).fill(0xfb)));
 const APP_TOKEN = fakeToken({ sub: 'YXBw', exp: v.iat + 900 });
-const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
+const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 };
 /** The cloud bundle the fake TLS-recovery relay returns; it must reach the device verbatim. */
 const BUNDLE = { emp: 'AQ==', key: 'k.k', crt: 'AQI=', extra: 1 };
 const TLS_RECOVERY_RELAY = { obtainBundle: () => Promise.resolve(BUNDLE) };
@@ -35,7 +35,7 @@ const TLS_RECOVERY_RELAY = { obtainBundle: () => Promise.resolve(BUNDLE) };
 const conformanceClient = (fake: FakeFetch, extra: Partial<HemClientOptions> = {}): HemClient => loggedInClient(fake, { tlsRecoveryRelay: TLS_RECOVERY_RELAY, ...extra });
 
 const PROVISION_CONFIG = { user: 'u', email: 'e@x', hostname: 'h', origin: '*', trustedTime: true, trustedBackend: false, allowKeysearch: true };
-const SELFTEST = { fls_state: 0, selftest_ts: 5, repo_stats: { total: 1, deleted: 0, invalid: 0, fragmented: 0, freeslots: 9 } };
+const SELFTEST = { last_selftest_ts: 0, last_fls_state: 0, last_entropytest_ts: 3, last_kat_ts: 4, fls_state: 0, selftest_ts: 5, cc_mode: 0, fls_raw: 0, repo_stats: { total: 1, deleted: 0, invalid: 0, fragmented: 0, freeslots: 9 } };
 const ENTRY = { kid: KID, created: 1, type: 'PKEY,AES256', label: 'k', updated: 2 };
 const ENVELOPE = { offset: 0, deleted: 0, total: 1, listed: 1, list: [ENTRY] };
 const ENTRY_RESULT = { kid: KID, created: 1, label: 'k', updated: 2, type: { raw: 'PKEY,AES256', flags: ['PKEY'], algorithm: 'AES256', unknown: [] } };
@@ -157,7 +157,7 @@ const samples: Record<string, Sample> = {
     run: (c) => c.system.status(),
     path: '/api/system/status',
     body: undefined,
-    result: { initialised: true, clockSet: false, ctx: 0, uptime: 1, temp: 30, flsState: 0, trustedTime: true, fwUpgrade: false },
+    result: { initialised: true, clockSet: false, ctx: 0, uptime: 1, temp: 30, flsState: 0, ccMode: 0, trustedTime: true, fwUpgrade: false, keyStorageLocked: false, keyChainBroken: false },
   },
   'system.version /api/system/version': {
     run: (c) => c.system.version(),
@@ -190,7 +190,7 @@ const samples: Record<string, Sample> = {
     run: (c) => c.system.selftest(),
     path: '/api/system/selftest',
     body: undefined,
-    result: { flsState: 0, selftestTs: 5, repoStats: { total: 1, deleted: 0, invalid: 0, fragmented: 0, freeslots: 9 } },
+    result: { flsState: 0, selftestTs: 5, lastSelftestTs: 0, lastFlsState: 0, lastEntropytestTs: 3, lastKatTs: 4, ccMode: 0, flsRaw: 0, repoStats: { total: 1, deleted: 0, invalid: 0, fragmented: 0, freeslots: 9 } },
   },
   'system.attestation /api/system/config/attestation': {
     run: (c) => c.system.attestation(),

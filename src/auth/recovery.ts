@@ -3,6 +3,14 @@
  * device clock is unset or has drifted, run one check-in (which sets the
  * clock) and try the operation once more.
  *
+ * On firmware 1.3.1 the check-in sets the clock only from an `iat` inside
+ * 1 631 050 000 .. 4 102 444 800, after its reply (OAS 1951-1960), so a
+ * check-in that answers `OK` can leave the clock unset; the retried
+ * operation then fails again and that failure is reported. A check-in whose
+ * result is the lock action `L` drops every cached token
+ * (`system.postCheckin`); the retry then logs in again, which the locked
+ * user account is refused until power-up (OAS 1914-1922).
+ *
  * @packageDocumentation
  */
 import { copyError, HemError } from '../errors.js';

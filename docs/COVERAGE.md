@@ -38,7 +38,7 @@ builds are out of scope (see the end).
 | Operation id | Method and path | Public call | Milestone | Note |
 |---|---|---|---|---|
 | `getSystemStatus` | `GET /api/system/status` | `system.status` | M1 | Also behind `system.health`, and the probe of the factory-fresh token policy. |
-| `getSystemVersion` | `GET /api/system/version` | `system.version` | M1 |  |
+| `getSystemVersion` | `GET /api/system/version` | `system.version` | M1 | Also read by `system.checkFirmwareSupport` (M4). |
 | `getSystemSelftest` | `GET /api/system/selftest` | `system.selftest` | M3 |  |
 | `getSystemCheckin` | `GET /api/system/checkin` | `system.getCheckin` | M1 | Also step 1 of `system.checkin` and of clock recovery. |
 | `postSystemCheckin` | `POST /api/system/checkin` | `system.postCheckin` | M1 | Also step 2 of `system.checkin` and of clock recovery. |

@@ -2,11 +2,11 @@
 // endpoint; the dangerous fields are refused; works on a fresh device and over
 // plain HTTP.
 import { describe, expect, it } from 'vitest';
-import { HemBadRequestError, HemOperationFailedError, HemProtocolError, HemValidationError, TLS_BUNDLE_KEY_LENGTH } from '../../src/index.js';
+import { HemBadRequestError, HemDeviceStateError, HemOperationFailedError, HemProtocolError, HemValidationError, TLS_BUNDLE_KEY_LENGTH } from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 
-const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
+const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 };
 const configDevice = (reply: Parameters<FakeFetch['on']>[2]): FakeFetch =>
   loginDevice().always('GET', '/api/system/status', { body: STATUS }).on('POST', '/api/system/config', reply);
 /** A canonical bundle key: base64 of a 16-byte IV, `.`, base64 of a 64-byte ciphertext (OAS 10440-10447). */
@@ -27,7 +27,7 @@ describe('system.updateConfig', () => {
       hsts: true,
       dosProtectionMode: 2,
       dnsd: false,
-      storageMode: 1,
+      storageMode: 81,
       storageDisk0Size: 4096,
     });
     expect(result).toEqual({ updated: true });
@@ -46,7 +46,7 @@ describe('system.updateConfig', () => {
       http_option_hsts: true,
       http_option_dosprot_mode: 2,
       dnsd: false,
-      storage_mode: 1,
+      storage_mode: 81,
       storage_disk0size: 4096,
     });
   });
@@ -91,6 +91,83 @@ describe('system.updateConfig', () => {
     expect(error).toBeInstanceOf(HemValidationError);
     expect((error as HemValidationError).parameter).toBe(parameter);
     expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-SYS-012, REQ-API-005
+  it.each<[Record<string, unknown>, boolean]>([
+    // user and email: 1..63 printable ASCII (OAS 10561-10570)
+    [{ user: 'u'.repeat(63) }, true],
+    [{ user: 'u'.repeat(64) }, false],
+    [{ user: '' }, false],
+    [{ user: 'tab\there' }, false],
+    [{ user: 'é' }, false],
+    [{ email: 'e'.repeat(63) }, true],
+    [{ email: 'e'.repeat(64) }, false],
+    [{ email: 'line\nbreak' }, false],
+    // origin: 1..127 printable ASCII (OAS 10571-10579)
+    [{ origin: 'o'.repeat(127) }, true],
+    [{ origin: 'o'.repeat(128) }, false],
+    [{ origin: '' }, false],
+    // ctx: uint32 (OAS 10589-10594)
+    [{ ctx: 0 }, true],
+    [{ ctx: 4_294_967_295 }, true],
+    [{ ctx: 4_294_967_296 }, false],
+    // DoS mode 0..4 (OAS 10598-10604)
+    [{ dosProtectionMode: 0 }, true],
+    [{ dosProtectionMode: 4 }, true],
+    [{ dosProtectionMode: 5 }, false],
+    [{ dosProtectionMode: -1 }, false],
+    // storage_mode: one of six (OAS 10643-10650)
+    ...[80, 81, 83, 160, 161, 163].map((storageMode): [Record<string, unknown>, boolean] => [{ storageMode }, true]),
+    [{ storageMode: 0 }, false],
+    [{ storageMode: 82 }, false],
+    [{ storageMode: 0xa2 }, false],
+    [{ storageMode: '81' }, false],
+    // storage_disk0size: at least 1 (OAS 10651-10657)
+    [{ storageDisk0Size: 1 }, true],
+    [{ storageDisk0Size: 0 }, false],
+  ])('checks %j before sending (accepted: %s)', async (settings, accepted) => {
+    const fake = configDevice({ body: { updated: true } });
+    const outcome = await loggedInClient(fake).system.updateConfig(settings as never).catch((e: unknown) => e);
+    const name = Object.keys(settings)[0] as string;
+    if (accepted) {
+      expect(outcome).toEqual({ updated: true });
+      expect(fake.requestsTo('POST', '/api/system/config')).toHaveLength(1);
+    } else {
+      expect(outcome).toBeInstanceOf(HemValidationError);
+      expect((outcome as HemValidationError).parameter).toBe(name);
+      expect(fake.requests).toHaveLength(0);
+    }
+  });
+
+  // verifies: REQ-SYS-012, REQ-API-012
+  it('refuses the device policy, which is set once at provisioning (OAS 2237-2241)', async () => {
+    const fake = configDevice({ body: { updated: true } });
+    const error = await loggedInClient(fake).system.updateConfig({ policy: [] } as never).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('policy');
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-SYS-012, REQ-API-003
+  it.each([
+    [400, HemBadRequestError],
+    [406, HemOperationFailedError],
+    [409, HemDeviceStateError],
+  ] as const)('exposes the {"updated":false} body of a %i on the error (OAS 2495-2536)', async (status, errorClass) => {
+    const fake = configDevice({ status, body: { updated: false } });
+    const error = await loggedInClient(fake).system.updateConfig({ user: 'owner' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(errorClass);
+    expect((error as HemBadRequestError).body).toEqual({ updated: false });
+  });
+
+  // verifies: REQ-SYS-012
+  it('returns updated true or false as the device says: a partial apply is not visible in the result (OAS 2257-2263)', async () => {
+    const fake = configDevice({ body: { updated: true } });
+    fake.on('POST', '/api/system/config', { body: { updated: false } });
+    const client = loggedInClient(fake);
+    expect(await client.system.updateConfig({ user: 'owner', origin: '*' })).toEqual({ updated: true });
+    expect(await client.system.updateConfig({ user: 'owner' })).toEqual({ updated: false });
   });
 
   // verifies: REQ-SYS-012, REQ-API-003

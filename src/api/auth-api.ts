@@ -7,7 +7,7 @@
 import { ApprovalEngine, type ApprovalDetails, type PendingApproval, type WaitOptions } from '../auth/approval.js';
 import { type PairOptions, type PairingOutcome, type PairingWaitOptions, type PendingPairing, PairingEngine } from '../auth/pairing.js';
 import type { PairingRelay } from '../relay/pairing.js';
-import { DEVICE_POLICY_NAMES, type DevicePolicyName, SYSTEM_CONFIG } from './system.js';
+import { DEVICE_POLICY_NAMES, type DevicePolicyName, STORAGE_MODES, type StorageMode, SYSTEM_CONFIG } from './system.js';
 import type { Clock } from '../auth/login.js';
 import type { ClockRecovery } from '../auth/recovery.js';
 import type { ApprovalRelay } from '../relay/approval.js';
@@ -76,18 +76,8 @@ export interface InitChallenge {
   readonly genuine?: string;
 }
 
-/**
- * The storage modes a PPA accepts at provisioning (`storage_mode`,
- * OAS 9626-9633): the low nibble is Disk0 (0x0 hidden, 0x1 read-only, 0x3
- * writable), the high nibble the Disk1 encryption (0x5 CTR, 0xA XTS).
- *
- * @since M4
- */
-// implements: REQ-AUTH-022
-export const STORAGE_MODES = Object.freeze([80, 81, 83, 160, 161, 163] as const);
-
-/** One of the {@link STORAGE_MODES}. */
-export type StorageMode = (typeof STORAGE_MODES)[number];
+// The storage modes (`STORAGE_MODES`, `StorageMode`) are defined with the configuration write in system.ts.
+export { STORAGE_MODES, type StorageMode } from './system.js';
 
 /**
  * Mass-storage settings of a provisioning (PPA): required there, all four
