@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-014
 title: Reserved EXTAID description prefix refused
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 478-483 changes, 4767-4768 create, 4915 update, 5038-5040 import, 5170-5172 derive, 11406-11415 KeymgmtDescr, 11285-11295 pairing descriptions); https://github.com/KajtomatO/encedo-hem-c-api

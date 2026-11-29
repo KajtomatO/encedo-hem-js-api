@@ -1,7 +1,7 @@
 ---
 id: REQ-TEST-011
 title: Live tests assume no device identity beyond what the target reports
-status: approved
+status: verified
 priority: must
 revision: 3
 source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — the same live suite runs on the local virtual HEM, in CI and on the physical 1.3.1 unit); ref/api/hem-api-1.3.1.yaml (OAS 1565-1568 `hostname` in status depends on the `Host` header, 1644-1647 bootloader fields and release CIDs depend on the build, 40-43 factory addresses and host names by build); https://github.com/KajtomatO/encedo-hem-c-api (the same rule and `EHEM_TEST_HOSTNAME` for its 2.0.0)
