@@ -283,6 +283,29 @@ surface is frozen again and only grows within 1.x.
   floor(time / period) or the window), and their errors never carry the
   output. A 409 to TOTP on the device clock names the unset clock. The
   device keeps no OTP replay state: the caller stores the step.
+- **Breaking — post-quantum calls on firmware 1.3.1** (OAS 7006-7795,
+  12430-12777): `crypto.mlkemDecaps` returns `{ alg, sharedSecret }`
+  (`MlkemDecapsulation`; 0.2.1 returned the bare secret), with `alg`
+  checked against the ciphertext's size (the 1.2.2 `alg` defect is fixed).
+  `crypto.mlkemEncaps` and `crypto.mldsaSign` check their replies (the
+  parameter-set name, a 32-byte secret, the ciphertext or signature size of
+  the set) and raise `HemProtocolError` otherwise; the ML-KEM errors never
+  carry the secret. `MldsaSignParams.mode` / `MldsaVerifyParams.mode` select
+  pure ML-DSA, HashML-DSA over a SHA-256 / -384 / -512 digest or external
+  mu (`MLDSA_MODES`, `MldsaMode`), sent only when given; the message length
+  of the mode and a context with `ML-DSA-mu` are checked before sending.
+  The TSDoc states the 400 / 404 / 406 / 409 meanings, implicit rejection,
+  the imported public keys that encapsulation and verification accept, and
+  the device's 30 s ML-DSA lock against the 30 s default timeout.
+- **Added — X-Wing** (OAS 264-268, 7171-7332, 12493-12539):
+  `crypto.xwingEncaps({ kid, extKid })` and
+  `crypto.xwingDecaps({ kid, extKid, ct })` on an `MLKEM768` key and a
+  `CURVE25519` key with the `ECDH` flag, through one token for the scope
+  set {`keymgmt:use:<kid>`, `keymgmt:use:<ext_kid>`} (one login, one
+  approval in mobile mode); they return `MlkemEncapsulation` /
+  `MlkemDecapsulation` with `alg` `X-Wing`. Equal key ids and a ciphertext
+  that is not `XWING_CIPHERTEXT_BYTES` (1120) are refused before sending;
+  `XWING_PUBLIC_KEY_BYTES` (1216) is the size of `pk_M || pk_X`.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

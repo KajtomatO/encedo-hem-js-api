@@ -104,7 +104,7 @@ CryptoApi.hmacVerify	hmacVerify(params:HmacVerifyParams,options?:CallOptions):Pr
 CryptoApi.kdf	kdf(params:KdfParams,options?:CallOptions):Promise<Uint8Array>
 CryptoApi.mldsaSign	mldsaSign(params:MldsaSignParams,options?:CallOptions):Promise<MldsaSignature>
 CryptoApi.mldsaVerify	mldsaVerify(params:MldsaVerifyParams,options?:CallOptions):Promise<boolean>
-CryptoApi.mlkemDecaps	mlkemDecaps(params:MlkemDecapsParams,options?:CallOptions):Promise<Uint8Array>
+CryptoApi.mlkemDecaps	mlkemDecaps(params:MlkemDecapsParams,options?:CallOptions):Promise<MlkemDecapsulation>
 CryptoApi.mlkemEncaps	mlkemEncaps(params:MlkemEncapsParams,options?:CallOptions):Promise<MlkemEncapsulation>
 CryptoApi.otpGenerate	otpGenerate(params:OtpParams,options?:CallOptions):Promise<OtpCode>
 CryptoApi.otpVerify	otpVerify(params:OtpVerifyParams,options?:CallOptions):Promise<OtpVerification>
@@ -113,6 +113,8 @@ CryptoApi.sign	sign(params:SignParams,options?:CallOptions):Promise<Uint8Array>
 CryptoApi.unwrap	unwrap(params:WrapParams,options?:CallOptions):Promise<Uint8Array>
 CryptoApi.verify	verify(params:VerifyParams,options?:CallOptions):Promise<boolean>
 CryptoApi.wrap	wrap(params:WrapParams,options?:CallOptions):Promise<Uint8Array>
+CryptoApi.xwingDecaps	xwingDecaps(params:XwingDecapsParams,options?:CallOptions):Promise<MlkemDecapsulation>
+CryptoApi.xwingEncaps	xwingEncaps(params:XwingEncapsParams,options?:CallOptions):Promise<MlkemEncapsulation>
 CsrResult	export interface CsrResult
 CsrResult.csr	readonly csr:string
 CsrResult.genuine	readonly genuine?:string
@@ -510,12 +512,15 @@ MIN_FIRMWARE_VERSION	export declare const MIN_FIRMWARE_VERSION="1.3.0"
 MIN_HKDF_OUTPUT_BYTES	export declare const MIN_HKDF_OUTPUT_BYTES=16
 MIN_KDF_OUTPUT_BYTES	export declare const MIN_KDF_OUTPUT_BYTES=16
 MIN_OTP_PERIOD_SECONDS	export declare const MIN_OTP_PERIOD_SECONDS=15
+MLDSA_MODES	export declare const MLDSA_MODES:readonly["ML-DSA","HashML-DSA-SHA256","HashML-DSA-SHA384","HashML-DSA-SHA512","ML-DSA-mu"]
 MLDSA_SIGNATURE_BYTES	export declare const MLDSA_SIGNATURE_BYTES:Readonly<{readonly MLDSA44:2420;readonly MLDSA65:3309;readonly MLDSA87:4627;}>
 MLKEM_CIPHERTEXT_BYTES	export declare const MLKEM_CIPHERTEXT_BYTES:Readonly<{readonly MLKEM512:768;readonly MLKEM768:1088;readonly MLKEM1024:1568;}>
 MLKEM_SHARED_SECRET_BYTES	export declare const MLKEM_SHARED_SECRET_BYTES=32
+MldsaMode	export type MldsaMode=(typeof MLDSA_MODES)[number]
 MldsaSignParams	export interface MldsaSignParams
 MldsaSignParams.ctx	ctx?:Uint8Array|undefined
 MldsaSignParams.kid	kid:string
+MldsaSignParams.mode	mode?:MldsaMode|undefined
 MldsaSignParams.msg	msg:Uint8Array
 MldsaSignature	export interface MldsaSignature
 MldsaSignature.alg	readonly alg:string
@@ -525,6 +530,9 @@ MldsaVerifyParams.sign	sign:Uint8Array
 MlkemDecapsParams	export interface MlkemDecapsParams
 MlkemDecapsParams.ct	ct:Uint8Array
 MlkemDecapsParams.kid	kid:string
+MlkemDecapsulation	export interface MlkemDecapsulation
+MlkemDecapsulation.alg	readonly alg:string
+MlkemDecapsulation.sharedSecret	readonly sharedSecret:Uint8Array
 MlkemEncapsParams	export interface MlkemEncapsParams
 MlkemEncapsParams.kid	kid:string
 MlkemEncapsulation	export interface MlkemEncapsulation
@@ -784,4 +792,13 @@ WrapParams.iv	iv?:Uint8Array|undefined
 WrapParams.kid	kid:string
 WrapParams.msg	msg:Uint8Array
 WrapParams.peer	peer?:KeyPeer|undefined
+XWING_CIPHERTEXT_BYTES	export declare const XWING_CIPHERTEXT_BYTES=1120
+XWING_PUBLIC_KEY_BYTES	export declare const XWING_PUBLIC_KEY_BYTES=1216
+XwingDecapsParams	export interface XwingDecapsParams
+XwingDecapsParams.ct	ct:Uint8Array
+XwingDecapsParams.extKid	extKid:string
+XwingDecapsParams.kid	kid:string
+XwingEncapsParams	export interface XwingEncapsParams
+XwingEncapsParams.extKid	extKid:string
+XwingEncapsParams.kid	kid:string
 createNodeFetch	export declare function createNodeFetch(options?:NodeFetchOptions):FetchFunction

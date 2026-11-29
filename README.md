@@ -134,9 +134,13 @@ const digest = await hem.crypto.ecdh({ kid: myX25519Kid, peer: { pubkey: peerPub
 const secret = await hem.crypto.ecdh({ kid: rawModeKid, peer: { pubkey: peerPublicKey } }); // raw: mode ECDH_RAW or the raw_ecdh_enabled policy
 const [encKey, macKey] = await hem.crypto.ecdhHkdf({ kid: myX25519Kid, peer: { pubkey: peerPublicKey }, alg: 'HKDF-SHA2-256', derivations: [{ info: encInfo }, { info: macInfo, length: 64 }] });
 const { sharedSecret, ciphertext: kemCt } = await hem.crypto.mlkemEncaps({ kid: kemKid });
-const sameSecret = await hem.crypto.mlkemDecaps({ kid: kemKid, ct: kemCt });
+const { alg: kemSet, sharedSecret: sameSecret } = await hem.crypto.mlkemDecaps({ kid: kemKid, ct: kemCt }); // 1.0.0: an object, was the bare secret
 const { signature: pq } = await hem.crypto.mldsaSign({ kid: dsaKid, msg });
 const pqOk = await hem.crypto.mldsaVerify({ kid: dsaKid, msg, sign: pq });
+const { signature: hashed } = await hem.crypto.mldsaSign({ kid: dsaKid, msg: sha256Digest, mode: 'HashML-DSA-SHA256' }); // MLDSA_MODES; ML-DSA-mu for long messages
+// X-Wing (ML-KEM-768 + X25519): one token holding both key scopes; a 1120-byte ciphertext.
+const xwing = await hem.crypto.xwingEncaps({ kid: mlkem768Kid, extKid: x25519Kid });
+const { sharedSecret: xwingSecret } = await hem.crypto.xwingDecaps({ kid: mlkem768Kid, extKid: x25519Kid, ct: xwing.ciphertext });
 
 // Random bytes (any valid token), KDF output from an HMAC SHA2 key, HOTP / TOTP on a SHA1 key.
 const nonce = await hem.crypto.random(16);                           // 1..8192 bytes; 32 without a length
@@ -150,6 +154,13 @@ const check = await hem.crypto.otpVerify({ kid: otpKid, mode: 'HOTP', counter: n
   `crypto.otpVerify` returns per key and refuse a step that is not larger
   than the last accepted one; for HOTP continue from that step + 1.
 
+- **ML-DSA runs one operation at a time.** The device waits up to 30 s
+  for its ML-DSA lock, the same as the default request timeout: under
+  concurrent ML-DSA use pass `{ timeoutMs: 65_000 }` or more, and expect
+  `HemDeviceStateError` (409) when the lock is not obtained.
+- **ML-KEM and X-Wing decapsulation never fail on a wrong ciphertext.** A
+  correctly sized but tampered ciphertext gives another secret (implicit
+  rejection); authenticate what you derive from the secret.
 - **Verify operations return `true` or `false` and fail closed.** The
   result is the `verified` field of the device's 200 reply: `true` only for
   `"verified": true`. Every other reply raises — an error status (a missing

@@ -312,6 +312,23 @@ the key id string.
 `listAll` argument as `CallOptions` keeps working; widen it to
 `ListAllKeysOptions` to pass `withPubkey`.
 
+### `CryptoApi.mlkemDecaps` returns `MlkemDecapsulation`
+
+**Done (STEP-M4A-180).** Firmware 1.2.2 put an unrelated string (the token
+scope) into the `alg` field of the decapsulation reply, so 0.2.1 returned
+only the secret, as a bare `Uint8Array`. Firmware 1.3.1 requires `alg` and
+sets it to the key's parameter set (OAS 12486-12491). In 1.0.0
+`crypto.mlkemDecaps` returns `{ alg, sharedSecret }` (the new
+`MlkemDecapsulation`, the shape of `MlkemEncapsulation` without the
+ciphertext), and the reply is checked: `alg` must be the parameter set of
+the ciphertext's size (`MLKEM512` for 768 bytes, `MLKEM768` for 1088,
+`MLKEM1024` for 1568) and the secret 32 bytes, otherwise `HemProtocolError`,
+which never carries the secret. The new `crypto.xwingDecaps` returns the
+same type.
+
+*What to change:* read `.sharedSecret` of the result where you used the
+result itself (`const { sharedSecret } = await hem.crypto.mlkemDecaps(…)`).
+
 ## Changed outcomes
 
 ### Key search: a 404 is an error, no match is the device's empty page
@@ -556,6 +573,39 @@ one — for example `HemNotFoundError` for a missing key, which was `false`
 before, or the `HemDeviceStateError` of a busy ML-DSA lock. A `false` still
 covers a few device-side failures besides a bad signature or MAC (listed in
 each call's TSDoc).
+
+### ML-KEM and ML-DSA: the 1.3.1 key rules and checked replies
+
+**Done (STEP-M4A-180).** On firmware 1.3.1:
+
+- ML-KEM encapsulation accepts any ML-KEM key with a public part, imported
+  public keys and keys of mode `HPKE` included (OAS 7021-7025); a key of
+  another type is 400 (`HemBadRequestError`), an unknown key 404
+  (`HemNotFoundError`), and 406 (`HemOperationFailedError`) is left for a
+  failure of the operation itself. Under 1.2.2 all three were 406. The same
+  holds for decapsulation, which also answers 400 for a ciphertext of a
+  valid size that is not the key's and for keys of mode `HPKE`
+  (OAS 7103-7111, 7145-7158).
+- `crypto.mlkemEncaps` checks the reply: `alg` must be `MLKEM512`,
+  `MLKEM768` or `MLKEM1024`, the secret 32 bytes and the ciphertext the size
+  of `alg`; otherwise `HemProtocolError`, which never carries the secret
+  (0.2.1 returned whatever the device sent).
+- `crypto.mldsaSign` checks the reply: `alg` must be `MLDSA44`, `MLDSA65` or
+  `MLDSA87` and the signature its size (2420, 3309 or 4627 bytes); otherwise
+  `HemProtocolError`. A seed-format key whose regeneration does not get the
+  device's ML-DSA lock within 30 s is 404, and the lock not obtained at the
+  signing step 409 (OAS 7616-7623); with the default 30 s request timeout a
+  waiting call may time out first.
+- `MldsaSignParams.mode` and `MldsaVerifyParams.mode` are new and sent only
+  when given, so the 0.2.1 bodies are unchanged; an unknown mode, a `msg`
+  that does not fit the mode and a context with `ML-DSA-mu` are refused
+  before sending. A `crypto.mldsaVerify` body over 7300 bytes is still
+  refused before sending; its message now names the `HashML-DSA-*` and
+  `ML-DSA-mu` modes, the way to verify a long message.
+
+*What to change:* catch `HemBadRequestError` and `HemNotFoundError` where you
+caught `HemOperationFailedError` for a wrong or missing key; pass a
+`timeoutMs` of at least 65 s to ML-DSA calls under concurrent use.
 
 ### ECDSA signatures are raw `r || s`, not DER
 

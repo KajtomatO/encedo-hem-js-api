@@ -98,12 +98,12 @@ builds are out of scope (see the end).
 | `getCryptoRandom` | `GET /api/crypto/random` | `crypto.random` | M4 | 32 random bytes: `crypto.random()` without a length; one call with `getCryptoRandomN`. |
 | `getCryptoRandomN` | `GET /api/crypto/random/{n}` | `crypto.random` | M4 | 1 to 8192 random bytes: `crypto.random(n)`; one call with `getCryptoRandom`. |
 | `postCryptoPqcMlkemEncaps` | `POST /api/crypto/pqc/mlkem/encaps` | `crypto.mlkemEncaps` | M2 |  |
-| `postCryptoPqcMlkemDecaps` | `POST /api/crypto/pqc/mlkem/decaps` | `crypto.mlkemDecaps` | M2 |  |
-| `postCryptoPqcXwingEncaps` | `POST /api/crypto/pqc/xwing/encaps` | pending (STEP-M4A-180) | M4 | X-Wing encapsulation. |
-| `postCryptoPqcXwingDecaps` | `POST /api/crypto/pqc/xwing/decaps` | pending (STEP-M4A-180) | M4 | X-Wing decapsulation. |
+| `postCryptoPqcMlkemDecaps` | `POST /api/crypto/pqc/mlkem/decaps` | `crypto.mlkemDecaps` | M2 | Returns `{ alg, sharedSecret }` since 1.0.0 (M4). |
+| `postCryptoPqcXwingEncaps` | `POST /api/crypto/pqc/xwing/encaps` | `crypto.xwingEncaps` | M4 | X-Wing (ML-KEM-768 + X25519) to two stored keys; one token holding both key scopes. |
+| `postCryptoPqcXwingDecaps` | `POST /api/crypto/pqc/xwing/decaps` | `crypto.xwingDecaps` | M4 | X-Wing decapsulation of a 1120-byte ciphertext; one token holding both key scopes. |
 | `postCryptoHpkeSeal` | `POST /api/crypto/hpke/seal` | pending (STEP-M4A-190) | M4 | HPKE seal. |
 | `postCryptoHpkeOpen` | `POST /api/crypto/hpke/open` | pending (STEP-M4A-190) | M4 | HPKE open. |
-| `postCryptoPqcMldsaSign` | `POST /api/crypto/pqc/mldsa/sign` | `crypto.mldsaSign` | M2 |  |
+| `postCryptoPqcMldsaSign` | `POST /api/crypto/pqc/mldsa/sign` | `crypto.mldsaSign` | M2 | The `mode` parameter (HashML-DSA, external mu) since 1.0.0 (M4). |
 | `postCryptoPqcMldsaVerify` | `POST /api/crypto/pqc/mldsa/verify` | `crypto.mldsaVerify` | M2 |  |
 
 ## storage (4)
