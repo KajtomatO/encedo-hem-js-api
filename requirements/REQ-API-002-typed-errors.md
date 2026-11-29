@@ -3,7 +3,7 @@ id: REQ-API-002
 title: Typed errors that identify the cause of a failure
 status: needs-reverify
 priority: must
-revision: 7
+revision: 8
 source: start_point G14; ARCHITECTURE.md §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 334-358 status table, 434-435 status clean-up, 157-166 busy, 4627-4630, 5114-5118, 6541-6546)
 depends_on: []
 supersedes: null
@@ -88,7 +88,8 @@ decision 2026-11-29 (standing approval).
       storage still names 406 for those cases until their steps. STEP-M4A-100
       (2026-11-29): the TSDoc of `keys.create`, `get`, `delete`, `import`,
       `list` and `search` states the 1.3.1 meanings; `keys.update` and
-      `keys.derive` follow in STEP-M4A-110 and STEP-M4A-120.
+      `keys.derive` follow in STEP-M4A-110 and STEP-M4A-120. STEP-M4A-110
+      (2026-11-29): `keys.update` states 404, 406 and 409 for 1.3.1.
 - [x] (M1B) 401, 403 and 406 are each provoked on the real device and map as
       specified — firmware 1.2.2 record, kept as history; the 1.3.1 checks
       are the two criteria below. 2026-10-09: a wrong passphrase and a

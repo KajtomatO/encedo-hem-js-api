@@ -231,6 +231,14 @@ cancelled: null
   none) and STEP-M4A-150 lists REQ-API-005 (boxes 1-2, which need the
   2064-byte decrypt / unwrap ciphertext). Both REQs stay `needs-reverify`
   until those steps are done.
+- STEP-M4A-110: `keys.update` is field by field; a call with neither
+  `label` nor `descr` raises `HemValidationError` with `parameter`
+  `'params'` (the whole object, as `system.updateConfig` names
+  `'settings'`); a `null` label or description is refused as invalid,
+  never sent; only the 409 is re-messaged (a 503 keeps its remote-lock
+  message). The virtual HEM keeps an updated key's list position where
+  the reference moves it to the end (D-19, open for M4B); the library
+  documents "do not rely on the list order" and asserts no order.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
