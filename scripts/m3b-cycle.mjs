@@ -126,7 +126,7 @@ async function main() {
     log(`system.checkin: status=${checkin.status} in ${Date.now() - started} ms`);
   }
   const challenge = await fresh.auth.initChallenge();
-  log(`auth.initChallenge: eid=${challenge.eid} spk=${challenge.spk.slice(0, 8)}… jti=${challenge.jti} exp=${challenge.exp} genuine=${challenge.genuine.slice(0, 16)}…`);
+  log(`auth.initChallenge: eid=${challenge.eid} spk=${challenge.spk.slice(0, 8)}… jti=${challenge.jti} exp=${challenge.exp} genuine=${challenge.genuine === undefined ? '(none)' : `${challenge.genuine.slice(0, 16)}…`}`);
 
   const config = {
     user: await ask('user label', defaults.user),
@@ -154,7 +154,7 @@ async function main() {
   }
   const startedInit = Date.now();
   const result = await fresh.auth.provision({ userPassphrase, masterPassphrase, config });
-  log(`auth.provision: ${JSON.stringify(result)} in ${Date.now() - startedInit} ms`);
+  log(`auth.provision: ${JSON.stringify({ ...result, csr: result.csr === undefined ? undefined : `${result.csr.length} bytes of DER` })} in ${Date.now() - startedInit} ms`);
   status = await waitForDevice(deviceUrl);
   if (result.rebootRequired) log('the device asked for a reboot (network or storage settings); reboot it when the cycle is over');
 

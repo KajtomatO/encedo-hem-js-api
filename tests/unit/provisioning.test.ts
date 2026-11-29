@@ -19,7 +19,7 @@ import {
   STORAGE_MODES,
   type ProvisionParams,
 } from '../../src/index.js';
-import { loggedInClient, loginScopes } from '../support/device.js';
+import { loggedInClient, loginDevice, loginScopes } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 import { claimsOf, fakeToken, vectorChallenge } from '../support/login.js';
 import { loginVector as v } from '../support/vectors.js';
@@ -30,6 +30,8 @@ const CSR_DER = Uint8Array.from([0x30, 0x82, 0x01, 0x7c, 0x30, 0x82, 0x01, 0x21,
 const CSR_B64 = bytesToBase64(CSR_DER);
 const TOKEN = fakeToken({ sub: 'U', scope: 'system:config', exp: v.iat + 28800 });
 const CONFIG = { user: 'owner', email: 'o@example.com', hostname: 'my.ence.do', origin: '*', trustedTime: true, trustedBackend: false, allowKeysearch: true };
+/** A system/config reply as the device sends it. */
+const CONFIG_REPLY = { iat: 1, uts: 2, eid: 'AQ==', eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true, trusted_backend: false, allow_keysearch: true, origin: '*', ctx: 0, ip: 'i', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'Aw==', nonce: 'BA==' };
 const PARAMS: ProvisionParams = { userPassphrase: v.passphrase, masterPassphrase: 'master words here', config: CONFIG };
 
 /** A factory-fresh device with no passphrase configured on the client. */
@@ -159,7 +161,7 @@ describe('auth.provision', () => {
 
   // verifies: REQ-AUTH-022
   it('caches the returned token under system:config: the next configuration call sends it without a login', async () => {
-    const fake = device().on('GET', '/api/system/config', { status: 200, body: { iat: 1, uts: 2, eid: 'AQ==', eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true, trusted_backend: false, allow_keysearch: true, origin: '*', ctx: 0, ip: 'i', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'Aw==', nonce: 'BA==' } });
+    const fake = device().on('GET', '/api/system/config', { status: 200, body: CONFIG_REPLY });
     const client = freshClient(fake);
     await client.auth.provision(PARAMS);
     expect(contextOf(client).tokens.has('system:config')).toBe(true);
@@ -170,11 +172,17 @@ describe('auth.provision', () => {
 
   // verifies: REQ-AUTH-022
   it('resolves for a reply without token: tokenIssued false, nothing cached, the next call logs in', async () => {
-    const fake = new FakeFetch().on('GET', '/api/auth/init', { body: CHALLENGE }).on('POST', '/api/auth/init', { body: { instanceid: 'uuid-1' } });
-    const client = freshClient(fake);
+    const fake = loginDevice()
+      .on('GET', '/api/auth/init', { body: CHALLENGE })
+      .on('POST', '/api/auth/init', { body: { instanceid: 'uuid-1' } })
+      .on('GET', '/api/system/config', { status: 200, body: CONFIG_REPLY });
+    const client = loggedInClient(fake);
     const result = await client.auth.provision(PARAMS);
     expect(result).toEqual({ instanceid: 'uuid-1', tokenIssued: false });
     expect(contextOf(client).tokens.has('system:config')).toBe(false);
+    expect(fake.requestsTo('POST', '/api/auth/token')).toHaveLength(0);
+    await client.system.config();
+    expect(loginScopes(fake)).toEqual(['system:config']);
   });
 
   // verifies: REQ-AUTH-022, REQ-API-002
