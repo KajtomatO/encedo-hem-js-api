@@ -3,7 +3,7 @@ id: REQ-AUTH-006
 title: Requested token lifetime
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point G11; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 231, 484-489, 741-768, 9474-9493 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-002", "REQ-API-005"]
 supersedes: null
@@ -71,8 +71,9 @@ so. Re-approved: user decision 2026-11-29 (standing approval).
       docs/FW-1.3.1-DIFFERENCES.md. — STEP-M4A-070 (2026-11-29), run
       20261129T055827Z, hem-playground f475f49, both policy legs: default `exp
       − iat` 28 800 (`tests/integration/login-session.test.ts`); a raw login
-      for 86 400 s issued 43 200 s, and 43 200 s through the client issued 43
-      200 s (`tests/integration/scopes.test.ts`); no difference from the
+      for 86 400 s issued 43 200 s (`tests/integration/scopes.test.ts`); 43
+      200 s through the client issued 43 200 s
+      (`tests/integration/login-session.test.ts`); no difference from the
       contract.
 - [ ] (M4B) on the physical 1.3.1 device the default lifetime yields
       `exp − iat` = 28 800 in the issued token.
