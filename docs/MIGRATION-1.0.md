@@ -429,9 +429,14 @@ setting; on the development branch `user` was limited to 32 characters and
 
 `ConfigUpdate.storageMode` is typed `StorageMode` (one of `STORAGE_MODES`,
 80, 81, 83, 160, 161, 163) and refused otherwise; `ctx` is checked as a
-whole number up to 4 294 967 295 and `storageDisk0Size` as at least 1
+whole number from 0 to 2 147 483 647 and `storageDisk0Size` as at least 1
 (OAS 10589-10594, 10643-10657) — **done (STEP-M4A-080)**; the device does
 not apply a field that breaks its rule and does not say so (OAS 2243-2245).
+The `ctx` limit is lower than the uint32 the device stores and reads back:
+its JSON parser clamps a written value beyond the int32 range to
+2 147 483 647 and answers success (OAS 10589-10594), so a larger `ctx` is now
+refused with `HemValidationError` instead of being stored wrong. A `ctx`
+above 2 147 483 647 read from `config()` cannot be written back as it is.
 
 *What to change:* nothing for valid values; a `user` of 33 to 63 characters
 is now sent. Pass a storage mode from `STORAGE_MODES`.

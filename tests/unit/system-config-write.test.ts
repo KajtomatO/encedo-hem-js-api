@@ -108,10 +108,12 @@ describe('system.updateConfig', () => {
     [{ origin: 'o'.repeat(127) }, true],
     [{ origin: 'o'.repeat(128) }, false],
     [{ origin: '' }, false],
-    // ctx: uint32 (OAS 10589-10594)
+    // ctx: stored as uint32, but the JSON parser clamps beyond int32 (OAS 10589-10594)
     [{ ctx: 0 }, true],
-    [{ ctx: 4_294_967_295 }, true],
-    [{ ctx: 4_294_967_296 }, false],
+    [{ ctx: 2_147_483_647 }, true],
+    [{ ctx: 2_147_483_648 }, false],
+    [{ ctx: 4_294_967_295 }, false],
+    [{ ctx: -1 }, false],
     // DoS mode 0..4 (OAS 10598-10604)
     [{ dosProtectionMode: 0 }, true],
     [{ dosProtectionMode: 4 }, true],

@@ -16,12 +16,16 @@ export interface SeenRequest {
 /**
  * The device transport, wrapped: records each request (path, bearer present)
  * and keeps the raw `policy` member of the last configuration reply, so a
- * test can compare `DeviceConfig.policy` with what the device sent.
+ * test can compare `DeviceConfig.policy` with what the device sent, and the
+ * member names of the last status reply, for the record of fields the
+ * library does not map.
  */
 export class RequestRecorder {
   readonly requests: SeenRequest[] = [];
   /** The `policy` member of the last `GET /api/system/config` reply, as sent. */
   rawPolicy: unknown;
+  /** The member names of the last 200 `GET /api/system/status` reply, sorted, as sent (the parser drops unknown members). */
+  statusFields: readonly string[] | undefined;
   readonly fetch: FetchFunction;
 
   constructor(inner: FetchFunction = deviceTransport()) {
@@ -33,6 +37,9 @@ export class RequestRecorder {
       const response = await inner(input, init);
       if (method === 'GET' && path === '/api/system/config' && response.status === 200) {
         this.rawPolicy = ((await response.clone().json()) as { policy?: unknown }).policy;
+      }
+      if (method === 'GET' && path === '/api/system/status' && response.status === 200) {
+        this.statusFields = Object.keys((await response.clone().json()) as Record<string, unknown>).sort();
       }
       return response;
     };

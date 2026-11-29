@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Initialise a fresh local virtual-HEM module for the live suites, through the
-// library's own provisioning: guard → version → status → check-in → provision
+// library's own provisioning: guard → version → status and health → check-in →
+// clock read back → provision
 // with the leg's policy → wait for the disk format → read the policy back.
 //
 // Usage: npm run build && node scripts/playground-init.mjs --policy none|all|<name,name,…>
@@ -13,9 +14,12 @@
 // Exit 0: initialised and the policy read back equals the requested one.
 // Exit 2: refused before any request (hosted, not the run's own loopback module)
 //         or after the version read (not firmware 1.3.x of the virtual HEM).
-// Exit 1: anything else — an initialised module ("not a fresh module"), a failed
-//         check-in, provisioning or format wait, or a policy that differs.
-// Prints findings only (fwv, clock, timings, policy), never a passphrase or token.
+// Exit 1: anything else — an initialised module ("not a fresh module"), a fresh
+//         module not reported initialised false and healthy false, a failed
+//         check-in or a clock still not set after it, provisioning or format
+//         wait, or a policy that differs.
+// Prints findings only (fwv, status reply field names, health facts, clock,
+// timings, policy), never a passphrase or token.
 //
 // implements: REQ-TEST-012 — the guard runs before the first request; an initialised module is refused.
 // implements: REQ-TEST-014 — the policy is an argument, provisioned and read back.
@@ -70,10 +74,16 @@ async function main() {
   const caFile = process.env.EHEM_TEST_CACERT;
   const transport = caFile ? createNodeFetch({ ca: readFileSync(caFile) }) : createNodeFetch();
   let proofs = 0;
+  /** The member names of the last 200 status reply, as the module sent them (the parser drops unknown members). */
+  let statusFields = [];
   const fetch = async (input, init) => {
     const path = new URL(input).pathname;
     if (init.method === 'POST' && path === '/api/auth/token') proofs += 1;
-    return transport(input, init);
+    const response = await transport(input, init);
+    if ((init.method ?? 'GET') === 'GET' && path === '/api/system/status' && response.status === 200) {
+      statusFields = Object.keys(await response.clone().json()).sort();
+    }
+    return response;
   };
   const client = (extra = {}) => new HemClient({ url, fetch, timeoutMs: 60_000, ...extra });
 
@@ -87,6 +97,14 @@ async function main() {
   const status = await fresh.system.status();
   say(`status: initialised ${status.initialised}, clock ${status.clockSet ? 'set' : 'not set'}, uptime ${status.uptime} s`);
   if (status.initialised) stop(1, 'not a fresh module: it is initialised already (start a new one with scripts/playground.sh down && scripts/playground.sh up)');
+  say(`status reply fields of the fresh module: ${JSON.stringify(statusFields)}`);
+  // The health facts of the freshly created module (REQ-SYS-003): not initialised, so not healthy.
+  const health = await fresh.system.health();
+  say(
+    `health of the fresh module: reachable ${health.reachable}, initialised ${health.initialised}, selfTestOk ${health.selfTestOk}, clockSet ${health.clockSet}, ` +
+      `keyStorageUsable ${health.keyStorageUsable}, keyChainBroken ${health.keyChainBroken}, loggerOk ${health.loggerOk}, remoteLocked ${health.remoteLocked}, healthy ${health.healthy}`,
+  );
+  if (health.initialised !== false || health.healthy !== false) stop(1, 'the fresh module does not report initialised false and healthy false');
 
   // (4) The clock: a fresh module refuses auth/init with 403 until a check-in has set it (OAS 863-866).
   if (!status.clockSet) {
@@ -103,6 +121,11 @@ async function main() {
     } catch (error) {
       stop(1, `the check-in through api.encedo.com failed: ${describeError(error)}`);
     }
+    // The clock after the check-in (REQ-SYS-005): the next status reports it set.
+    const after = await fresh.system.status();
+    say(`status after the check-in: clock ${after.clockSet ? 'set' : 'not set'}, initialised ${after.initialised}`);
+    say(`status reply fields after the check-in: ${JSON.stringify(statusFields)}`);
+    if (!after.clockSet) stop(1, 'the clock is still not set after the check-in');
   }
 
   // (5) Provisioning with the leg's policy.

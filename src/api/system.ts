@@ -342,8 +342,13 @@ export const STORAGE_MODES = Object.freeze([80, 81, 83, 160, 161, 163] as const)
 /** One of the {@link STORAGE_MODES}. */
 export type StorageMode = (typeof STORAGE_MODES)[number];
 
-/** Largest context number the device stores (`ctx`, a uint32; OAS 10589-10594). */
-const MAX_CTX = 4_294_967_295;
+/**
+ * Largest context number a write can set (`ctx`). The device stores a uint32,
+ * but its JSON parser clamps any value beyond the int32 range to 2 147 483 647
+ * and still answers success (OAS 10589-10594), so a larger value would be
+ * stored wrong without notice; the read side stays uint32.
+ */
+const MAX_CTX = 2_147_483_647;
 
 /**
  * General device settings that {@link SystemApi.updateConfig} can change.
@@ -367,7 +372,12 @@ export interface ConfigUpdate {
   trustedBackend?: boolean | undefined;
   /** Whether key search is allowed (`allow_keysearch`). */
   allowKeysearch?: boolean | undefined;
-  /** Context number, a whole number from 0 to 4 294 967 295 (`ctx`, OAS 10589-10594). */
+  /**
+   * Context number, a whole number from 0 to 2 147 483 647 (`ctx`). The device
+   * stores a uint32, but its JSON parser clamps a written value beyond the
+   * int32 range to 2 147 483 647 (OAS 10589-10594), so a larger value is
+   * refused here; {@link DeviceConfig.ctx} can still read back up to 4 294 967 295.
+   */
   ctx?: number | undefined;
   /** HTTP Strict Transport Security option (`http_option_hsts`). */
   hsts?: boolean | undefined;
@@ -1207,7 +1217,8 @@ export interface SystemApi {
    * Change general device settings: only the given ones are sent, as a
    * partial update. Each setting is checked against the device's own rule
    * before anything is sent (`user`, `email` 1 to 63 and `origin` 1 to 127
-   * printable ASCII characters, `ctx` 0 to 4 294 967 295, `dosProtectionMode`
+   * printable ASCII characters, `ctx` 0 to 2 147 483 647 (the device's
+   * JSON parser clamps a larger value, OAS 10589-10594), `dosProtectionMode`
    * 0 to 4, `storageMode` one of {@link STORAGE_MODES}, `storageDisk0Size`
    * at least 1; OAS 10538-10669) and a value outside it raises
    * `HemValidationError`. Changing `storageMode`'s Disk1 nibble or

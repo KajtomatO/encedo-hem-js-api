@@ -71,6 +71,6 @@ approval).
 - [x] Live on the local virtual HEM: the status of a freshly created
       (uninitialised) module and of the initialised module parse; the
       responses are recorded in `docs/FW-1.3.1-DIFFERENCES.md`, with any
-      field the module omits or adds compared with [OAS] 10008-10135. — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: the init helper parsed the fresh module's status; `tests/integration/system.test.ts` the initialised one, `tests/disposable/10-wipe-reinit.test.ts` the one after the wipe; fields recorded in `docs/FW-1.3.1-DIFFERENCES.md` (run of STEP-M4A-080): nothing beyond the schema.
+      field the module omits or adds compared with [OAS] 10008-10135. — STEP-M4A-080 (2026-11-29): run 20261129T071600Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: the raw reply field names logged and the reply parsed for the fresh module (`scripts/playground-init.mjs`, before and after its check-in), the initialised one (`tests/integration/system.test.ts`) and the one after the wipe (`tests/disposable/10-wipe-reinit.test.ts`); recorded in `docs/FW-1.3.1-DIFFERENCES.md` (run of STEP-M4A-080): nothing beyond the schema in any state.
 - [ ] (M4B) the status of the physical unit after its upgrade to 1.3.1 is
       recorded and parses, before and after initialisation.

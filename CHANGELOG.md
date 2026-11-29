@@ -122,7 +122,8 @@ surface is frozen again and only grows within 1.x.
   (`CHECKIN_STATUSES`, still any string); the check-in TSDoc lists the 1.3.1
   actions. `SelftestResult` (development branch) requires the 1.3.1 fields
   and adds `ccMode`, `flsRaw` and `selftests`; `system.updateConfig` checks
-  `ctx` (uint32), `storageMode` (`StorageMode`) and `storageDisk0Size`
+  `ctx` (0 to 2 147 483 647: the device clamps a larger written value,
+  OAS 10589-10594), `storageMode` (`StorageMode`) and `storageDisk0Size`
   (at least 1) and documents the 1.3.1 save rule.
 - **Changed — a lock check-in empties the token cache** (OAS 216-221,
   1914-1922): when `system.postCheckin` or `system.checkin` reports `L`,

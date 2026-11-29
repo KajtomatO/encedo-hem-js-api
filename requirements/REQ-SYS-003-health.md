@@ -59,7 +59,7 @@ decision 2026-11-29 (standing approval).
       (tests/attended/power-cycle.test.ts).
 - [x] Live on the local virtual HEM: an initialised module with its clock
       set reports healthy; a freshly created (uninitialised) module reports
-      initialised false and healthy false. — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: healthy on the initialised module (`tests/integration/system.test.ts`); initialised false, healthy false on the module after its classic wipe, which is not initialised like a fresh one (`tests/disposable/10-wipe-reinit.test.ts`).
+      initialised false and healthy false. — STEP-M4A-080 (2026-11-29): run 20261129T071600Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: healthy on the initialised module (`tests/integration/system.test.ts`); the freshly created module reported reachable true, initialised false, healthy false (the init helper `scripts/playground-init.mjs` stops unless it does); the same after the classic wipe (`tests/disposable/10-wipe-reinit.test.ts`).
 - [ ] (M4B) the physical unit on 1.3.1 reports healthy after initialisation
       and check-in; with the unit unplugged the call reports unreachable
       within the time limit.

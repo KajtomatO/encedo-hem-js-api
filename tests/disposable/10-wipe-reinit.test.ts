@@ -57,6 +57,7 @@ describeDisposable('classic wipe and re-initialisation of the run’s own module
     const status = await client.system.status();
     // The whole parsed status is the run's record of the uninitialised reply (REQ-SYS-001; docs/FW-1.3.1-DIFFERENCES.md).
     log('status before init (parsed)', status);
+    log('status before init reply fields', recording.statusFields);
     expect(status.initialised).toBe(false);
     expect(status.ccMode).toBeTypeOf('number');
     expect(status.keyStorageLocked).toBe(false);
@@ -102,6 +103,7 @@ describeDisposable('classic wipe and re-initialisation of the run’s own module
     // The check-in of a module that is not initialised sets its clock (REQ-SYS-005).
     const after = await client.system.status();
     log('clock after the check-in', { clockSet: after.clockSet });
+    log('status after the check-in reply fields', recorder.statusFields);
     expect(after.clockSet).toBe(true);
     const challenge = await client.auth.initChallenge();
     log('init challenge after the check-in', { fields: Object.keys(challenge), genuine: challenge.genuine === undefined ? 'absent' : `${challenge.genuine.length} characters` });

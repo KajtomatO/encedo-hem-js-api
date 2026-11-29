@@ -155,10 +155,10 @@ cancelled: null
   `loggerOk` and `remoteLocked`; without a status every fact is `false`
   (also `keyChainBroken`). `SystemStatus` carries `keyStorageLocked` only for
   `defrag: "service"` and `keyChainBroken` only for `keystore: "broken"`, and
-  passes the raw strings through. REQ-SYS-003's live box was ticked with a
-  module that is not initialised after its classic wipe (the disposable
-  suite), not a freshly created one; the init helper parses the fresh
-  module's status but does not call `health()`.
+  passes the raw strings through. (At review the init helper was extended
+  to call `health()` on the freshly created module and to read the status
+  after its check-in, so the live boxes of REQ-SYS-003 and REQ-SYS-005 now
+  rest on a fresh module, run `20261129T071600Z`; nothing to decide.)
 - STEP-M4A-080: `ConfigUpdate.storageMode` is typed `StorageMode` (the
   constant moved from `auth-api.ts` to `system.ts`, same exports);
   `DeviceConfig.policy` and `SystemStatus.logger` / `CheckinResult.status`
@@ -166,6 +166,15 @@ cancelled: null
   `SelftestFlags` members are optional (the reference lists no required
   members). `system.status()` requires `cc_mode` as the reference does, so
   it fails with `HemProtocolError` on a 1.2.2 device (migration notes).
+- STEP-M4A-080: `updateConfig` checks `ctx` as 0..2 147 483 647, not
+  0..4294967295 as REQ-SYS-012's statement says: the reference says the
+  device's JSON parser clamps a written value beyond the int32 range
+  (OAS 10589-10594; the same int32 clamp for the check-in `iat`,
+  OAS 1955-1957), so 2 147 483 648 and above would be stored as
+  2 147 483 647 with `updated: true`. The read side (`DeviceConfig.ctx`)
+  stays uint32. REQ-SYS-012's statement needs the amended range (Claude
+  does not change a REQ statement); the alternative is the REQ's range and
+  a value that is silently stored wrong.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

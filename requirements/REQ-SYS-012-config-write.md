@@ -60,7 +60,7 @@ both disks [OAS] 10643-10657. Introduced in M3; revised in M4 for firmware
       `HemValidationError` and nothing is sent (unit test per field,
       boundary values included: `user` of 63 characters accepted, 64
       refused, a non-printable character refused, `storage_disk0size` 0
-      refused). — STEP-M4A-080 (2026-11-29): `tests/unit/system-config-write.test.ts` (per field with boundaries).
+      refused). — STEP-M4A-080 (2026-11-29): `tests/unit/system-config-write.test.ts` (per field with boundaries). `ctx` is checked as 0..2147483647, narrower than the statement: the device's JSON parser clamps a written value beyond int32 ([OAS] 10589-10594); the statement's range is on the STEP-M4A-290 review list for the user.
 - [x] The TSDoc states the 1.3.1 save rule (`updated:true` does not mean
       every field was applied — read the configuration back), the 409
       "repeat the request", the 406 "read back after the next restart", and

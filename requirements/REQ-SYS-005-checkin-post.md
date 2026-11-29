@@ -76,7 +76,7 @@ revised in M4 for firmware 1.3.1 — re-approved: user decision 2026-11-29
       fast, §6 quirk 17) and read the right time afterwards.
 - [x] Live on the local virtual HEM (through `api.encedo.com`): a check-in
       of a freshly created module answers `status` `OK` and the next status
-      reports the clock as set. — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: the init helper's check-in of the fresh module answered `OK` and provisioning then passed; after the wipe the check-in answered `OK` and status reported the clock set (`tests/disposable/10-wipe-reinit.test.ts`).
+      reports the clock as set. — STEP-M4A-080 (2026-11-29): run 20261129T071600Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: the init helper's check-in of the freshly created module answered `OK` and the next status reported the clock set (`scripts/playground-init.mjs` stops unless it does); the same after the wipe (`tests/disposable/10-wipe-reinit.test.ts`).
 - [ ] (M4B) on the physical unit after its upgrade a check-in answers
       `status` `OK` and sets the clock; whether `newcrt` is delivered and
       answered `OK` is recorded.

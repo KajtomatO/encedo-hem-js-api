@@ -76,22 +76,30 @@ evidence; the rows above marked "observed" were seen in this run.
 
 ### Run of STEP-M4A-080 — 2026-11-29
 
-`npm run live:local -- --policy both` (run `20261129T064916Z`), the same
-pin `f475f49f0d85c915977a7e0544720f994b75ea17`: both legs passed —
+`npm run live:local -- --policy both` (run `20261129T064916Z`, repeated
+after the review as run `20261129T071600Z` with the raw status fields of
+every state logged), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17`: both legs passed —
 integration 17 files, 71 tests passed (10 todo of later steps), disposable 4
 files, 11 tests. The system replies against OAS 10008-10420:
 
-- **Status, fresh module** (init helper, before any check-in): parsed by the
-  library with `cc_mode` required; initialised false, clock not set.
+- **Status, fresh module** (init helper, before any check-in): the fields
+  `cc_mode`, `ctx`, `fls_state`, `inited` (false), `storage`, `temp`, `tts`,
+  `uptime` — no `ts` / `time` (clock not set), no `hostname`, `format`,
+  `https`, `logger`, `defrag`, `keystore`; nothing beyond the schema.
+  `health()` reachable, initialised false, clock not set, healthy false.
+  After the check-in (`OK`) the same fields plus `ts` and `time`: the clock
+  is set.
 - **Status, initialised module** over HTTPS by host name: the fields
   `cc_mode`, `ctx`, `fls_state`, `format` (`done`), `storage`
   (`["8388607:-","22727677:-"]`), `temp`, `time`, `ts`, `uptime` — no
   `hostname` (the `Host` header starts with it, OAS 1565-1568), no
   `inited`, `https`, `tts`, `logger`, `defrag`, `keystore`; nothing beyond
   the schema.
-- **Status, not initialised** (after the classic wipe): `inited: false`,
-  `tts: false`, `cc_mode` 0, `storage` as above, no `ts` / `time`, no
-  `format`; `health()` reachable, initialised false, healthy false.
+- **Status, not initialised** (after the classic wipe): the same fields as
+  the fresh module (`cc_mode` 0, `inited: false`, `tts: false`, no `ts` /
+  `time`, no `format`), nothing beyond the schema; `health()` reachable,
+  initialised false, healthy false; after the check-in `ts` and `time` too.
 - **Version:** `fwv` `Encedo nGINE FW v1.3.1-sim` (the compatibility check
   parses 1.3.1), the bootloader group and `uis`, no release CIDs (D-06);
   `fwk` equals `blk`, not the check-in `aud` (D-16).
