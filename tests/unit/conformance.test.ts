@@ -255,6 +255,12 @@ const samples: Record<string, Sample> = {
     body: undefined,
     result: PAGE_RESULT,
   },
+  'keys.list /api/keymgmt/list/{offset}/{limit}/pubkey': {
+    run: (c) => c.keys.list({ offset: 3, withPubkey: true }),
+    path: '/api/keymgmt/list/3/15/pubkey',
+    body: undefined,
+    result: PAGE_RESULT,
+  },
   'keys.search /api/keymgmt/search': {
     run: (c) => c.keys.search({ descr: Uint8Array.from([1, 2, 3]), match: 'prefix' }),
     path: '/api/keymgmt/search',

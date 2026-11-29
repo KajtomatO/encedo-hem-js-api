@@ -130,14 +130,18 @@ export type { BodySource, CallOptions, FetchFunction } from './transport/transpo
 export { createNodeFetch } from './transport/node-https.js';
 export type { NodeFetchOptions } from './transport/node-https.js';
 export type {
+  CreatedKey,
   CreateKeyParams,
+  CreateKeyWithRecordParams,
   DeriveKeyParams,
+  DeriveKeyWithRecordParams,
   DescriptionMatch,
   ImportKeyParams,
   KeyDetails,
   KeyEntry,
   KeyPage,
   KeysApi,
+  ListAllKeysOptions,
   ListKeysParams,
   SearchKeysParams,
   UpdateKeyParams,

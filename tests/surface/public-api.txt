@@ -88,6 +88,11 @@ CreateKeyParams.descr	descr?:Uint8Array|undefined
 CreateKeyParams.label	label:string
 CreateKeyParams.mode	mode?:KeyMode|undefined
 CreateKeyParams.type	type:KeyType
+CreateKeyWithRecordParams	export interface CreateKeyWithRecordParams extends CreateKeyParams
+CreateKeyWithRecordParams.returnPubkey	returnPubkey?:boolean|undefined
+CreatedKey	export interface CreatedKey
+CreatedKey.kid	readonly kid:string
+CreatedKey.record	readonly record?:KeyDetails
 CryptoApi	export interface CryptoApi
 CryptoApi.decrypt	decrypt(params:DecryptParams,options?:CallOptions):Promise<Uint8Array>
 CryptoApi.ecdh	ecdh(params:EcdhParams,options?:CallOptions):Promise<Uint8Array>
@@ -129,6 +134,8 @@ DeriveKeyParams.label	label:string
 DeriveKeyParams.mode	mode?:KeyMode|undefined
 DeriveKeyParams.peer	peer?:KeyPeer|undefined
 DeriveKeyParams.type	type:DerivableKeyType
+DeriveKeyWithRecordParams	export interface DeriveKeyWithRecordParams extends DeriveKeyParams
+DeriveKeyWithRecordParams.returnPubkey	returnPubkey?:boolean|undefined
 DescriptionMatch	export type DescriptionMatch='prefix'|'suffix'|'contains'
 DeviceConfig	export interface DeviceConfig
 DeviceConfig.allowKeysearch	readonly allowKeysearch:boolean
@@ -390,6 +397,7 @@ KeyEntry.created	readonly created:number
 KeyEntry.descr	readonly descr?:Uint8Array
 KeyEntry.kid	readonly kid:string
 KeyEntry.label	readonly label:string
+KeyEntry.pubkey	readonly pubkey?:Uint8Array
 KeyEntry.type	readonly type:KeyTypeInfo
 KeyEntry.updated	readonly updated:number
 KeyFlag	export type KeyFlag=(typeof KEY_FLAGS)[number]
@@ -410,18 +418,23 @@ KeyTypeInfo.raw	readonly raw:string
 KeyTypeInfo.unknown	readonly unknown:readonly string[]
 KeysApi	export interface KeysApi
 KeysApi.create	create(params:CreateKeyParams,options?:CallOptions):Promise<string>
+KeysApi.createWithRecord	createWithRecord(params:CreateKeyWithRecordParams,options?:CallOptions):Promise<CreatedKey>
 KeysApi.delete	delete(kid:string,options?:CallOptions):Promise<void>
 KeysApi.derive	derive(params:DeriveKeyParams,options?:CallOptions):Promise<string>
+KeysApi.deriveWithRecord	deriveWithRecord(params:DeriveKeyWithRecordParams,options?:CallOptions):Promise<CreatedKey>
 KeysApi.findByDescription	findByDescription(descr:Uint8Array,options?:CallOptions):Promise<KeyEntry[]>
 KeysApi.get	get(kid:string,options?:CallOptions):Promise<KeyDetails>
 KeysApi.import	import(params:ImportKeyParams,options?:CallOptions):Promise<string>
 KeysApi.list	list(params?:ListKeysParams,options?:CallOptions):Promise<KeyPage>
-KeysApi.listAll	listAll(options?:CallOptions):Promise<KeyEntry[]>
+KeysApi.listAll	listAll(options?:ListAllKeysOptions):Promise<KeyEntry[]>
 KeysApi.search	search(params:SearchKeysParams,options?:CallOptions):Promise<KeyPage>
 KeysApi.update	update(params:UpdateKeyParams,options?:CallOptions):Promise<void>
+ListAllKeysOptions	export interface ListAllKeysOptions extends CallOptions
+ListAllKeysOptions.withPubkey	withPubkey?:boolean|undefined
 ListKeysParams	export interface ListKeysParams
 ListKeysParams.count	count?:number|undefined
 ListKeysParams.offset	offset?:number|undefined
+ListKeysParams.withPubkey	withPubkey?:boolean|undefined
 ListLogsParams	export interface ListLogsParams
 ListLogsParams.offset	offset?:number|undefined
 LogFile	export interface LogFile
@@ -568,7 +581,10 @@ SearchKeysParams	export interface SearchKeysParams
 SearchKeysParams.descr	descr:Uint8Array
 SearchKeysParams.limit	limit?:number|undefined
 SearchKeysParams.match	match?:DescriptionMatch|undefined
+SearchKeysParams.mode	mode?:KeyMode|undefined
 SearchKeysParams.offset	offset?:number|undefined
+SearchKeysParams.returnPubkey	returnPubkey?:boolean|undefined
+SearchKeysParams.type	type?:KeyType|undefined
 SelftestFlags	export interface SelftestFlags
 SelftestFlags.integrity	readonly integrity?:boolean
 SelftestFlags.kat	readonly kat?:boolean

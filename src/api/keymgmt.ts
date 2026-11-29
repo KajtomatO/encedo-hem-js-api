@@ -1,6 +1,7 @@
 /**
  * Key-management bindings: create and get; list and search; delete (M1);
- * update, import and derive (M2).
+ * update, import and derive (M2); the listing with public keys, the search
+ * filters and the record-returning create and derive (M4).
  *
  * @packageDocumentation
  */
@@ -69,6 +70,10 @@ export const KEY_LIST: OperationSpec = {
 export const KEY_LIST_OFFSET: OperationSpec = { ...KEY_LIST, path: '/api/keymgmt/list/{offset}' };
 
 export const KEY_LIST_PAGE: OperationSpec = { ...KEY_LIST, path: '/api/keymgmt/list/{offset}/{limit}' };
+
+/** The listing with public keys (OAS 4331-4409): scope `keymgmt:list`, HTTPS only. */
+// implements: REQ-KEY-010
+export const KEY_LIST_PUBKEY: OperationSpec = { ...KEY_LIST, path: '/api/keymgmt/list/{offset}/{limit}/pubkey' };
 
 export const KEY_SEARCH: OperationSpec = {
   name: 'keys.search',
@@ -155,6 +160,15 @@ export interface KeyEntry {
   readonly updated: number;
   /** Description, when the key has one. */
   readonly descr?: Uint8Array;
+  /**
+   * Public key, when the device sent one: only in a listing with
+   * `withPubkey` under the device policy `pubkey_in_list`, or a search with
+   * `returnPubkey` under `pubkey_in_search` (OAS 4337-4347, 4455-4459).
+   * Only asymmetric keys and imported public keys with a stored public part
+   * get one (format of {@link KeyDetails.pubkey}); `GENERIC_DER` records and
+   * symmetric keys never.
+   */
+  readonly pubkey?: Uint8Array;
 }
 
 /**
@@ -195,6 +209,21 @@ export interface ListKeysParams {
   offset?: number | undefined;
   /** Page size from 1 to 15; default 15. */
   count?: number | undefined;
+  /**
+   * Ask for the public keys: `GET /api/keymgmt/list/{offset}/{limit}/pubkey`
+   * (offset default 0, limit `count` or 15). Honoured only with the device
+   * policy `pubkey_in_list`; without it the device answers as without the
+   * option (OAS 4343-4347). With public keys a page ends after 3 ML-KEM /
+   * ML-DSA public keys, so `listed` may be smaller than the page size
+   * (OAS 4349-4351).
+   */
+  withPubkey?: boolean | undefined;
+}
+
+/** Options of {@link KeysApi.listAll}: the call options plus the public-key request of {@link ListKeysParams.withPubkey}. */
+export interface ListAllKeysOptions extends CallOptions {
+  /** List with public keys (`/pubkey` pages, policy `pubkey_in_list`); see {@link ListKeysParams.withPubkey}. */
+  withPubkey?: boolean | undefined;
 }
 
 /** How a search needle is matched against key descriptions. */
@@ -210,6 +239,27 @@ export interface SearchKeysParams {
   offset?: number | undefined;
   /** Page size from 1 to 15; default 15. */
   limit?: number | undefined;
+  /**
+   * Only keys of this exact type (one of the 24 {@link KEY_TYPES}; the
+   * system type `GENERIC_DER` cannot be a filter, OAS 4427-4433, 11460-11466).
+   * Sent as `type` when given.
+   */
+  type?: KeyType | undefined;
+  /**
+   * Only keys that carry every usage flag of this mode (one of the six
+   * {@link KEY_MODES}, sent as `mode` when given; OAS 4427-4431, 11453-11459):
+   * `ECDH` also matches `ECDH,ExDSA` and `ECDH_RAW` keys, `ExDSA` every
+   * signing key, `ECDH_RAW` and `ECDH_RAW,ExDSA` only keys with the
+   * `ECDH_RAW` flag, `HPKE` only HPKE keys. A filter that fits nothing gives
+   * an empty page.
+   */
+  mode?: KeyMode | undefined;
+  /**
+   * Ask for the public keys of the matches (sent as `return_pubkey: true`).
+   * Honoured only with the device policy `pubkey_in_search`; silently
+   * ignored otherwise (OAS 4455-4459, 11467-11473).
+   */
+  returnPubkey?: boolean | undefined;
 }
 
 function validateOffset(value: unknown, max: number, parameter = 'offset'): number {
@@ -223,6 +273,12 @@ function validatePageSize(value: unknown, parameter: string): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > MAX_PAGE_SIZE) {
     throw new HemValidationError(`Invalid ${parameter}: must be a whole number from 1 to ${MAX_PAGE_SIZE}`, { parameter });
   }
+  return value;
+}
+
+function validateFlag(value: unknown, parameter: string): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') throw new HemValidationError(`Invalid ${parameter}: must be a boolean`, { parameter });
   return value;
 }
 
@@ -286,6 +342,8 @@ function readPage(spec: OperationSpec, r: ResponseObject): KeyPage {
       }
     }
     const descr = optional(readBase64, spec, entry, 'descr');
+    // implements: REQ-KEY-010, REQ-KEY-012 — `pubkey` only with /pubkey or return_pubkey and the matching policy (OAS 4337-4347, 4455-4459).
+    const pubkey = optional(readBase64, spec, entry, 'pubkey');
     return {
       kid: readKid(spec, entry),
       type: parseKeyType(readString(spec, entry, 'type')),
@@ -293,6 +351,7 @@ function readPage(spec: OperationSpec, r: ResponseObject): KeyPage {
       created: readInteger(spec, entry, 'created'),
       updated: readInteger(spec, entry, 'updated'),
       ...(descr === undefined ? {} : { descr }),
+      ...(pubkey === undefined ? {} : { pubkey }),
     };
   });
   return {
@@ -402,6 +461,35 @@ export interface DeriveKeyParams {
   hkdfSalt?: Uint8Array | undefined;
 }
 
+/** Parameters of {@link KeysApi.createWithRecord}: those of {@link KeysApi.create} plus the public-key request. */
+export interface CreateKeyWithRecordParams extends CreateKeyParams {
+  /** Ask for the public key of an asymmetric key in the record (sent as `return_pubkey: true`, OAS 11504-11507); no device policy is needed. */
+  returnPubkey?: boolean | undefined;
+}
+
+/** Parameters of {@link KeysApi.deriveWithRecord}: those of {@link KeysApi.derive} plus the public-key request. */
+export interface DeriveKeyWithRecordParams extends DeriveKeyParams {
+  /** Ask for the public key of an asymmetric target in the record (sent as `return_pubkey: true`, OAS 11637-11640); no device policy is needed. */
+  returnPubkey?: boolean | undefined;
+}
+
+/**
+ * The result of {@link KeysApi.createWithRecord} and
+ * {@link KeysApi.deriveWithRecord}: the new key id and the stored record the
+ * device read back (OAS 11388-11395).
+ */
+export interface CreatedKey {
+  /** Key id of the new key, 32 lower-case hex characters. */
+  readonly kid: string;
+  /**
+   * The stored record, parsed as {@link KeysApi.get} parses it (`pubkey` only
+   * when asked for and the key is asymmetric). Absent when the device's
+   * read-back from flash failed and it answered with the key id only: the
+   * key is stored all the same (OAS 4823-4826, 5225-5229).
+   */
+  readonly record?: KeyDetails;
+}
+
 /**
  * A key record as returned by {@link KeysApi.get} (OAS 4546-4566,
  * 11218-11308). Only `updated` is required; the other fields are read when
@@ -434,6 +522,46 @@ export function readKid(spec: OperationSpec, object: ResponseObject, field = 'ki
   const kid = readString(spec, object, field);
   if (!/^[0-9a-fA-F]{32}$/.test(kid)) throw new HemProtocolError(`${spec.name}: response field "${field}" is not a 32-hex-character key id`, { operation: spec.name });
   return kid.toLowerCase();
+}
+
+/** Fields of a stored record (`KeyObject`, OAS 11218-11308) besides `kid`. */
+const RECORD_FIELDS = ['created', 'type', 'label', 'descr', 'updated', 'pubkey', 'der'] as const;
+
+/** Map a stored record as get returns it (OAS 4546-4566): `updated` required, the other fields when sent. */
+// implements: REQ-KEY-002, REQ-KEY-013
+function readDetails(spec: OperationSpec, r: ResponseObject): KeyDetails {
+  const details: { -readonly [K in keyof KeyDetails]: KeyDetails[K] } = { updated: readInteger(spec, r, 'updated') };
+  const created = optional(readInteger, spec, r, 'created');
+  if (created !== undefined) details.created = created;
+  const type = optional(readString, spec, r, 'type');
+  if (type !== undefined) details.type = parseKeyType(type);
+  const label = optional(readString, spec, r, 'label');
+  if (label !== undefined) details.label = label;
+  const descr = optional(readBase64, spec, r, 'descr');
+  if (descr !== undefined) details.descr = descr;
+  const pubkey = optional(readBase64, spec, r, 'pubkey');
+  if (pubkey !== undefined) details.pubkey = pubkey;
+  const der = optional(readBase64, spec, r, 'der');
+  if (der !== undefined) details.der = der;
+  return details;
+}
+
+/**
+ * The result of a create or derive reply (`KeymgmtCreateReply`, OAS
+ * 11388-11395): the key id, and the record when the reply carries any record
+ * field — a `kid`-only reply (failed read-back, OAS 4823-4826) has none.
+ * A record that cannot be parsed raises `HemProtocolError` naming the stored
+ * key id.
+ */
+// implements: REQ-KEY-013
+function readCreated(spec: OperationSpec, r: ResponseObject, kid: string): CreatedKey {
+  if (!RECORD_FIELDS.some((field) => r[field] !== undefined && r[field] !== null)) return { kid };
+  try {
+    return { kid, record: readDetails(spec, r) };
+  } catch (error) {
+    if (error instanceof HemProtocolError) throw copyError(error, {}, `${error.message} (the key ${kid} is stored)`);
+    throw error;
+  }
 }
 
 /** `client.keys`: the device's key repository. Every call needs an `https:` device URL. */
@@ -472,6 +600,23 @@ export interface KeysApi {
    * @remarks Token scope: `keymgmt:gen`. Introduced in M1.
    */
   create(params: CreateKeyParams, options?: CallOptions): Promise<string>;
+
+  /**
+   * Generate a key as {@link KeysApi.create} does — the same parameters,
+   * validation, flags and errors — and return its key id together with the
+   * stored record the device reads back from flash: `created`, `type`,
+   * `label`, `descr`, `updated`, in the form of {@link KeysApi.get}
+   * (OAS 4823-4838, 11388-11395). With `returnPubkey` the request carries
+   * `return_pubkey: true` and the record of an asymmetric key holds its
+   * public key, so no get is needed for it; no device policy is involved
+   * (OAS 11504-11507). When the read-back fails the device answers with the
+   * key id only: the key is stored and the result has no `record`.
+   *
+   * Device call: `POST /api/keymgmt/create`. HTTPS only.
+   *
+   * @remarks Token scope: `keymgmt:gen`. Introduced in M4.
+   */
+  createWithRecord(params: CreateKeyWithRecordParams, options?: CallOptions): Promise<CreatedKey>;
 
   /**
    * Read one key record: its creation and update times, type (the flag form
@@ -647,6 +792,24 @@ export interface KeysApi {
   derive(params: DeriveKeyParams, options?: CallOptions): Promise<string>;
 
   /**
+   * Derive a key as {@link KeysApi.derive} does — the same parameters,
+   * validation, derivation and errors — and return its key id together with
+   * the stored record the device reads back: `created`, `type`, `label`,
+   * `descr`, `updated`, in the form of {@link KeysApi.get}
+   * (OAS 5225-5239, 11388-11395). With `returnPubkey` the request carries
+   * `return_pubkey: true` and the record of an asymmetric target holds its
+   * public key; a symmetric target never has one (OAS 11637-11640). When
+   * the read-back fails the device answers with the key id only: the key is
+   * stored and the result has no `record`.
+   *
+   * Device call: `POST /api/keymgmt/derive`. HTTPS only.
+   *
+   * @remarks Token scope: `keymgmt:gen` (the device also accepts
+   * `keymgmt:derive`, OAS 5174-5176). Introduced in M4.
+   */
+  deriveWithRecord(params: DeriveKeyWithRecordParams, options?: CallOptions): Promise<CreatedKey>;
+
+  /**
    * One page of the key storage, at most 15 records, in storage (write)
    * order, oldest first; an update moves a record to the end. Besides the
    * caller's keys and imported keys the listing holds the device's TLS key
@@ -659,10 +822,25 @@ export interface KeysApi {
    * failure raises `HemDeviceError` (500); a busy or uninitialised device
    * `HemDeviceStateError` (409).
    *
-   * Device calls: `GET /api/keymgmt/list`, `/list/{offset}` or
-   * `/list/{offset}/{limit}`, chosen from the parameters. HTTPS only.
+   * With `withPubkey` the call asks for the public keys
+   * (`/list/{offset}/{limit}/pubkey`, OAS 4331-4351): every asymmetric key
+   * or imported public key with a stored public part also carries `pubkey`
+   * (generated pairs and imported keys of the ECC, X25519 / X448, Ed25519 /
+   * Ed448, ML-KEM and ML-DSA types); `GENERIC_DER` records never do (read
+   * them with {@link KeysApi.get}) and symmetric keys have none. The device
+   * honours the option only with its policy `pubkey_in_list`, set once at
+   * provisioning; without it the reply is the plain listing, a normal page
+   * without public keys. The library does not probe the policy: read
+   * `system.config().policy` to know it. With public keys a page ends after
+   * 3 ML-KEM / ML-DSA public keys, so `listed` can be smaller than the page
+   * size; continue from `offset + listed` ({@link KeysApi.listAll} does).
    *
-   * @remarks Token scope: `keymgmt:list`. Introduced in M1.
+   * Device calls: `GET /api/keymgmt/list`, `/list/{offset}`,
+   * `/list/{offset}/{limit}` or `/list/{offset}/{limit}/pubkey`, chosen from
+   * the parameters. HTTPS only.
+   *
+   * @remarks Token scope: `keymgmt:list`. Introduced in M1. The public-key
+   * listing was added in M4.
    */
   list(params?: ListKeysParams, options?: CallOptions): Promise<KeyPage>;
 
@@ -671,11 +849,15 @@ export interface KeysApi {
    * starts at the previous `offset + listed`; the walk stops when a page
    * uses no slot (`listed` 0) or `offset + listed` reaches `total` — never
    * merely because a page is short, and an unreadable record neither ends
-   * the walk nor makes a record appear twice (OAS 4149-4152).
+   * the walk nor makes a record appear twice (OAS 4149-4152). With
+   * `withPubkey` every page is a public-key listing (see
+   * {@link KeysApi.list}); a page cut short after 3 ML-KEM / ML-DSA public
+   * keys neither ends the walk nor repeats a record (OAS 4349-4351).
    *
-   * @remarks Token scope: `keymgmt:list`. Introduced in M1.
+   * @remarks Token scope: `keymgmt:list`. Introduced in M1. `withPubkey` was
+   * added in M4.
    */
-  listAll(options?: CallOptions): Promise<KeyEntry[]>;
+  listAll(options?: ListAllKeysOptions): Promise<KeyEntry[]>;
 
   /**
    * Find keys by their description. The pattern (1 to 128 bytes) is sent as
@@ -692,9 +874,28 @@ export interface KeysApi {
    * anonymous prefix search (no token) is not used: the library always
    * authenticates.
    *
+   * Filters (firmware 1.3.1, OAS 4427-4433): `type` keeps only keys of that
+   * exact type; `mode` keeps the keys that carry every flag it lists —
+   * `ECDH` also matches `ECDH,ExDSA` and `ECDH_RAW` keys, while `ECDH_RAW`
+   * and `ECDH_RAW,ExDSA` match only keys with the `ECDH_RAW` flag. Both can
+   * be combined; a filter that fits nothing gives an empty page. A `type`
+   * outside the 24 {@link KEY_TYPES} (`GENERIC_DER` included) or a `mode`
+   * outside the six {@link KEY_MODES} raises `HemValidationError` before
+   * sending.
+   *
+   * With `returnPubkey` (sent as `return_pubkey: true`) each asymmetric
+   * match with a stored public part carries `pubkey`, but only when the
+   * device policy `pubkey_in_search` is on; otherwise the option is
+   * silently ignored and the page has no public keys. `GENERIC_DER` records
+   * never get one. With public keys a page ends after 3 ML-KEM / ML-DSA
+   * keys, so `listed` can be smaller than the limit; continue from
+   * `offset + listed` (OAS 4453-4460). The library does not probe the
+   * policy: read `system.config().policy` to know it.
+   *
    * Device call: `POST /api/keymgmt/search`. HTTPS only.
    *
-   * @remarks Token scope: `keymgmt:search`. Introduced in M1.
+   * @remarks Token scope: `keymgmt:search`. Introduced in M1. The filters
+   * and `returnPubkey` were added in M4.
    */
   search(params: SearchKeysParams, options?: CallOptions): Promise<KeyPage>;
 
@@ -721,6 +922,17 @@ export class KeysApiImpl implements KeysApi {
 
   // implements: REQ-KEY-001
   async create(params: CreateKeyParams, options?: CallOptions): Promise<string> {
+    return readKid(KEY_CREATE, await this.#create(params, false, options));
+  }
+
+  // implements: REQ-KEY-013
+  async createWithRecord(params: CreateKeyWithRecordParams, options?: CallOptions): Promise<CreatedKey> {
+    const r = await this.#create(params, validateFlag(params?.returnPubkey, 'returnPubkey'), options);
+    return readCreated(KEY_CREATE, r, readKid(KEY_CREATE, r));
+  }
+
+  // implements: REQ-KEY-001, REQ-KEY-013
+  async #create(params: CreateKeyParams, returnPubkey: boolean, options: CallOptions | undefined): Promise<ResponseObject> {
     const label = validateLabel(params?.label);
     if (!(KEY_TYPES as readonly string[]).includes(params.type)) {
       throw new HemValidationError(`Invalid type: must be one of ${KEY_TYPES.join(', ')}`, { parameter: 'type' });
@@ -730,8 +942,9 @@ export class KeysApiImpl implements KeysApi {
     if (mode !== undefined) body['mode'] = mode;
     const descr = validateKeyDescription(params.descr);
     if (descr !== undefined) body['descr'] = bytesToBase64(descr);
-    const r = await invoke(this.#context, KEY_CREATE, { body }, options);
-    return readKid(KEY_CREATE, r);
+    // OAS 11504-11507: `true` adds pubkey to the reply; sent only when asked for.
+    if (returnPubkey) body['return_pubkey'] = true;
+    return invoke(this.#context, KEY_CREATE, { body }, options);
   }
 
   // implements: REQ-KEY-002
@@ -743,20 +956,7 @@ export class KeysApiImpl implements KeysApi {
       () => invoke(this.#context, spec, { params: { kid: id } }, options),
       'a storage read error (the record fails its CRC or its key material does not import, the repository is not ready, or the walk could not reach the key id)',
     );
-    const details: { -readonly [K in keyof KeyDetails]: KeyDetails[K] } = { updated: readInteger(spec, r, 'updated') };
-    const created = optional(readInteger, spec, r, 'created');
-    if (created !== undefined) details.created = created;
-    const type = optional(readString, spec, r, 'type');
-    if (type !== undefined) details.type = parseKeyType(type);
-    const label = optional(readString, spec, r, 'label');
-    if (label !== undefined) details.label = label;
-    const descr = optional(readBase64, spec, r, 'descr');
-    if (descr !== undefined) details.descr = descr;
-    const pubkey = optional(readBase64, spec, r, 'pubkey');
-    if (pubkey !== undefined) details.pubkey = pubkey;
-    const der = optional(readBase64, spec, r, 'der');
-    if (der !== undefined) details.der = der;
-    return details;
+    return readDetails(spec, r);
   }
 
   // implements: REQ-KEY-007
@@ -831,8 +1031,19 @@ export class KeysApiImpl implements KeysApi {
     }
   }
 
-  // implements: REQ-KEY-009, REQ-KEY-014
+  // implements: REQ-KEY-009
   async derive(params: DeriveKeyParams, options?: CallOptions): Promise<string> {
+    return (await this.#derive(params, false, options)).kid;
+  }
+
+  // implements: REQ-KEY-013
+  async deriveWithRecord(params: DeriveKeyWithRecordParams, options?: CallOptions): Promise<CreatedKey> {
+    const { r, kid } = await this.#derive(params, validateFlag(params?.returnPubkey, 'returnPubkey'), options);
+    return readCreated(KEY_DERIVE, r, kid);
+  }
+
+  // implements: REQ-KEY-009, REQ-KEY-013, REQ-KEY-014
+  async #derive(params: DeriveKeyParams, returnPubkey: boolean, options: CallOptions | undefined): Promise<{ r: ResponseObject; kid: string }> {
     // The checks follow the device's order: kid, label, type, peer, mode, descr, hkdf_salt (OAS 5178-5183).
     const kid = validateKid(params?.kid);
     const label = validateLabel(params.label);
@@ -849,9 +1060,13 @@ export class KeysApiImpl implements KeysApi {
     // implements: REQ-API-019 — a present but empty salt is 400 (OAS 11629-11636); omitted, HKDF runs without salt.
     const salt = validateOptionalBytes(params.hkdfSalt, 'hkdfSalt', MAX_DERIVE_SALT_BYTES);
     if (salt !== undefined) body['hkdf_salt'] = bytesToBase64(salt);
+    // OAS 11637-11640: `true` adds pubkey to the reply; sent only when asked for, after hkdf_salt.
+    if (returnPubkey) body['return_pubkey'] = true;
+    let r: ResponseObject;
     let derived: string;
     try {
-      derived = readKid(KEY_DERIVE, await invoke(this.#context, KEY_DERIVE, { body }, options));
+      r = await invoke(this.#context, KEY_DERIVE, { body }, options);
+      derived = readKid(KEY_DERIVE, r);
     } catch (error) {
       // Only the 409: a 503 remote lock (OAS 9118-9119) is a HemDeviceStateError too and keeps its own message.
       if (error instanceof HemDeviceStateError && error.status === 409) {
@@ -875,16 +1090,22 @@ export class KeysApiImpl implements KeysApi {
     if (derived === kid) {
       throw new HemProtocolError(`${KEY_DERIVE.name}: the device returned the source key id; no key was derived`, { operation: KEY_DERIVE.name });
     }
-    return derived;
+    return { r, kid: derived };
   }
 
-  // implements: REQ-KEY-004
+  // implements: REQ-KEY-004, REQ-KEY-010
   async list(params: ListKeysParams = {}, options?: CallOptions): Promise<KeyPage> {
     const offset = params.offset === undefined ? undefined : validateOffset(params.offset, MAX_LIST_OFFSET);
     const count = params.count === undefined ? undefined : validatePageSize(params.count, 'count');
+    const withPubkey = validateFlag(params.withPubkey, 'withPubkey');
     let spec = KEY_LIST;
     const values: Record<string, string> = {};
-    if (count !== undefined) {
+    if (withPubkey) {
+      // The /pubkey segment needs both before it (OAS 4331-4347); the device's page cap is 15.
+      spec = KEY_LIST_PUBKEY;
+      values['offset'] = String(offset ?? 0);
+      values['limit'] = String(count ?? MAX_PAGE_SIZE);
+    } else if (count !== undefined) {
       spec = KEY_LIST_PAGE;
       values['offset'] = String(offset ?? 0);
       values['limit'] = String(count);
@@ -895,20 +1116,23 @@ export class KeysApiImpl implements KeysApi {
     return readPage(spec, await invoke(this.#context, spec, { params: values }, options));
   }
 
-  // implements: REQ-KEY-004
-  async listAll(options?: CallOptions): Promise<KeyEntry[]> {
+  // implements: REQ-KEY-004, REQ-KEY-010
+  async listAll(options?: ListAllKeysOptions): Promise<KeyEntry[]> {
+    const { withPubkey: flag, ...call } = options ?? {};
+    const withPubkey = validateFlag(flag, 'withPubkey');
     const keys: KeyEntry[] = [];
     let offset = 0;
     for (;;) {
-      const page = await this.list({ offset, count: MAX_PAGE_SIZE }, options);
+      const page = await this.list({ offset, count: MAX_PAGE_SIZE, ...(withPubkey ? { withPubkey } : {}) }, call);
       keys.push(...page.keys);
-      // `listed` counts the page slots, unreadable records included (OAS 4149-4152, 11358-11361).
+      // `listed` counts the page slots, unreadable records included (OAS 4149-4152, 11358-11361);
+      // with public keys a page also ends after 3 ML-KEM / ML-DSA keys (OAS 4349-4351): the walk goes on from offset + listed.
       offset += page.listed;
       if (page.listed <= 0 || offset >= page.total || offset > MAX_LIST_OFFSET) return keys;
     }
   }
 
-  // implements: REQ-KEY-003
+  // implements: REQ-KEY-003, REQ-KEY-011, REQ-KEY-012
   async search(params: SearchKeysParams, options?: CallOptions): Promise<KeyPage> {
     const needle = validateSearchPattern(params?.descr);
     const match = params.match ?? 'contains';
@@ -917,8 +1141,19 @@ export class KeysApiImpl implements KeysApi {
     }
     const encoded = bytesToBase64(needle);
     const body: Record<string, unknown> = { descr: match === 'prefix' ? `^${encoded}` : match === 'suffix' ? `${encoded}$` : encoded };
+    // The filters, in the order of the OAS example (OAS 4476-4484); each only when given.
+    // `type`: one of the 24 names, never GENERIC_DER (OAS 11417-11420, 11460-11466); `mode`: one of six literals (OAS 11453-11459).
+    if (params.type !== undefined) {
+      if (!(KEY_TYPES as readonly string[]).includes(params.type)) {
+        throw new HemValidationError(`Invalid type: must be one of ${KEY_TYPES.join(', ')}`, { parameter: 'type' });
+      }
+      body['type'] = params.type;
+    }
+    if (params.mode !== undefined) body['mode'] = validateMode(params.mode, KEY_MODES);
     if (params.offset !== undefined) body['offset'] = validateOffset(params.offset, MAX_SEARCH_OFFSET);
     if (params.limit !== undefined) body['limit'] = validatePageSize(params.limit, 'limit');
+    // OAS 11467-11473: public keys only with the policy pubkey_in_search; sent only when asked for.
+    if (validateFlag(params.returnPubkey, 'returnPubkey')) body['return_pubkey'] = true;
     // No match is a 200 with an empty page; a 404 is a route mismatch and stays an error (OAS 4529-4530).
     return readPage(KEY_SEARCH, await invoke(this.#context, KEY_SEARCH, { body }, options));
   }
@@ -938,4 +1173,16 @@ export class KeysApiImpl implements KeysApi {
 }
 
 /** Operations of this module. */
-export const KEYMGMT_OPERATIONS: readonly OperationSpec[] = [KEY_CREATE, KEY_GET, KEY_LIST, KEY_LIST_OFFSET, KEY_LIST_PAGE, KEY_SEARCH, KEY_DELETE, KEY_UPDATE, KEY_IMPORT, KEY_DERIVE];
+export const KEYMGMT_OPERATIONS: readonly OperationSpec[] = [
+  KEY_CREATE,
+  KEY_GET,
+  KEY_LIST,
+  KEY_LIST_OFFSET,
+  KEY_LIST_PAGE,
+  KEY_LIST_PUBKEY,
+  KEY_SEARCH,
+  KEY_DELETE,
+  KEY_UPDATE,
+  KEY_IMPORT,
+  KEY_DERIVE,
+];

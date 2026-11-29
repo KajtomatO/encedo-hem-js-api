@@ -212,6 +212,26 @@ example reading `params.peer.extKid`) narrows it. A `switch` over
 `DerivableKeyType` needs a `SHA1` case. Keys derived under 1.2.2 cannot be
 derived again; re-derive and re-distribute them after the upgrade.
 
+### `KeysApi.listAll` takes `ListAllKeysOptions`
+
+**Done (STEP-M4A-130).** Firmware 1.3.1 lists keys with their public keys
+(`GET /api/keymgmt/list/{offset}/{limit}/pubkey`, policy `pubkey_in_list`,
+OAS 4331-4351). `keys.listAll(options?)` now takes `ListAllKeysOptions`,
+which is `CallOptions` plus `withPubkey`; `keys.list` takes the same
+`ListKeysParams.withPubkey`. The signature is wider only: every 0.2.1 call
+(`listAll()`, `listAll({ signal, timeoutMs })`) compiles and behaves as
+before. The other key-management additions of this step are new entries
+only: `KeyEntry.pubkey` (present only when asked for and allowed by the
+device policy), the search filters `SearchKeysParams.type`, `mode` and
+`returnPubkey` (OAS 4427-4460), and the separate calls
+`keys.createWithRecord` / `keys.deriveWithRecord` with `CreatedKey`
+(OAS 4823-4838, 5225-5239) — `keys.create` and `keys.derive` still return
+the key id string.
+
+*What to change:* nothing. A wrapper that declares its own type for the
+`listAll` argument as `CallOptions` keeps working; widen it to
+`ListAllKeysOptions` to pass `withPubkey`.
+
 ## Changed outcomes
 
 ### Key search: a 404 is an error, no match is the device's empty page

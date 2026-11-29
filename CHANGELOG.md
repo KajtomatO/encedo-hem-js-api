@@ -189,6 +189,18 @@ surface is frozen again and only grows within 1.x.
   derived among its causes; a 406 names an unknown or unsuitable parent or
   peer or an HKDF / storage failure. The echo guard (a reply with the
   parent's key id raises `HemProtocolError`) stays as a defence.
+- **Added — key-management extras of firmware 1.3.1** (OAS 4331-4545,
+  4823-4838, 5225-5239, 11388-11395): `keys.list({ withPubkey })` and
+  `keys.listAll({ withPubkey })` read `/list/{offset}/{limit}/pubkey`
+  (public keys only with the device policy `pubkey_in_list`; the walk goes
+  on across a page cut after 3 ML-KEM / ML-DSA keys), `KeyEntry.pubkey`;
+  `keys.search` takes the filters `type` (24 names) and `mode` (six
+  literals), both checked before sending, and `returnPubkey` (policy
+  `pubkey_in_search`); `keys.createWithRecord` and `keys.deriveWithRecord`
+  return `CreatedKey` — the key id and the stored record, with the public
+  key on request, no record for a `kid`-only reply. `keys.create` and
+  `keys.derive` still return the key id. `keys.listAll` takes
+  `ListAllKeysOptions` (`CallOptions` plus `withPubkey`; compatible).
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

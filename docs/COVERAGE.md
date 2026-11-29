@@ -71,14 +71,14 @@ builds are out of scope (see the end).
 | `getKeymgmtList` | `GET /api/keymgmt/list` | `keys.list` | M1 | `keys.list()` without parameters. |
 | `getKeymgmtListOffset` | `GET /api/keymgmt/list/{offset}` | `keys.list` | M1 | `keys.list({ offset })`. |
 | `getKeymgmtListOffsetLimit` | `GET /api/keymgmt/list/{offset}/{limit}` | `keys.list` | M1 | `keys.list({ offset, count })`; the path segment is `{limit}` on 1.3.1 (`{count}` on 1.2.2). |
-| `getKeymgmtListOffsetLimitPubkey` | `GET /api/keymgmt/list/{offset}/{limit}/pubkey` | pending (STEP-M4A-130) | M4 | Key list with public keys; to be listed under `keys.list`. |
-| `postKeymgmtSearch` | `POST /api/keymgmt/search` | `keys.search` | M1 |  |
+| `getKeymgmtListOffsetLimitPubkey` | `GET /api/keymgmt/list/{offset}/{limit}/pubkey` | `keys.list`, `keys.listAll` | M4 | `keys.list({ withPubkey: true })` and `keys.listAll({ withPubkey: true })`; public keys only with the device policy `pubkey_in_list`. |
+| `postKeymgmtSearch` | `POST /api/keymgmt/search` | `keys.search` | M1 | Also run by `keys.findByDescription`; the `type` / `mode` filters and `returnPubkey` (policy `pubkey_in_search`) since M4. |
 | `getKeymgmtGetKid` | `GET /api/keymgmt/get/{kid}` | `keys.get` | M1 |  |
 | `deleteKeymgmtDeleteKid` | `DELETE /api/keymgmt/delete/{kid}` | `keys.delete` | M1 | Implemented in M1B; also removes a mobile-app pairing. |
-| `postKeymgmtCreate` | `POST /api/keymgmt/create` | `keys.create` | M1 |  |
+| `postKeymgmtCreate` | `POST /api/keymgmt/create` | `keys.create`, `keys.createWithRecord` | M1 | `keys.createWithRecord` (M4) returns the stored record, with the public key on request. |
 | `postKeymgmtUpdate` | `POST /api/keymgmt/update` | `keys.update` | M2 |  |
 | `postKeymgmtImport` | `POST /api/keymgmt/import` | `keys.import` | M2 |  |
-| `postKeymgmtDerive` | `POST /api/keymgmt/derive` | `keys.derive` | M2 |  |
+| `postKeymgmtDerive` | `POST /api/keymgmt/derive` | `keys.derive`, `keys.deriveWithRecord` | M2 | `keys.deriveWithRecord` (M4) returns the stored record, with the public key on request. |
 
 ## crypto (21)
 
