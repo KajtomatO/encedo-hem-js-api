@@ -307,8 +307,10 @@ Encrypt, decrypt, wrap and unwrap against OAS 5988-6574, 11662-11722,
 `npm run live:local -- --policy both` (run `20261129T123819Z`), the same pin
 `f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
 `manager/sdk` `612d14c`): both legs passed — integration 19 files, 114 tests,
-disposable 5 files, 14 tests; leak check clean. ECDH against OAS 474-477,
-6575-6737, 12250-12362; no difference from the reference:
+disposable 5 files, 14 tests; leak check clean. Repeated after the review
+fix (run `20261129T130345Z`, same pin): both legs passed with the same
+counts. ECDH against OAS 474-477, 6575-6737, 12250-12362; no difference
+from the reference:
 
 - Raw ECDH (no `alg`) with an X25519 key of mode `ECDH`: leg `none` 403,
   also with a stored peer and for a P-384 key of mode `ECDH`; leg `all` the
