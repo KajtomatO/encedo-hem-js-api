@@ -86,17 +86,17 @@ their ticks.
       test prints its plan and each requested action before waiting for
       it; the parallel probe says what it does before sending
       (tests/attended/, 2026-10-12).
-- [x] Outside `tests/unit/`, a call of the library's init, wipe, reboot,
+- [ ] Outside `tests/unit/`, a call of the library's init, wipe, reboot,
       shutdown, install, USB-mode or defragmentation-start operation
       appears only under `tests/attended/`, `tests/disposable/` and in the
       init helper script, which REQ-TEST-012 guards (grep-style unit test,
-      extending `tests/unit/harness.node.test.ts`). — STEP-M4A-250 (2026-11-30):
-      `tests/unit/harness.node.test.ts` "disruptive calls" (provision, wipe,
-      reboot, shutdown, firmware install, dashboard activation, USB mode,
-      reclaim start; the attended M3B cycle script stays allowed, STEP-M4A-290
-      review list), with the new `tests/disposable/60-upgrade.test.ts` and
-      `70-usbmode.test.ts`; live run 20261129T220653Z, hem-playground f475f49, both legs: the disposable suite ran after the
-      integration suite, the shutdown file last.
+      extending `tests/unit/harness.node.test.ts`).
+      Partial (STEP-M4A-250, 2026-11-30): the new
+      `tests/disposable/60-upgrade.test.ts` and `70-usbmode.test.ts` are
+      under `tests/disposable/`, and the "disruptive calls" check in
+      `tests/unit/harness.node.test.ts` covers them; still blocked on the
+      `scripts/m3b-cycle.mjs` decision (the check also allows that script,
+      which calls provision, wipe and reboot; STEP-M4A-290 review list).
 - [x] In a local run against a fresh module, the disposable suite runs
       after the integration suite and the shutdown test, if present, runs
       last (run log in the STEP-M4A-060 evidence). — STEP-M4A-060 (2026-11-29): baseline run 20261129T045940Z, hem-playground f475f49, both policy legs: per leg the integration suite (15 files, device-policy last) then the disposable suite in name order — 10-wipe-reinit, 20-master-role, 30-reboot, 90-shutdown (last; the module answers 502 through the proxy afterwards, D-04); `DeviceSequencer` in `vitest.integration.config.ts`.
