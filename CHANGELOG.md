@@ -90,6 +90,20 @@ surface is frozen again and only grows within 1.x.
   or changed 0.2.1 entry that the migration notes do not name. The surface
   snapshot is the working snapshot of 1.0.0 until the freeze at the M4A
   gate.
+- **Tests — live runs on a local virtual HEM** (no library change):
+  `npm run live:local` starts a fresh hem-playground module on loopback
+  (`scripts/playground.sh`, pinned in `scripts/hem-playground.pin`),
+  initialises it through `auth.provision` (`scripts/playground-init.mjs`:
+  check-in, provisioning with the leg's policy, format wait, policy read
+  back), runs the integration suite and the new disposable suite
+  (`npm run test:disposable`: wipe and re-initialisation, master role,
+  reboot with clock recovery, shutdown) on both policy legs, checks the
+  logs for the passphrases and tears the module down. The live projects
+  refuse a hosted playground module and any firmware other than 1.3.x
+  before anything else; disruptive tests run only behind
+  `EHEM_TEST_DISPOSABLE=1` on a loopback module. Differences between the
+  virtual HEM and the reference are logged in
+  `docs/FW-1.3.1-DIFFERENCES.md`; `tests/README.md` documents the rules.
 
 ### Milestone M3, the full specification
 

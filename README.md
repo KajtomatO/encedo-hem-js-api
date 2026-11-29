@@ -446,22 +446,40 @@ Unit tests use a substituted `fetch` and need neither a device nor a network.
 
 ### Device tests
 
-Tests under `tests/integration/` talk to a real HEM. They are never part of
+Tests under `tests/integration/` talk to a HEM. They are never part of
 `npm test`, `npm run check` or CI; they have their own command and are
-skipped — reported as skipped, not failed — unless `EHEM_TEST_URL` is set:
+skipped — reported as skipped, not failed — unless `EHEM_TEST_URL` is set.
+
+From 1.0.0 the unattended target is a **local virtual HEM**: a fresh
+[hem-playground](https://github.com/encedo/hem-playground) module that the run
+starts on this machine's loopback (Docker), initialises through the library's
+own provisioning, tests on both device-policy legs and throws away again:
 
 ```sh
-export EHEM_TEST_URL=https://my.ence.do
+npm run live:local                   # both legs; or: npm run live:local -- --policy none|all
+```
+
+The same suites run against another target by hand, with only these variables
+(`tests/README.md` has every rule, the guards and the scripts):
+
+```sh
+export EHEM_TEST_URL=https://test.localhost:18443
 export EHEM_TEST_PASSPHRASE='…'
-export EHEM_TEST_INSECURE=1        # or EHEM_TEST_CACERT=/path/to/ca.pem; default: system trust
-export EHEM_TEST_PACE_MS=150       # minimum interval between device requests; default 150
+export EHEM_TEST_CACERT=tmp/playground/caddy-root.crt   # or EHEM_TEST_INSECURE=1; default: system trust
 npm run test:integration
 ```
 
-Keep the exports in `hem.env` (git-ignored) and source it before a run. The
-variable names are those of the C client
-(https://github.com/KajtomatO/encedo-hem-c-api), so one file serves both.
-Only the test harness reads them; the library never reads the environment.
+The live suites refuse a hosted playground module (`*.playground.ence.do`) and
+any firmware that is not 1.3.x before they send anything else. Only the test
+harness reads these variables; the library never reads the environment. Where
+the virtual HEM answers differently from the reference, the difference is
+logged in [docs/FW-1.3.1-DIFFERENCES.md](docs/FW-1.3.1-DIFFERENCES.md) and
+settled on the physical device.
+
+Tests under `tests/disposable/` wipe, re-initialise, reboot and shut the module
+down. They run (`npm run test:disposable`, part of `npm run live:local`) only
+against a loopback module the run created itself, behind the opt-in
+`EHEM_TEST_DISPOSABLE=1`.
 
 Tests under `tests/attended/` need a person at the device or the phone: they
 push notifications, or wait for a power cycle. Each needs

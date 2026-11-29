@@ -6,6 +6,12 @@ Issues already recorded by the C SDK
 repo, not copied; add an entry here only when it affects this library
 differently or is newly found.
 
+From M4 the live suites run on a virtual HEM (hem-playground). Where it
+answers differently from the firmware 1.3.1 reference, or cannot show a
+reference behaviour, the difference is recorded in
+[docs/FW-1.3.1-DIFFERENCES.md](docs/FW-1.3.1-DIFFERENCES.md), not here; an
+entry moves here when the physical device confirms a defect.
+
 <!-- Entry format (newest OPEN entries first, RESOLVED at the bottom):
 
 ## OPEN — <short title> (fw <version>)
