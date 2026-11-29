@@ -64,9 +64,38 @@ documentation and not yet exercised by a test, with the step that will.
 | D-20 | `POST /api/crypto/hpke/seal` to a stored key pair of a type that is no HPKE KEM (ED25519) | 7390-7397, 7450-7467 | Check order: key lookup (404), then the key type (400 for secp256k1, Edwards, ML-DSA, symmetric), then the `HPKE` flag of a key pair (403), so such a key pair is 400. | Observed (run of STEP-M4A-190, both legs): an ED25519 key pair (default mode) → **403**; the simulator checks the flag of a key pair before the type on seal. `hpke/open` was not probed with it; the C SDK log of the same commit (https://github.com/KajtomatO/encedo-hem-c-api) saw 400 there, the reference order. | adapted: `tests/integration/hpke.test.ts` — the ED25519 seal accepts 400 or 403 and records which (REQ-OPS-023); the library maps both by the status table, no client check. | open |
 | D-21 | `POST /api/auth/ext/mac` with a low-order `epk` | 1292-1294, 9714 | The shared-secret failure of a low-order key (u = 0) is 500. | Observed (run of STEP-M4A-200, both legs): **400**. `ext/init` with the same key answers 400 on both, as the reference (OAS 1075). | adapted: `tests/integration/ext-auth.test.ts` — the `ext/mac` probe accepts 400 or 500 and records which; the library maps both by the status table (the 500 message names the low-order key). | open |
 | D-22 | `POST /api/auth/ext/validate` with a low-order `epk` claim | 1147-1156, 1198-1199 | The `epk` claim's format is checked before the store, its X25519 agreement only after it: a low-order `epk` gives 400 **with the app key already stored** (no audit record). | Observed (run of STEP-M4A-200, both legs): 400 with **nothing stored**; the simulator checks the agreement before the store (hem-playground `DEV-501` comment). | adapted: `tests/disposable/40-ext-authenticator.test.ts` — the 400 and its message naming the `EXTAID` records are asserted; whether a record was stored is recorded, either is accepted and a stored one is deleted. The message is unit-tested. | open |
-| D-23 | `GET /api/logger/{file}` — the line terminator of an audit-log file | 8242, 8293-8294 | Every line of a PPA file ends in CRLF (an EPA publishes the lines over MQTT without CRLF). | Expected (hem-playground source at the pin): the file is served with LF line ends. | recorded: `tests/integration/config-logger.test.ts` — the lines are split on CRLF or LF and the terminator seen is logged, never asserted; the library returns the bytes verbatim and parses no line (REQ-SYS-011). | open |
+| D-23 | `GET /api/logger/{file}` — the line terminator of an audit-log file | 8242, 8293-8294 | Every line of a PPA file ends in CRLF (an EPA publishes the lines over MQTT without CRLF). | Observed (run of STEP-M4A-210, both legs): the downloaded file (`text/plain`, 575 bytes, 5 lines) ends its lines in LF, not CRLF; its content is otherwise v2 as the reference says. | recorded: `tests/integration/config-logger.test.ts` — the lines are split on CRLF or LF and the terminator seen is logged, never asserted; the library returns the bytes verbatim and parses no line (REQ-SYS-011). | open |
 
 ## Runs
+
+### Run of STEP-M4A-210 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T170349Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 22 files, 155 tests,
+disposable 7 files, 30 tests; leak check clean. The audit log against
+OAS 7988-8336 and the storage routes against OAS 7802-7987; one difference
+(D-23):
+
+- `logger/key`: 32, 32 and 64 bytes; the proof verifies over
+  `encedo-logger-key:v1:` ‖ nonce with `verifyLoggerKeyProof` and fails over
+  the raw nonce; a second call has the same key and a new nonce.
+- `logger/key/{nonce}`: random 32- and 64-byte challenges echoed exactly,
+  the proofs valid with the challenge as the expected nonce, the key equal to
+  the plain call's; another challenge reports not valid.
+- `logger/list`: `offset` 0, `total` 1, `listed` 1 and `oldest`, `newest`,
+  `current` present; the current id not listed; limit 1 → one id; offset =
+  `total` → `offset` echoed, `listed` 0, an empty `id`.
+- `logger/{file}` of the listed file: `text/plain`, a `# Encedo nGINE FW
+  v1.3.1-sim` line, then a v2 header (type 0, subject `v2`, 96-byte data)
+  whose per-file key the logger key certifies; all 4 lines verify with the
+  per-file key, no `seq` gap; the lines end in LF (D-23). The current file →
+  409 (`HemDeviceStateError`); `00000000` → 404 (`HemUnsupportedError`).
+- Storage (disposable): lock of slots 0 and 1 → empty 200 each; unlock `ro`
+  and `rw` of each slot on `/unlock/ro`, `/unlock/rw` and the plain
+  `/unlock` → empty 200, and the status `storage` entry of the slot shows the
+  mode (`ro` / `rw`), back to `-` after the lock. The USB host's view is not
+  observable on the simulator.
 
 ### Run of STEP-M4A-200 — 2026-11-29
 
