@@ -3,7 +3,7 @@ id: REQ-SYS-021
 title: Firmware verification as start-and-poll
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; start_point M3.4; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 3093-3111 shared upgrade access and routing, 3139-3217 operation, 3155-3173 image check, 3175-3191 state machine, 3205-3214 404 / 406 / 409 / 500)
 depends_on: ["REQ-SYS-017", "REQ-API-011"]
 supersedes: null
@@ -40,12 +40,18 @@ approval).
 - [x] The poll interval and the overall time limit are configurable;
       exceeding the limit raises `HemTimeoutError`.
 - [x] An `AbortSignal` stops the polling.
-- [ ] A 409 during polling raises `HemDeviceStateError` and a 500
+- [x] A 409 during polling raises `HemDeviceStateError` and a 500
       `HemDeviceError`; the TSDoc states their 1.3.1 meanings, the image
       checks including "no downgrade", and that a 406 is repeated until the
-      next upload.
-- [ ] Live on a disposable local virtual-HEM module (rewritten from the open M3B
+      next upload. — STEP-M4A-250 (2026-11-30): `tests/unit/upgrade-statuses.test.ts` (409 and 500
+      while polling, a retry after the 500, the sticky 406),
+      `tests/unit/upgrade-docs.node.test.ts`.
+- [x] Live on a disposable local virtual-HEM module (rewritten from the open M3B
       box — user decision 2026-11-29: the virtual HEM settles it):
       after the upload of REQ-SYS-020 the check resolves as verified for an
       image the module accepts and as failed for one it refuses; the
       module's acceptance rule is recorded in `docs/FW-1.3.1-DIFFERENCES.md`.
+      — STEP-M4A-250 (2026-11-30): run 20261129T220653Z, hem-playground f475f49, both legs: nothing uploaded → `HemUnsupportedError` (404); an image
+      with an erased first byte → `verified: false` twice (sticky); the
+      largest image → `verified: true` (`tests/disposable/60-upgrade.test.ts`);
+      acceptance rule D-31.

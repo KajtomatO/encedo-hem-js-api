@@ -3,7 +3,7 @@ id: REQ-SYS-025
 title: Dashboard activation
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 3093-3111 shared upgrade access, 3350-3402 operation, 3370-3377 check order, busy flag and audit)
 depends_on: ["REQ-SYS-017", "REQ-API-011"]
 supersedes: null
@@ -32,11 +32,14 @@ user decision 2026-11-29 (standing approval).
 - [x] The scope used is `system:upgrade`; a 200 resolves the call.
 - [x] A 406 (no verified dashboard) and a 409 (install in progress) raise
       their error classes.
-- [ ] A 500 raises `HemDeviceError`; the TSDoc names the three 409 causes,
-      the 406 and the 500 of [OAS] 3370-3377.
-- [ ] Live on a disposable local virtual-HEM module (rewritten from the open M3B
+- [x] A 500 raises `HemDeviceError`; the TSDoc names the three 409 causes,
+      the 406 and the 500 of [OAS] 3370-3377. — STEP-M4A-250 (2026-11-30):
+      `tests/unit/upgrade-statuses.test.ts`, `tests/unit/upgrade-docs.node.test.ts`.
+- [x] Live on a disposable local virtual-HEM module (rewritten from the open M3B
       box — user decision 2026-11-29: the virtual HEM settles it): the
-      call after a failed check raises `HemOperationFailedError`.
+      call after a failed check raises `HemOperationFailedError`. — STEP-M4A-250 (2026-11-30):
+      run 20261129T220653Z, hem-playground f475f49, both legs: 406 before any upload and after the failed check
+      (`tests/disposable/60-upgrade.test.ts`).
 - [ ] (M4B) attended, only if the user provides an Encedo-signed dashboard
       archive and decides to: upload, check and activation complete on the
       physical unit.

@@ -3,7 +3,7 @@ id: REQ-SYS-024
 title: Dashboard verification as start-and-poll
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; start_point M3.4; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 3093-3111 shared upgrade access, 3265-3349 operation, 3280-3283 access and file lock, 3285-3310 task checks incl. the pinned publishers, 3312-3320 state machine, 3337-3346 406 / 409 / 500)
 depends_on: ["REQ-SYS-017", "REQ-API-011"]
 supersedes: null
@@ -32,14 +32,20 @@ re-approved: user decision 2026-11-29 (standing approval).
 **Acceptance criteria:**
 - [x] With a `fetch` replaying 201, 202, 200 the operation resolves as
       verified; with a final 406 it resolves as failed.
-- [ ] A 409 (disk format in progress) raises `HemDeviceStateError` and a
+- [x] A 409 (disk format in progress) raises `HemDeviceStateError` and a
       500 `HemDeviceError`; the TSDoc states the 1.3.1 meanings, the pinned
-      publishers and that a check without an upload ends as failed.
+      publishers and that a check without an upload ends as failed. — STEP-M4A-250 (2026-11-30):
+      `tests/unit/upgrade-statuses.test.ts`, `tests/unit/system-upgrade-check.test.ts`,
+      `tests/unit/upgrade-docs.node.test.ts`.
 - [x] The poll interval and the overall time limit are configurable;
       exceeding the limit raises `HemTimeoutError`.
-- [ ] Live on a disposable local virtual-HEM module (rewritten from the open M3B
+- [x] Live on a disposable local virtual-HEM module (rewritten from the open M3B
       box — user decision 2026-11-29: the virtual HEM settles it): a
       check after the upload of an archive not signed by a pinned publisher
       resolves as failed; a check without an upload resolves as failed, or
       the module's different answer is recorded in
-      `docs/FW-1.3.1-DIFFERENCES.md`.
+      `docs/FW-1.3.1-DIFFERENCES.md`. — STEP-M4A-250 (2026-11-30): run 20261129T220653Z, hem-playground f475f49, both legs
+      (`tests/disposable/60-upgrade.test.ts`): the archive's check
+      `verified: false`; without an upload the module answered 201 on every
+      poll and the bounded check ended with `HemTimeoutError` — recorded as
+      D-31.

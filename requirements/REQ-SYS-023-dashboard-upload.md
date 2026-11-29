@@ -3,7 +3,7 @@ id: REQ-SYS-023
 title: Dashboard archive upload
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; start_point M3.5; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 107-109 upload limits, 258-261 upload scopes, 3587-3668 operation, 3597-3615 access, check order, size and the `check_ui` file lock, 3485 EPA 400)
 depends_on: ["REQ-SYS-017", "REQ-API-011", "REQ-NET-009", "REQ-NET-004"]
 supersedes: null
@@ -36,10 +36,15 @@ decision 2026-11-29 (standing approval).
       `webroot.tar`; the scope used is `system:upgrade`.
 - [x] An archive larger than the device's 16 MiB upload limit raises
       `HemValidationError` before sending.
-- [ ] An empty archive raises `HemValidationError` before sending; an
-      archive of exactly 16 MiB is sent (unit test).
-- [ ] The TSDoc states the PPA-only rule with the EPA 400, the 409, the 500
-      during a running check, and the body deadline.
-- [ ] Live on a disposable local virtual-HEM module (rewritten from the open M3B
+- [x] An empty archive raises `HemValidationError` before sending; an
+      archive of exactly 16 MiB is sent (unit test). — STEP-M4A-250 (2026-11-30):
+      `tests/unit/upgrade-statuses.test.ts` ("dashboard archive size").
+- [x] The TSDoc states the PPA-only rule with the EPA 400, the 409, the 500
+      during a running check, and the body deadline. — STEP-M4A-250 (2026-11-30):
+      `tests/unit/upgrade-docs.node.test.ts`; the size-derived time limit in
+      `tests/unit/upgrade-statuses.test.ts`.
+- [x] Live on a disposable local virtual-HEM module (rewritten from the open M3B
       box — user decision 2026-11-29: the virtual HEM settles it): a
       test archive is uploaded and the dashboard check of REQ-SYS-024 starts.
+      — STEP-M4A-250 (2026-11-30): run 20261129T220653Z, hem-playground f475f49, both legs: a tar with a manifest and a trailer of no pinned
+      publisher uploaded, its check started (`tests/disposable/60-upgrade.test.ts`).

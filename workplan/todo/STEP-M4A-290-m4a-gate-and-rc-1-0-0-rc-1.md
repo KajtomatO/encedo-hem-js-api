@@ -599,6 +599,30 @@ cancelled: null
   in a browser (no sent flag) resolved `{ acknowledged: false }`. None of
   these calls was in 0.2.1; listed in `docs/MIGRATION-1.0.md` under the
   calls changed before 1.0.0.
+- STEP-M4A-250: the upload calls without their own `timeoutMs` use the
+  client's `timeoutMs` plus `uploadDeadlineMs(bytes)` = 15 s + 1 s per
+  started 32 000 bytes (OAS 3513-3514 says "1 s per 32 KB"; 32 000 rather
+  than 32 768 and rounding up keep the value at or above the device's
+  deadline: 114 s for the largest firmware image, 540 s for 16 MiB). The
+  helper is exported (surface addition). A caller's `timeoutMs` replaces
+  the derived limit as given, even when shorter than the deadline.
+- STEP-M4A-250: the upgrade calls keep asking for `system:upgrade`, reboot
+  for `system:config` and shutdown for `system:shutdown`; the scopes the
+  device also accepts (`system:config` for the upgrade family, OAS
+  3100-3102, 3487-3491; `system:upgrade`/`system:shutdown` for reboot) are
+  only named in the TSDoc `Token scope:` notes, as for `keys.derive`. A
+  cached token of an accepted alternative scope is not reused.
+- STEP-M4A-250: a 406 from `install_fw` or `usbmode`, which firmware 1.3.1
+  no longer documents, still reaches the caller through the generic status
+  mapping as `HemOperationFailedError` (an error, tokens kept), not as
+  `HemProtocolError`; the TSDoc no longer lists it.
+- STEP-M4A-250: no attended upgrade test for the physical unit was written
+  (`EHEM_TEST_FIRMWARE_IMAGE`, `EHEM_TEST_DASHBOARD_ARCHIVE`,
+  `EHEM_ALLOW_DISRUPTIVE=1` of the step notes): it needs a signed image from
+  the user and belongs to STEP-M4B-010. The disposable reboot test stays at
+  `tests/disposable/30-reboot.test.ts` (before the upgrade files), so the
+  run order is reboot, …, upgrade, USB mode, shutdown rather than the
+  step notes' upgrade, USB mode, reboot, shutdown; shutdown is still last.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

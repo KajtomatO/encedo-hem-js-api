@@ -3,7 +3,7 @@ id: REQ-SYS-022
 title: Firmware install
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; start_point M3.2; start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 3093-3111 shared upgrade access, 3218-3264 operation, 3232-3243 device state, check order and effect, 3258-3259 409, 10109-10112 `fw_upgrade`)
 depends_on: ["REQ-API-012", "REQ-API-013", "REQ-SYS-017"]
 supersedes: null
@@ -35,15 +35,21 @@ decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
 - [x] A dropped connection after the request is handled per REQ-API-013.
-- [ ] A 409 (no checked image, install in progress or disk format) raises
+- [x] A 409 (no checked image, install in progress or disk format) raises
       `HemDeviceStateError`, whose TSDoc names the three causes; the 1.2.2
-      mapping of 406 is gone.
+      mapping of 406 is gone. — STEP-M4A-250 (2026-11-30): `tests/unit/upgrade-statuses.test.ts`
+      (409, tokens kept; 406 no documented outcome), `tests/unit/system-install.test.ts`,
+      `tests/unit/upgrade-docs.node.test.ts` (no 406 in the TSDoc).
 - [x] The call never happens as a side effect of upload or check.
-- [ ] Live on a disposable local virtual-HEM module (rewritten from the open M3B
+- [x] Live on a disposable local virtual-HEM module (rewritten from the open M3B
       box — user decision 2026-11-29: the virtual HEM settles the API
       flow): install without a checked image raises `HemDeviceStateError`;
       after upload and a passed check the install reports success, the
-      module restarts and status reports `fw_upgrade`.
+      module restarts and status reports `fw_upgrade`. — STEP-M4A-250 (2026-11-30): run 20261129T220653Z, hem-playground f475f49, both legs
+      (`tests/disposable/60-upgrade.test.ts`): 409 before any upload and after
+      a failed check; `acknowledged: true`, a new boot with `fwUpgrade`
+      true, the same client logged in with one proof through one check-in;
+      `fwUpgrade` false after the next restart (`tests/disposable/70-usbmode.test.ts`).
 - [ ] (M4B) attended and disruptive, only if the user provides a signed
       1.3.x image and decides to: upload, check and install on the physical
       unit complete and the unit answers again with the installed version.

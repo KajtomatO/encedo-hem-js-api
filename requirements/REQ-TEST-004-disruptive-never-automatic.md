@@ -3,7 +3,7 @@ id: REQ-TEST-004
 title: Disruptive tests run attended, or in the disposable class against the run's own module
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: CLAUDE.md; ARCHITECTURE.md §8; ARCHITECTURE.md §1; user decision 2026-11-29 (standing approval; decision 5 — disruptive tests run automatically only against a disposable loopback module the run itself created, behind EHEM_TEST_DISPOSABLE=1 and a parsed-loopback-host guard; on hosted or physical modules they stay attended); ref/api/hem-api-1.3.1.yaml (OAS 852 auth/init, 2228-2235 wipeout, 3082-3088 usbmode, 3218-3224 install_fw, 3350 install_ui, 3858-3865 reboot, 3908-3915 shutdown, 4016-4026 defrag/start, 544-547 the API reboots); https://github.com/KajtomatO/encedo-hem-c-api (the same disposable class for its 2.0.0)
 depends_on: ["REQ-TEST-003", "REQ-TEST-012"]
 supersedes: null
@@ -86,11 +86,17 @@ their ticks.
       test prints its plan and each requested action before waiting for
       it; the parallel probe says what it does before sending
       (tests/attended/, 2026-10-12).
-- [ ] Outside `tests/unit/`, a call of the library's init, wipe, reboot,
+- [x] Outside `tests/unit/`, a call of the library's init, wipe, reboot,
       shutdown, install, USB-mode or defragmentation-start operation
       appears only under `tests/attended/`, `tests/disposable/` and in the
       init helper script, which REQ-TEST-012 guards (grep-style unit test,
-      extending `tests/unit/harness.node.test.ts`).
+      extending `tests/unit/harness.node.test.ts`). — STEP-M4A-250 (2026-11-30):
+      `tests/unit/harness.node.test.ts` "disruptive calls" (provision, wipe,
+      reboot, shutdown, firmware install, dashboard activation, USB mode,
+      reclaim start; the attended M3B cycle script stays allowed, STEP-M4A-290
+      review list), with the new `tests/disposable/60-upgrade.test.ts` and
+      `70-usbmode.test.ts`; live run 20261129T220653Z, hem-playground f475f49, both legs: the disposable suite ran after the
+      integration suite, the shutdown file last.
 - [x] In a local run against a fresh module, the disposable suite runs
       after the integration suite and the shutdown test, if present, runs
       last (run log in the STEP-M4A-060 evidence). — STEP-M4A-060 (2026-11-29): baseline run 20261129T045940Z, hem-playground f475f49, both policy legs: per leg the integration suite (15 files, device-policy last) then the disposable suite in name order — 10-wipe-reinit, 20-master-role, 30-reboot, 90-shutdown (last; the module answers 502 through the proxy afterwards, D-04); `DeviceSequencer` in `vitest.integration.config.ts`.
