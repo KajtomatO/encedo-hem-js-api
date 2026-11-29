@@ -1,8 +1,9 @@
-// Live: AES encrypt and decrypt in ECB, CBC and GCM with an EHEMTEST AES-256 key.
+// Live: encrypt and decrypt in CBC, GCM and ChaCha20-Poly1305 with an EHEMTEST
+// AES-256 key (firmware 1.3.1: no ECB, 12-byte GCM IV, OAS 5993-5999, 11694-11709).
 // Findings go to the run log (prefix `[aes]`).
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { type CipherAlgorithm, type HemClient, HemOperationFailedError } from '../../src/index.js';
-import { describeDevice, deviceClient, itLater } from '../support/integration-env.js';
+import { type CipherAlgorithm, type HemClient, HemBadRequestError, HemOperationFailedError, HemValidationError } from '../../src/index.js';
+import { describeDevice, deviceClient } from '../support/integration-env.js';
 import { TestKeys } from '../support/test-keys.js';
 
 function log(label: string, value: unknown): void {
@@ -10,11 +11,11 @@ function log(label: string, value: unknown): void {
 }
 
 const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, i) => byte === b[i]);
-const MSG = new TextEncoder().encode('EHEMTEST cipher 2026-10-27: twenty-three bytes+'); // 45 bytes, not block-aligned
-const BLOCK_MSG = new TextEncoder().encode('EHEMTEST ECB needs 32 aligned by'); // 32 bytes
+const MSG = new TextEncoder().encode('EHEMTEST cipher 2026-10-27: twenty-three bytes+'); // 47 bytes, not block-aligned
 const AAD = new TextEncoder().encode('EHEMTEST aad');
+const outcome = (error: unknown): string => (error instanceof Error ? `${error.name} ${(error as { status?: number }).status ?? ''}`.trim() : 'succeeded');
 
-describeDevice('AES encrypt and decrypt on the device', () => {
+describeDevice('encrypt and decrypt on the device', () => {
   let client: HemClient;
   let keys: TestKeys;
   let kid: string;
@@ -23,7 +24,7 @@ describeDevice('AES encrypt and decrypt on the device', () => {
     client = deviceClient();
     keys = new TestKeys(client);
     kid = await keys.create({ type: 'AES256' });
-    expect(BLOCK_MSG).toHaveLength(32);
+    expect(MSG).toHaveLength(47);
   }, 120_000);
 
   afterAll(async () => {
@@ -31,51 +32,60 @@ describeDevice('AES encrypt and decrypt on the device', () => {
     log('cleanup', 'done');
   }, 120_000);
 
-  /** One round trip; IV and tag lengths go to the run log. */
-  async function roundTrip(alg: CipherAlgorithm, msg: Uint8Array): Promise<void> {
-    const gcm = alg.endsWith('GCM');
-    const encrypted = await client.crypto.encrypt({ kid, msg, alg, ...(gcm ? { aad: AAD } : {}) });
-    log(alg, { plaintextBytes: msg.length, ciphertextBytes: encrypted.ciphertext.length, ivBytes: encrypted.iv?.length ?? null, tagBytes: encrypted.tag?.length ?? null });
-    const decrypted = await client.crypto.decrypt({ kid, msg: encrypted.ciphertext, alg, iv: encrypted.iv, tag: encrypted.tag, ...(gcm ? { aad: AAD } : {}) });
-    expect(same(decrypted, msg)).toBe(true);
-    if (alg.endsWith('ECB')) expect(encrypted.iv).toBeUndefined();
-    else expect(encrypted.iv).toHaveLength(16);
-    if (gcm) expect(encrypted.tag).toHaveLength(16);
+  /** One round trip; the ciphertext, IV and tag lengths go to the run log and are checked. */
+  async function roundTrip(alg: CipherAlgorithm, expected: { ciphertext: number; iv: number; tag: number | null }): Promise<void> {
+    const aead = !alg.endsWith('CBC');
+    const encrypted = await client.crypto.encrypt({ kid, msg: MSG, alg, ...(aead ? { aad: AAD } : {}) });
+    log(alg, { plaintextBytes: MSG.length, ciphertextBytes: encrypted.ciphertext.length, ivBytes: encrypted.iv.length, tagBytes: encrypted.tag?.length ?? null });
+    const decrypted = await client.crypto.decrypt({ kid, msg: encrypted.ciphertext, alg, iv: encrypted.iv, tag: encrypted.tag, ...(aead ? { aad: AAD } : {}) });
+    expect(same(decrypted, MSG)).toBe(true);
+    expect(encrypted.ciphertext).toHaveLength(expected.ciphertext);
+    expect(encrypted.iv).toHaveLength(expected.iv);
+    expect(encrypted.tag?.length ?? null).toBe(expected.tag);
   }
 
   // verifies: REQ-OPS-008, REQ-OPS-009
-  it('AES256-CBC round-trips; IV and tag lengths recorded', () => roundTrip('AES256-CBC', MSG), 60_000);
+  it('AES256-CBC: 47 bytes encrypt to 48 with a 16-byte IV and no tag, and decrypt back', () => roundTrip('AES256-CBC', { ciphertext: 48, iv: 16, tag: null }), 60_000);
 
-  // Firmware 1.3.1 removed ECB (OAS 11708-11709) and returns a 12-byte GCM IV (OAS 5996-5997); the library follows in STEP-M4A-150.
-  itLater('STEP-M4A-150', 'AES256-ECB round-trips; IV and tag lengths recorded', () => roundTrip('AES256-ECB', BLOCK_MSG), 60_000);
-  itLater('STEP-M4A-150', 'AES256-GCM round-trips; IV and tag lengths recorded', () => roundTrip('AES256-GCM', MSG), 60_000);
+  // verifies: REQ-OPS-008, REQ-OPS-009
+  it('AES256-GCM: 47 bytes encrypt to 47 with a 12-byte IV and a 16-byte tag, and decrypt back', () => roundTrip('AES256-GCM', { ciphertext: 47, iv: 12, tag: 16 }), 60_000);
+
+  // verifies: REQ-OPS-008, REQ-OPS-009
+  it('CHACHA20-POLY1305: 47 bytes encrypt to 47 with a 12-byte nonce and a 16-byte tag, and decrypt back; ECB is refused before sending', async () => {
+    await roundTrip('CHACHA20-POLY1305', { ciphertext: 47, iv: 12, tag: 16 });
+    const ecb = await client.crypto.encrypt({ kid, msg: new Uint8Array(32), alg: 'AES256-ECB' as CipherAlgorithm }).catch((e: unknown) => e);
+    expect(ecb).toBeInstanceOf(HemValidationError);
+  }, 60_000);
 
   // verifies: REQ-OPS-008
   it('two GCM encryptions of the same message use different IVs', async () => {
     const a = await client.crypto.encrypt({ kid, msg: MSG, alg: 'AES256-GCM' });
     const b = await client.crypto.encrypt({ kid, msg: MSG, alg: 'AES256-GCM' });
-    expect(same(a.iv as Uint8Array, b.iv as Uint8Array)).toBe(false);
+    expect(same(a.iv, b.iv)).toBe(false);
     expect(same(a.ciphertext, b.ciphertext)).toBe(false);
   }, 60_000);
 
-  // (todo: the step that turns this back into it() restores the tag for REQ-OPS-009 — STEP-M4A-150)
-  itLater('STEP-M4A-150', 'a GCM message with an altered tag, and one with other AAD, fail with the recorded status', async () => {
-    const encrypted = await client.crypto.encrypt({ kid, msg: MSG, alg: 'AES256-GCM', aad: AAD });
+  // verifies: REQ-OPS-009
+  it.each(['AES256-GCM', 'CHACHA20-POLY1305'] as const)('%s: an altered tag, and other AAD, raise HemOperationFailedError', async (alg) => {
+    const encrypted = await client.crypto.encrypt({ kid, msg: MSG, alg, aad: AAD });
     const tag = Uint8Array.from(encrypted.tag as Uint8Array);
     tag[0] = (tag[0] as number) ^ 0x80;
-    const alteredTag = await client.crypto.decrypt({ kid, msg: encrypted.ciphertext, alg: 'AES256-GCM', iv: encrypted.iv, tag, aad: AAD }).catch((e: unknown) => e);
+    const alteredTag = await client.crypto.decrypt({ kid, msg: encrypted.ciphertext, alg, iv: encrypted.iv, tag, aad: AAD }).catch((e: unknown) => e);
+    const otherAad = await client.crypto.decrypt({ kid, msg: encrypted.ciphertext, alg, iv: encrypted.iv, tag: encrypted.tag, aad: new Uint8Array([1]) }).catch((e: unknown) => e);
+    log(`${alg} failures`, { alteredTag: outcome(alteredTag), otherAad: outcome(otherAad) });
     expect(alteredTag).toBeInstanceOf(HemOperationFailedError);
-    const otherAad = await client.crypto.decrypt({ kid, msg: encrypted.ciphertext, alg: 'AES256-GCM', iv: encrypted.iv, tag: encrypted.tag, aad: new Uint8Array([1]) }).catch((e: unknown) => e);
-    log('GCM failures', { alteredTag: (alteredTag as HemOperationFailedError).status, otherAad: otherAad instanceof Error ? `${otherAad.name} ${(otherAad as { status?: number }).status}` : 'decrypted' });
+    expect(otherAad).toBeInstanceOf(HemOperationFailedError);
   }, 60_000);
 
   // verifies: REQ-OPS-008
-  it('records what the device answers for an AES256 algorithm on a key of another size', async () => {
+  it('an algorithm of another key size than the stored key raises HemBadRequestError (AES128-GCM on an AES256 key; AES256-CBC on an AES128 key)', async () => {
+    const smaller = await client.crypto.encrypt({ kid, msg: MSG, alg: 'AES128-GCM' }).catch((e: unknown) => e);
     const small = await keys.create({ type: 'AES128' });
-    const outcome = await client.crypto.encrypt({ kid: small, msg: MSG, alg: 'AES256-CBC' }).then(
-      (r) => ({ encrypted: true, ciphertextBytes: r.ciphertext.length }),
-      (error: unknown) => ({ encrypted: false, error: `${(error as Error).name} ${(error as { status?: number }).status ?? ''}` }),
-    );
-    log('AES256-CBC with an AES128 key', outcome);
+    const larger = await client.crypto.encrypt({ kid: small, msg: MSG, alg: 'AES256-CBC' }).catch((e: unknown) => e);
+    const chachaOnSmall = await client.crypto.encrypt({ kid: small, msg: MSG, alg: 'CHACHA20-POLY1305' }).catch((e: unknown) => e);
+    log('key size other than alg', { aes128GcmOnAes256: outcome(smaller), aes256CbcOnAes128: outcome(larger), chachaOnAes128: outcome(chachaOnSmall) });
+    expect(smaller).toBeInstanceOf(HemBadRequestError);
+    expect(larger).toBeInstanceOf(HemBadRequestError);
+    expect(chachaOnSmall).toBeInstanceOf(HemBadRequestError);
   }, 60_000);
 });

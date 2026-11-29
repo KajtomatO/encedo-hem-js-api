@@ -2,7 +2,7 @@
 // token serving both key get and a crypto call; the scope each M1 operation was
 // accepted with. Findings go to the run log (prefix `[crypto]`).
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { type HemClient, HemError } from '../../src/index.js';
+import { HemBadRequestError, type HemClient, HemError, HemNotFoundError, HemOperationFailedError } from '../../src/index.js';
 import type { FetchFunction } from '../../src/transport/transport.js';
 import { describeDevice, deviceClient, deviceTransport } from '../support/integration-env.js';
 import { claimsOf } from '../support/login.js';
@@ -71,7 +71,7 @@ describeDevice('crypto operations with stored keys', () => {
   });
 
   // verifies: REQ-OPS-002, REQ-OPS-003
-  it('wraps a 32-byte key into 40 bytes and unwraps it back; altered input fails', async () => {
+  it('wraps a 32-byte key into 40 bytes and unwraps it back; one flipped bit raises HemOperationFailedError', async () => {
     const dataKey = crypto.getRandomValues(new Uint8Array(32));
     const wrapped = await client.crypto.wrap({ kid: aesKid, msg: dataKey });
     const unwrapped = await client.crypto.unwrap({ kid: aesKid, msg: wrapped });
@@ -83,7 +83,32 @@ describeDevice('crypto operations with stored keys', () => {
     altered[5] = (altered[5] as number) ^ 0x01;
     const error = await client.crypto.unwrap({ kid: aesKid, msg: altered }).catch((e: unknown) => e);
     log('unwrap of altered input', error instanceof HemError ? { name: error.name, code: error.code, status: error.status } : String(error));
-    expect(error).toBeInstanceOf(HemError);
+    expect(error).toBeInstanceOf(HemOperationFailedError);
+  });
+
+  // verifies: REQ-OPS-002
+  it('a stored AES128 key wraps only with alg AES128: without alg (KEK AES256) the device answers 400', async () => {
+    const small = await keys.create({ type: 'AES128' });
+    const dataKey = crypto.getRandomValues(new Uint8Array(16));
+    const withoutAlg = await client.crypto.wrap({ kid: small, msg: dataKey }).catch((e: unknown) => e);
+    const wrapped = await client.crypto.wrap({ kid: small, msg: dataKey, alg: 'AES128' });
+    const back = await client.crypto.unwrap({ kid: small, msg: wrapped, alg: 'AES128' });
+    log('AES128 KEK', { withoutAlg: withoutAlg instanceof HemError ? `${withoutAlg.name} ${withoutAlg.status}` : 'wrapped', withAlgBytes: wrapped.length, roundTrip: same(back, dataKey) });
+    expect(withoutAlg).toBeInstanceOf(HemBadRequestError);
+    expect(wrapped).toHaveLength(24);
+    expect(same(back, dataKey)).toBe(true);
+  });
+
+  // verifies: REQ-OPS-003, REQ-API-005
+  it('a 2048-byte input wraps to 2056 bytes and unwraps back; an unknown KID raises HemNotFoundError', async () => {
+    const big = crypto.getRandomValues(new Uint8Array(2048));
+    const wrapped = await client.crypto.wrap({ kid: aesKid, msg: big });
+    const back = await client.crypto.unwrap({ kid: aesKid, msg: wrapped });
+    const unknown = await client.crypto.unwrap({ kid: 'ee'.repeat(16), msg: wrapped.slice(0, 40) }).catch((e: unknown) => e);
+    log('wrap 2048', { out: wrapped.length, roundTrip: same(back, big), unknownKid: unknown instanceof HemError ? `${unknown.name} ${unknown.status}` : 'unwrapped' });
+    expect(wrapped).toHaveLength(2056);
+    expect(same(back, big)).toBe(true);
+    expect(unknown).toBeInstanceOf(HemNotFoundError);
   });
 
   // verifies: REQ-AUTH-005

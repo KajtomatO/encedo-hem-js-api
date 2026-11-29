@@ -1,12 +1,14 @@
 // Live: ECDH against a locally generated peer, and the ECDH-agreed key mode of
-// encrypt/decrypt and HMAC, on EHEMTEST keys only. Findings go to the run log
+// encrypt/decrypt, wrap/unwrap (HKDF-SHA512 with hkdf_ctx / hkdf_salt, reproduced
+// locally with Web Crypto) and HMAC, on EHEMTEST keys only. Findings go to the run log
 // (prefix `[ecdh]`). The raw secret (no `alg`) is returned only with the device
 // policy `raw_ecdh_enabled` or a key flag `ECDH_RAW`, otherwise 403 after the
 // agreement (OAS 6590-6598): the raw tests read the module's policy and assert
 // that branch (REQ-TEST-014); both legs of the local live run cover both.
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { type HemClient, HemForbiddenError } from '../../src/index.js';
-import { describeDevice, deviceClient, itLater } from '../support/integration-env.js';
+import { type HemClient, HemForbiddenError, HemOperationFailedError } from '../../src/index.js';
+import { aesKwUnwrap, agreedKey, gcmDecrypt } from '../support/agreed-key.js';
+import { describeDevice, deviceClient } from '../support/integration-env.js';
 import { readDevicePolicy } from '../support/policy.js';
 import { TestKeys } from '../support/test-keys.js';
 
@@ -17,6 +19,8 @@ function log(label: string, value: unknown): void {
 const buf = (bytes: Uint8Array): Uint8Array<ArrayBuffer> => new Uint8Array(bytes);
 const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, i) => byte === b[i]);
 const MSG = new TextEncoder().encode('EHEMTEST agreed key 2026-10-27');
+const AAD = new TextEncoder().encode('EHEMTEST aad');
+const outcome = (error: unknown): string => (error instanceof Error ? `${error.name} ${(error as { status?: number }).status ?? ''}`.trim() : 'succeeded');
 
 interface LocalPeer {
   publicKey: Uint8Array;
@@ -150,20 +154,59 @@ describeDevice('ECDH and the agreed-key mode on the device', () => {
     else expect(viaStored).toBeInstanceOf(HemForbiddenError);
   }, 60_000);
 
-  // (todo: the step that turns this back into it() restores the tag for REQ-OPS-015 — STEP-M4A-150)
-  // The GCM IV of firmware 1.3.1 is 12 bytes (OAS 5996-5997); the library follows in STEP-M4A-150.
-  itLater('STEP-M4A-150', 'agreed-key encrypt then decrypt with the same pair and context returns the message', async () => {
-    const ctx = new TextEncoder().encode('EHEMTEST ctx');
-    const encrypted = await client.crypto.encrypt({ kid: xKid, msg: MSG, alg: 'AES256-GCM', peer: { pubkey: xPeer.publicKey }, ctx });
-    const decrypted = await client.crypto.decrypt({ kid: xKid, msg: encrypted.ciphertext, alg: 'AES256-GCM', iv: encrypted.iv, tag: encrypted.tag, peer: { pubkey: xPeer.publicKey }, ctx });
-    expect(same(decrypted, MSG)).toBe(true);
+  // verifies: REQ-OPS-015
+  it('agreed-key AES256-GCM made with hkdfCtx and hkdfSalt decrypts locally under the HKDF-SHA512 key (encedo-encrypt:v1:aes256-gcm:) and on the device; another salt or context fails', async () => {
+    const hkdfCtx = new TextEncoder().encode('EHEMTEST ctx');
+    const hkdfSalt = new TextEncoder().encode('EHEMTEST salt');
+    const peer = { pubkey: xPeer.publicKey };
+    const encrypted = await client.crypto.encrypt({ kid: xKid, msg: MSG, alg: 'AES256-GCM', aad: AAD, peer, hkdfCtx, hkdfSalt });
+    const secret = await xPeer.secretWith(devicePub);
+    const key = await agreedKey(secret, 'AES256-GCM', { hkdfCtx, hkdfSalt });
+    const local = await gcmDecrypt(key, encrypted.iv, encrypted.ciphertext, encrypted.tag as Uint8Array, AAD);
+    const onDevice = await client.crypto.decrypt({ kid: xKid, msg: encrypted.ciphertext, alg: 'AES256-GCM', iv: encrypted.iv, tag: encrypted.tag, aad: AAD, peer, hkdfCtx, hkdfSalt });
+    const otherSalt = await client.crypto
+      .decrypt({ kid: xKid, msg: encrypted.ciphertext, alg: 'AES256-GCM', iv: encrypted.iv, tag: encrypted.tag, aad: AAD, peer, hkdfCtx, hkdfSalt: new Uint8Array([1]) })
+      .catch((e: unknown) => e);
     const otherCtx = await client.crypto
-      .decrypt({ kid: xKid, msg: encrypted.ciphertext, alg: 'AES256-GCM', iv: encrypted.iv, tag: encrypted.tag, peer: { pubkey: xPeer.publicKey }, ctx: new Uint8Array([1]) })
-      .then(() => 'decrypted', (error: unknown) => `${(error as Error).name} ${(error as { status?: number }).status ?? ''}`);
-    const wrapped = await client.crypto.wrap({ kid: xKid, msg: new Uint8Array(32).fill(7), peer: { pubkey: xPeer.publicKey } });
-    const unwrapped = await client.crypto.unwrap({ kid: xKid, msg: wrapped, peer: { pubkey: xPeer.publicKey } });
-    log('agreed-key cipher and wrap', { gcmRoundTrip: true, otherCtx, wrappedBytes: wrapped.length, unwrapRoundTrip: same(unwrapped, new Uint8Array(32).fill(7)) });
-    expect(same(unwrapped, new Uint8Array(32).fill(7))).toBe(true);
+      .decrypt({ kid: xKid, msg: encrypted.ciphertext, alg: 'AES256-GCM', iv: encrypted.iv, tag: encrypted.tag, aad: AAD, peer, hkdfCtx: new Uint8Array([1]), hkdfSalt })
+      .catch((e: unknown) => e);
+    const noInputs = await client.crypto.decrypt({ kid: xKid, msg: encrypted.ciphertext, alg: 'AES256-GCM', iv: encrypted.iv, tag: encrypted.tag, aad: AAD, peer }).catch((e: unknown) => e);
+    log('agreed-key GCM', { ivBytes: encrypted.iv.length, localDecrypt: same(local, MSG), deviceDecrypt: same(onDevice, MSG), otherSalt: outcome(otherSalt), otherCtx: outcome(otherCtx), withoutHkdfInputs: outcome(noInputs) });
+    expect(same(local, MSG)).toBe(true);
+    expect(same(onDevice, MSG)).toBe(true);
+    expect(otherSalt).toBeInstanceOf(HemOperationFailedError);
+    expect(otherCtx).toBeInstanceOf(HemOperationFailedError);
+    expect(noInputs).toBeInstanceOf(HemOperationFailedError);
+  }, 60_000);
+
+  // verifies: REQ-OPS-015
+  it('agreed-key ChaCha20-Poly1305 round-trips on the device and matches the local derivation (encedo-encrypt:v1:chacha20-poly1305:)', async () => {
+    const hkdfCtx = new TextEncoder().encode('EHEMTEST chacha');
+    const peer = { pubkey: xPeer.publicKey };
+    const encrypted = await client.crypto.encrypt({ kid: xKid, msg: MSG, alg: 'CHACHA20-POLY1305', peer, hkdfCtx });
+    const decrypted = await client.crypto.decrypt({ kid: xKid, msg: encrypted.ciphertext, alg: 'CHACHA20-POLY1305', iv: encrypted.iv, tag: encrypted.tag, peer, hkdfCtx });
+    log('agreed-key ChaCha20-Poly1305', { ciphertextBytes: encrypted.ciphertext.length, nonceBytes: encrypted.iv.length, tagBytes: encrypted.tag?.length, roundTrip: same(decrypted, MSG) });
+    expect(same(decrypted, MSG)).toBe(true);
+    expect(encrypted.iv).toHaveLength(12);
+    expect(encrypted.tag).toHaveLength(16);
+  }, 60_000);
+
+  // verifies: REQ-OPS-015
+  it('agreed-key AES256 wrap output unwraps locally with Web Crypto AES-KW under the KEK derived with encedo-wrap:v1:aes256:, and on the device', async () => {
+    const hkdfCtx = new TextEncoder().encode('EHEMTEST kek');
+    const hkdfSalt = new TextEncoder().encode('EHEMTEST kek salt');
+    const peer = { pubkey: xPeer.publicKey };
+    const dataKey = crypto.getRandomValues(new Uint8Array(32));
+    const wrapped = await client.crypto.wrap({ kid: xKid, msg: dataKey, alg: 'AES256', peer, hkdfCtx, hkdfSalt });
+    const kek = await agreedKey(await xPeer.secretWith(devicePub), 'AES256', { hkdfCtx, hkdfSalt });
+    const local = await aesKwUnwrap(kek, wrapped);
+    const onDevice = await client.crypto.unwrap({ kid: xKid, msg: wrapped, peer, hkdfCtx, hkdfSalt });
+    const otherCtx = await client.crypto.unwrap({ kid: xKid, msg: wrapped, peer, hkdfCtx: new Uint8Array([2]), hkdfSalt }).catch((e: unknown) => e);
+    log('agreed-key wrap', { wrappedBytes: wrapped.length, localUnwrap: same(local, dataKey), deviceUnwrap: same(onDevice, dataKey), otherCtx: outcome(otherCtx) });
+    expect(wrapped).toHaveLength(40);
+    expect(same(local, dataKey)).toBe(true);
+    expect(same(onDevice, dataKey)).toBe(true);
+    expect(otherCtx).toBeInstanceOf(HemOperationFailedError);
   }, 60_000);
 
   // verifies: REQ-OPS-015
