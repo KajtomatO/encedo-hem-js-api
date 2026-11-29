@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-038
 title: Key-storage reclaim report
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound — defrag named); ref/api/hem-api-1.3.1.yaml (OAS 397 new route, 524-530 append-only key storage, 3946-4015 operation, 3953-3963 broken key chain, 3965-3976 builds, check order, RAM and lock, 4000-4014 statuses, 11169-11216 `SystemOpsDefragReport`); https://github.com/KajtomatO/encedo-hem-c-api (its defrag check, 2.0.0)

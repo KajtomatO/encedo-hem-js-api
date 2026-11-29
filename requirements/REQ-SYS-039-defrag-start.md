@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-039
 title: Request the key-storage reclaim
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound — defrag named; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 216-221 tokens invalid after a restart, 341 202, 4016-4120 operation, 4019-4033 what the reclaim does, 4034-4050 broken ranges and boot result, 4055-4063 check order and bodies, 4068-4114 statuses, 11169-11216 report); https://github.com/KajtomatO/encedo-hem-c-api (its defrag start, 2.0.0)
