@@ -211,3 +211,33 @@ reference:
   parent and a `CURVE25519` parent without a peer are 406
   `HemOperationFailedError`; an unknown and an `MLKEM768` target sent past
   the library's validation are 400 and create nothing.
+
+### Run of STEP-M4A-130 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T103553Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 19 files, 97 tests
+passed (5 todo of later steps), disposable 5 files, 14 tests; leak check
+clean. The key-management extras against OAS 4331-4545, 4823-4838,
+5225-5239; no difference from the reference:
+
+- Listing with public keys (`/list/{offset}/{limit}/pubkey`, OAS 4331-4351).
+  Policy `[]`: accepted, no entry carries `pubkey`. Policy with
+  `pubkey_in_list`: `ED25519` 32 B, `SECP256R1` 33 B, an imported X25519
+  key 32 B and four `MLKEM768` keys 1184 B, each equal to `get`'s; `AES256`
+  and the `GENERIC_DER` records none; a page from the first ML-KEM key
+  ends after 3 public keys (`listed` 3 of 4 remaining), and the walk
+  returns every record once.
+- Search filters (OAS 4427-4433), both legs: `type` returns only that type;
+  `mode: ECDH` also returns the `ECDH_RAW` X25519 key; `mode: ECDH_RAW`
+  returns only that key, not the `ECDH`-only one; `ExDSA` the `ED25519` and
+  the `ECDH,ExDSA` P-256 key; `type: ED448` an empty page.
+- Search `return_pubkey` (OAS 4455-4460): with `pubkey_in_search` the
+  `ED25519` match carries the public key `get` returns; with policy `[]`
+  none; an `AES256` match never.
+- Create and derive replies (OAS 4823-4838, 5225-5239), both legs: create
+  with `return_pubkey` returns the record (`ATT,PKEY,ECDH,ExDSA,SECP256R1`,
+  label, description, times equal to the list entry) with the 33-byte
+  public key `get` returns; without it no `pubkey`. A derived `AES256` key
+  returns the record `AES256` without a public key, a derived `CURVE25519`
+  key `PKEY,ECDH,CURVE25519` with the 32-byte public key `get` returns.
