@@ -133,6 +133,16 @@ surface is frozen again and only grows within 1.x.
   (`FirmwareSupport.firmware`) and raises `HemUnsupportedError` below
   `MIN_FIRMWARE_VERSION` (`'1.3.0'`), `HemProtocolError` when `fwv` has no
   version. No other call runs it.
+- **Changed — passphrase change on firmware 1.3.1** (development branch;
+  OAS 490-496, 2247-2255, 10605-10639): `auth.changePassphrase` with a user
+  token proves the current passphrase too (`userkey_hmac` keyed with
+  X25519(new, `spk`) followed by X25519(current, `spk`), 64 bytes), which
+  makes the user-role change work on 1.3.1; a client constructed with the
+  master passphrase sends the 32-byte recovery form and keeps its master
+  credential. A refused proof is `HemBadRequestError` (400) with the key
+  unchanged, a 403 `HemForbiddenError`; the write is never repeated (single-use
+  nonce), not even after a 401. Both shared secrets and every copy of the
+  proof key are zeroed after use.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

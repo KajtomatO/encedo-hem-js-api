@@ -199,8 +199,13 @@ key encrypted to the secure element, is written to the device unchanged,
 and a reboot brings HTTPS back.
 
 `hem.auth.changePassphrase(newPassphrase)` rotates the device's user key to
-the one derived from the new passphrase, as Encedo Manager does; afterwards
-the client logs in with it. `hem.system.wipe()` erases every key and the
+the one derived from the new passphrase. On firmware 1.3.1 a user session
+proves the current passphrase too (the client uses the key it logged in
+with); afterwards the client logs in with the new one. A client constructed
+with the master passphrase sets a new user passphrase without the old one
+(recovery) and keeps its master credential. A refused proof raises
+`HemBadRequestError` and leaves the key unchanged; the call is never
+repeated automatically, since each attempt spends a single-use nonce. `hem.system.wipe()` erases every key and the
 configuration and reboots the device factory-fresh; it cannot be undone,
 and the client is logged out afterwards.
 

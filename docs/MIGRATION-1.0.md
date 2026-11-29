@@ -441,6 +441,40 @@ above 2 147 483 647 read from `config()` cannot be written back as it is.
 *What to change:* nothing for valid values; a `user` of 33 to 63 characters
 is now sent. Pass a storage mode from `STORAGE_MODES`.
 
+### `auth.changePassphrase`: the current-key proof, the master recovery form, 400 for a refused proof
+
+**Done (STEP-M4A-090).** Firmware 1.3.1 changes the user-key change of
+`POST /api/system/config` (OAS 490-496, 2247-2255, 10605-10639):
+
+- With a user token (`sub` `U`) the proof `userkey_hmac` is keyed with
+  X25519(new, `spk`) followed by X25519(current, `spk`), 64 bytes: the
+  current passphrase is proven too. The development-branch call sent the
+  32-byte form (new key alone), which 1.3.1 refuses for the user role, so
+  every user-role change failed. 1.0.0 proves the current user key with the
+  key the client derived for its login.
+- With a master token (`sub` `M`, a client constructed with the master
+  passphrase) the 32-byte form stays: it sets a new user passphrase without
+  the old one (recovery). Such a client keeps its master credential and its
+  tokens; on the development branch the call replaced the client's
+  credential with the new user key whatever the role.
+- A proof that does not check out (wrong current passphrase, expired or used
+  nonce) is 400 `{"updated":false}`, `HemBadRequestError`, with the key
+  unchanged; firmware 1.2.2 answered 200 with the key unchanged. A 403
+  (`HemForbiddenError`) means the token's scope or role may not change the
+  key; the development-branch documentation named a 406 for the wrong role,
+  and 406 now means the device could not write its configuration.
+- The nonce of each attempt is single use (OAS 2057-2058, 10630-10639), so
+  the call never repeats its write — not even after a 401, which is raised
+  (`HemUnauthenticatedError`) with the dead token dropped. Call again to
+  retry; each call reads a new nonce.
+- A token of an external authenticator raises `HemUnsupportedError` before
+  any request (the device answers 403, OAS 2232-2233).
+
+*What to change:* nothing for a user-role change, which now works on 1.3.1.
+Catch `HemBadRequestError` instead of `HemOperationFailedError` for a refused
+change, and retry by calling again. For recovery, construct a client with
+the master passphrase and call `auth.changePassphrase` on it.
+
 ### `system.selftest()`: the 1.3.1 reply fields are required
 
 **Done (STEP-M4A-080).** Firmware 1.3.1 always sends `last_selftest_ts`,
