@@ -2,7 +2,8 @@
  * System bindings: status, version, health and check-in (M1); config read
  * (M2); config write, CSR, TLS import, self-test, attestation, firmware and
  * dashboard upload, verification and install, USB mode, reboot and shutdown
- * (M3); the firmware compatibility check (M4). Replies follow firmware 1.3.1
+ * (M3); the firmware compatibility check, the factory wipe and the EPA bootstrap
+ * (M4). Replies follow firmware 1.3.1
  * (`ref/api/hem-api-1.3.1.yaml`, cited as OAS <line>).
  *
  * @packageDocumentation
@@ -15,6 +16,7 @@ import { type TlsRecoveryRelay, isTlsBundleObject } from '../relay/tls-recovery.
 import { guardRelay, isString } from '../relay/http.js';
 import { type BodySource, type CallOptions, MAX_TIMER_MS, bodyBytes } from '../transport/transport.js';
 import {
+  ANY_TOKEN,
   type BindingContext,
   type Invocation,
   type OperationSpec,
@@ -126,10 +128,12 @@ export const SYSTEM_CONFIG_WRITE: OperationSpec = {
   freshDevice: true,
 };
 
+/** `gen_csr` alone: `{csr, genuine?, updated: false}`; without a stored TLS key or when the CSR fails there is no `csr` and no error (OAS 2308-2316). */
 export const SYSTEM_CSR: OperationSpec = {
   ...SYSTEM_CONFIG_WRITE,
   name: 'system.generateCsr',
-  required: ['csr'],
+  // `csr` is checked by the call itself, so that its absence names the cause.
+  required: [],
 };
 
 export const SYSTEM_TLS_IMPORT: OperationSpec = {
@@ -146,6 +150,25 @@ export const SYSTEM_TLS_RECOVER: OperationSpec = {
   name: 'system.recoverTls',
 };
 
+/**
+ * The EPA bootstrap of a device that is not initialised: `tls` (plain key and
+ * certificate) and/or `att` (module seed) on the configuration write, no
+ * token (OAS 2170-2227, 10461-10536). Each is accepted once per power-up.
+ * The request carries the seed and the private key: errors never carry a
+ * body or a cause.
+ */
+export const SYSTEM_BOOTSTRAP_EPA: OperationSpec = {
+  name: 'system.bootstrapEpa',
+  group: 'system',
+  method: 'POST',
+  path: '/api/system/config',
+  scope: null,
+  tlsOnly: false,
+  required: [],
+  emptyResponse: true,
+  sensitive: true,
+};
+
 export const SYSTEM_SELFTEST: OperationSpec = {
   name: 'system.selftest',
   group: 'system',
@@ -159,16 +182,31 @@ export const SYSTEM_SELFTEST: OperationSpec = {
   freshDevice: true,
 };
 
+/**
+ * Attestation material on every build (OAS 2571): any valid token on an
+ * initialised device, none on one that is not (OAS 2599-2600).
+ */
 export const SYSTEM_ATTESTATION: OperationSpec = {
   name: 'system.attestation',
   group: 'system',
   method: 'GET',
   path: '/api/system/config/attestation',
-  scope: 'system:config',
+  // implements: REQ-AUTH-030, REQ-API-011 — any valid token; not PPA-only on 1.3.1.
+  scope: ANY_TOKEN,
   tlsOnly: false,
   required: ['genuine'],
-  mscOnly: true,
   freshDevice: true,
+};
+
+/**
+ * The attestation read of TLS recovery: the same route under the scope of
+ * the configuration write that follows, so that the recovery needs one token
+ * (any scope is accepted, OAS 2599-2600). Not a public operation of its own.
+ */
+const SYSTEM_TLS_RECOVER_ATTESTATION: OperationSpec = {
+  ...SYSTEM_ATTESTATION,
+  name: 'system.recoverTls',
+  scope: 'system:config',
 };
 
 export const SYSTEM_ATTESTATION_WRITE: OperationSpec = {
@@ -203,7 +241,11 @@ export const SYSTEM_UPLOAD_DASHBOARD: OperationSpec = {
   path: '/api/system/upgrade/upload_ui',
 };
 
-/** The wipe: `{wipeout: true}` on the configuration write; the device answers, closes and reboots wiped (OAS 2318-2322, 2411-2414). */
+/**
+ * The wipe: `{wipeout: true}` or `{wipeout: "factory"}` on the configuration
+ * write; the device answers 200 with an empty body, closes, wipes 2 s later
+ * and reboots; every other field is ignored (OAS 2318-2328, 10547-10558).
+ */
 export const SYSTEM_WIPE: OperationSpec = {
   name: 'system.wipe',
   group: 'system',
@@ -314,6 +356,7 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
   SYSTEM_CSR,
   SYSTEM_TLS_IMPORT,
   SYSTEM_TLS_RECOVER,
+  SYSTEM_BOOTSTRAP_EPA,
   SYSTEM_WIPE,
   SYSTEM_SELFTEST,
   SYSTEM_ATTESTATION,
@@ -461,23 +504,61 @@ export interface SelftestResult {
   readonly seState?: number;
 }
 
-/** Result of {@link SystemApi.attestation}. */
+/**
+ * Result of {@link SystemApi.attestation} (`SystemAttestationGetReply`,
+ * OAS 10707-10743). Which members are present depends on the build
+ * (OAS 2573-2580): a provisioned PPA sends `crt`, a PPA whose chip is not
+ * provisioned `csr` and `key`, an EPA `crt` or `csr` of its attestation key
+ * and never `key`; DIAG builds add `csr` (PPA also `key`).
+ */
 export interface AttestationMaterial {
-  /** Timestamped attestation proof token, signed by the secure element. */
+  /**
+   * The freshly signed device token `<SKID>.<TS>.<SIG>` (OAS 2614-2619):
+   * standard base64 of SHA-1 of the signing public key `04||X||Y` (PPA:
+   * secure element slot 0; EPA: the attestation key), of the decimal string
+   * device time + 60, and of the **raw `r || s`** P-256 signature (64 bytes,
+   * DER on firmware 1.2.2) over SHA-256 of that decimal string. Verify it
+   * with the public key of `crt` (or `csr`). Passed on as the device sent it,
+   * after a check of its three segments.
+   */
   readonly genuine: string;
-  /** PEM certificate signing request; a fresh secure element only. */
-  readonly csr?: string;
-  /** DER attestation public key; a fresh secure element only. */
+  /** DER PKCS#10 v1 certificate signing request (base64 DER on the wire, not PEM, OAS 10719-10728); see the build table above. */
+  readonly csr?: Uint8Array;
+  /** DER SubjectPublicKeyInfo of the PPA secure element's slot 1 attestation key; a PPA with `csr` only, never an EPA. */
   readonly key?: Uint8Array;
-  /** DER attestation certificate; a provisioned secure element only. */
+  /** DER X.509 certificate: on PPA the device certificate in the secure element, on EPA the HEM attestation certificate. */
   readonly crt?: Uint8Array;
 }
 
+/**
+ * Longest `genuine` the provisioning write accepts, in characters: the
+ * nonce-less token of {@link SystemApi.attestation}. A nonce-bound token is
+ * at least 166 characters and refused (OAS 2992-3001, 11137-11148).
+ *
+ * @since M4
+ */
+export const MAX_PROVISIONING_GENUINE_LENGTH = 150;
+
+/**
+ * Largest attestation certificate the secure element slots hold, in bytes
+ * of DER: 632 bytes of slots minus the 4-byte length word (OAS 3008-3014,
+ * 11149-11156).
+ *
+ * @since M4
+ */
+export const MAX_ATTESTATION_CERTIFICATE_BYTES = 628;
+
 /** Input of {@link SystemApi.writeAttestationCertificate}. */
 export interface AttestationCertificate {
-  /** The `genuine` proof token from {@link SystemApi.attestation}. */
+  /**
+   * The nonce-less `genuine` proof token from {@link SystemApi.attestation},
+   * at most {@link MAX_PROVISIONING_GENUINE_LENGTH} characters.
+   */
   genuine: string;
-  /** DER certificate; it must embed the secure element's slot-0 public key. */
+  /**
+   * DER certificate, 1 to {@link MAX_ATTESTATION_CERTIFICATE_BYTES} bytes;
+   * its SubjectPublicKeyInfo must be the secure element's slot 0 public key.
+   */
   crt: Uint8Array;
 }
 
@@ -561,9 +642,20 @@ export interface ConfigUpdateResult {
 
 /** Result of {@link SystemApi.generateCsr}. */
 export interface CsrResult {
-  /** The certificate signing request in PEM. */
-  readonly csr: string;
-  /** Hardware attestation token, when the device sends one alongside the CSR. */
+  /**
+   * The DER PKCS#10 v1 certificate signing request for the stored TLS key
+   * `DNS:<hostname>` (base64 DER on the wire, not PEM; subject C=UK,
+   * O=Encedo Limited, OU=EncedoKey, CN=`<hostname>`,
+   * emailAddress=`<email>`, SAN DNS:`<hostname>`, OAS 444, 2308-2316,
+   * 10693-10696).
+   */
+  readonly csr: Uint8Array;
+  /**
+   * The device attestation token `<SKID>.<TS>.<SIG>` with a raw `r || s`
+   * signature, as in {@link AttestationMaterial.genuine}, when the device can
+   * produce one (absent on an EPA without its attestation key, OAS
+   * 10697-10705); passed on as sent.
+   */
   readonly genuine?: string;
 }
 
@@ -579,7 +671,7 @@ export interface TlsCertificate {
  * (OAS 10422-10460).
  */
 export interface TlsBundle {
-  /** DER P-256 ephemeral public key the private key was encrypted with (`emp`). */
+  /** DER P-256 ephemeral public key (SubjectPublicKeyInfo) the private key was encrypted with (`emp`), 1 to 128 bytes. */
   emp: Uint8Array;
   /**
    * The encrypted private key, `"<base64 IV>.<base64 AES-256-CBC ciphertext>"`, exactly 113 characters (`key`):
@@ -588,6 +680,71 @@ export interface TlsBundle {
   key: string;
   /** DER certificate (chain). */
   crt: Uint8Array;
+}
+
+/**
+ * The forms of {@link SystemApi.wipe} (`wipeout`, OAS 2318-2328,
+ * 10547-10558): `classic` erases the configuration and the keys; `factory`
+ * does the same and, on a PPA, also formats the internal disk (the web UI and
+ * the TLS boot files go; on an EPA it is the same as `classic`).
+ *
+ * @since M4
+ */
+export const WIPE_MODES = Object.freeze(['classic', 'factory'] as const);
+
+/** One of the {@link WIPE_MODES}. */
+export type WipeMode = (typeof WIPE_MODES)[number];
+
+/** Options of {@link SystemApi.wipe}. */
+export interface WipeOptions extends CallOptions {
+  /** The form of the wipe; default `classic`. `factory` must be named explicitly. @since M4 */
+  mode?: WipeMode | undefined;
+}
+
+/** Longest private key of the EPA bootstrap `tls.pkey`, in bytes of DER (OAS 10470-10473). */
+const MAX_EPA_BOOTSTRAP_PKEY_BYTES = 128;
+/** Length of the EPA module seed `att.seed`, in bytes (OAS 10484-10487). */
+const EPA_BOOTSTRAP_SEED_BYTES = 32;
+/** Largest `att.crt` of the EPA bootstrap, in bytes of DER (OAS 10493-10500). */
+const MAX_EPA_BOOTSTRAP_CERTIFICATE_BYTES = 2048;
+
+/** The `tls` member of an EPA bootstrap (`SystemConfigBootstrapTlsEpa`, OAS 10461-10477). */
+export interface EpaBootstrapTls {
+  /** Host name to set before the certificate check, 1 to 55 printable ASCII characters; optional. */
+  hostname?: string | undefined;
+  /** The plain TLS private key, DER, 1 to 128 bytes. Secret: never logged or put on an error. */
+  pkey: Uint8Array;
+  /** DER certificate (chain), issued for the host name and matching `pkey`. */
+  crt: Uint8Array;
+}
+
+/** The `att` member of an EPA bootstrap (`SystemConfigBootstrapAtt`, OAS 10479-10500). */
+export interface EpaBootstrapAtt {
+  /** The EPA module seed, exactly 32 bytes. Secret: never logged or put on an error. */
+  seed: Uint8Array;
+  /** Whole number 0 to 65535: selects another key for the same seed (re-keying after a compromise). */
+  epoch: number;
+  /** The HEM attestation certificate of the derived key, DER, 1 to 2048 bytes; optional. */
+  crt?: Uint8Array | undefined;
+}
+
+/** Input of {@link SystemApi.bootstrapEpa}: `tls`, `att`, or both. @since M4 */
+export interface EpaBootstrap {
+  tls?: EpaBootstrapTls | undefined;
+  att?: EpaBootstrapAtt | undefined;
+}
+
+/** The accepted `att` of an EPA bootstrap (`SystemConfigBootstrapReply.att`, OAS 10518-10536). */
+export interface EpaBootstrapAttResult {
+  /** DER PKCS#10 v1 CSR of the derived attestation key (subject O=Encedo Limited, OU=EncedoEPA attestation, CN=EPA@<slot>). */
+  readonly csr: Uint8Array;
+  /** Present when an `att.crt` was sent: `true` when its public key is the derived key (kept), `false` otherwise (dropped). */
+  readonly match?: boolean;
+}
+
+/** Result of {@link SystemApi.bootstrapEpa}: `att` when an `att` was accepted, otherwise empty. @since M4 */
+export interface EpaBootstrapResult {
+  readonly att?: EpaBootstrapAttResult;
 }
 
 /** Result of {@link SystemApi.importTls}. */
@@ -701,10 +858,74 @@ function tlsBody(material: unknown): Record<string, string> {
   const tls: Record<string, string> = { crt: bytesToBase64(requireBytes(m['crt'], 'crt')) };
   if (m['emp'] === undefined && m['key'] === undefined) return tls;
   if (m['emp'] === undefined || m['key'] === undefined) invalid('material', 'a bundle needs emp, key and crt together; a certificate alone needs only crt');
-  tls['emp'] = bytesToBase64(requireBytes(m['emp'], 'emp'));
+  const emp = requireBytes(m['emp'], 'emp');
+  // A larger emp is refused by the device with 400 (OAS 10432-10438).
+  if (emp.length > 128) invalid('emp', 'must be at most 128 bytes (a P-256 SubjectPublicKeyInfo)');
+  tls['emp'] = bytesToBase64(emp);
   tls['key'] = tlsBundleKey(m['key']);
   return tls;
 }
+
+/** Bytes of `min` to `max` length, or a validation error naming the parameter (the value is never quoted). */
+function requireBytesOf(value: unknown, parameter: string, min: number, max: number): Uint8Array {
+  if (!(value instanceof Uint8Array)) invalid(parameter, 'must be a Uint8Array');
+  if (value.length < min || value.length > max) invalid(parameter, min === max ? `must be exactly ${min} bytes` : `must be ${min} to ${max} bytes`);
+  return value;
+}
+
+/** An object of the given members only; anything else is refused naming it. */
+function requireMembers(value: unknown, parameter: string, members: readonly string[], shape: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value) || value instanceof Uint8Array) invalid(parameter, `must be ${shape}`);
+  const m = value as Record<string, unknown>;
+  const extra = Object.keys(m).find((k) => !members.includes(k) && m[k] !== undefined);
+  if (extra !== undefined) invalid(`${parameter}.${extra}`, `is not part of ${shape}`);
+  return m;
+}
+
+/**
+ * The wire body of an EPA bootstrap, each rule of the device checked first
+ * (OAS 2223-2227, 10461-10500). The seed and the private key are never
+ * quoted in an error.
+ */
+// implements: REQ-SYS-042, REQ-API-009
+function epaBootstrapBody(input: unknown): Record<string, unknown> {
+  const m = requireMembers(input, 'bootstrap', ['tls', 'att'], '{tls?, att?}');
+  if (m['tls'] === undefined && m['att'] === undefined) invalid('bootstrap', 'must contain tls, att or both');
+  const body: Record<string, unknown> = {};
+  if (m['tls'] !== undefined) {
+    const t = requireMembers(m['tls'], 'tls', ['hostname', 'pkey', 'crt'], '{hostname?, pkey, crt}');
+    const tls: Record<string, string> = {};
+    if (t['hostname'] !== undefined) tls['hostname'] = validateText(t['hostname'], 'tls.hostname', { min: 1, max: 55, printable: true });
+    tls['pkey'] = bytesToBase64(requireBytesOf(t['pkey'], 'tls.pkey', 1, MAX_EPA_BOOTSTRAP_PKEY_BYTES));
+    tls['crt'] = bytesToBase64(requireBytes(t['crt'], 'tls.crt'));
+    body['tls'] = tls;
+  }
+  if (m['att'] !== undefined) {
+    const a = requireMembers(m['att'], 'att', ['seed', 'epoch', 'crt'], '{seed, epoch, crt?}');
+    const att: Record<string, unknown> = { seed: bytesToBase64(requireBytesOf(a['seed'], 'att.seed', EPA_BOOTSTRAP_SEED_BYTES, EPA_BOOTSTRAP_SEED_BYTES)) };
+    requireInteger(a['epoch'], 'att.epoch', 0, 65_535);
+    att['epoch'] = a['epoch'];
+    if (a['crt'] !== undefined) att['crt'] = bytesToBase64(requireBytesOf(a['crt'], 'att.crt', 1, MAX_EPA_BOOTSTRAP_CERTIFICATE_BYTES));
+    body['att'] = att;
+  }
+  return body;
+}
+
+/** The three base64 segments of a nonce-less `genuine` token (OAS 2614-2619, 10697-10698). */
+const GENUINE_TOKEN = /^[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/;
+
+/** The required `genuine` of an attestation reply, refused unless it has its three segments. */
+// implements: REQ-SYS-018
+function readGenuine(spec: OperationSpec, reply: ResponseObject): string {
+  const genuine = readString(spec, reply, 'genuine');
+  if (!GENUINE_TOKEN.test(genuine)) {
+    throw new HemProtocolError(`${spec.name}: response field "genuine" is not a token of three base64 segments <SKID>.<TS>.<SIG>`, { operation: spec.name });
+  }
+  return genuine;
+}
+
+/** Whether a version reply's hardware (`hwv`, OAS 10140-10144: `PPA rev …`, `EPA rev … @<slot>` or `devboard`) is an EPA. */
+const isEpaHardware = (hwv: string): boolean => /^EPA\b/.test(hwv);
 
 /**
  * The names of the device policy, in the order the library sends them
@@ -1252,51 +1473,94 @@ export interface SystemApi {
 
   /**
    * Make the device generate a certificate signing request from its stored
-   * TLS private key, with its current hostname and e-mail. The device
-   * ignores the request when TLS material is imported in the same call, so
-   * this call never carries any.
+   * TLS private key `DNS:<hostname>`, with its current hostname and e-mail,
+   * and return it as DER bytes (on firmware 1.3.1 the device sends base64
+   * DER PKCS#10 v1, not PEM: encode it as PEM yourself if you need text),
+   * together with the device's `genuine` attestation token when it can
+   * produce one (OAS 444, 2308-2316, 10693-10705). The configuration is not
+   * changed. The device ignores the request when TLS material is imported in
+   * the same call, so this call never carries any (OAS 10660-10665).
    *
    * Device call: `POST /api/system/config` with `gen_csr`.
    *
-   * @throws HemProtocolError when the device answers 200 without a CSR.
+   * @throws HemProtocolError when the device answers 200 without a CSR: it
+   *   has no stored TLS key, or the CSR failed (the device reports no error
+   *   for either, OAS 2312-2315).
    * @remarks Token scope: `system:config`. Introduced in M3.
    */
   generateCsr(options?: CallOptions): Promise<CsrResult>;
 
   /**
-   * Import TLS material: a certificate (chain) alone, which replaces the
-   * stored certificate and keeps the device's private key, or a full bundle
-   * (`emp`, `key`, `crt`) that restores TLS on a device that has none. It
-   * is the explicit way to renew the device certificate; on firmware 1.3.1
-   * a certificate delivered by check-in (`newcrt`) replaces the stored one
-   * too (OAS 540-543, 1935-1949). An initialised
-   * device serves the new material after a reboot (`rebootRequired`); a
-   * factory-fresh device, where the call is sent without a token, starts
-   * HTTPS at once. Works on an `http:` client, since a device without TLS
-   * material serves only plain HTTP.
+   * Import TLS material (OAS 2280-2306, 10422-10459), in one of two forms:
+   *
+   * - **Certificate only** (`{crt}`): replaces the stored certificate. The
+   *   device checks it against the TLS private key it already holds as
+   *   `DNS:<hostname>` — issued for the host name, matching the key — and
+   *   answers 400 without such a key. Both builds.
+   * - **Bundle** (`{emp, key, crt}`): a new private key encrypted to the
+   *   secure element (`key` is checked for its exact 113-character shape
+   *   before sending), stored with its certificate. **PPA only**: the
+   *   decryption runs on the PPA secure element; the reference says not to
+   *   use this form on an EPA.
+   *
+   * Any TLS member that is not fully imported rejects the whole request
+   * (400 or 500, `HemBadRequestError` or `HemDeviceError`): nothing else is
+   * saved. Identical material counts as imported. On an initialised device
+   * the reply has `rebootRequired: true`: the new certificate is served
+   * after a reboot ({@link SystemApi.reboot}). On a PPA the import also
+   * rewrites the boot copies on the internal disk, so the imported material
+   * survives a classic wipe (OAS 540-543, 2296-2306).
+   *
+   * On a PPA that is **not initialised** the same request is the HTTPS
+   * bootstrap, sent without a token: the device stores the raw request as
+   * its startup TLS file and starts HTTPS if it is not running; it needs the
+   * bundle form, and is accepted **once per power-up** — a second one is 409
+   * (`HemDeviceStateError`) until the device is power-cycled
+   * (OAS 2170-2189). The call works on an `http:` client, since a device
+   * without TLS material serves only plain HTTP. On firmware 1.3.1 a
+   * certificate delivered by check-in (`newcrt`) renews the stored one too,
+   * an alternative to this call (OAS 540-543, 1935-1949). An EPA that is
+   * not initialised takes its plain key and certificate through
+   * {@link SystemApi.bootstrapEpa}.
    *
    * Device call: `POST /api/system/config` with `tls`.
    *
+   * @throws HemValidationError before sending for an empty `crt` or `emp`, an `emp` over 128 bytes, or a `key` of another shape.
+   * @throws HemBadRequestError (400) when the device refused the material (whole request rejected).
+   * @throws HemDeviceStateError (409) for a second bootstrap since power-up, or while a software install or disk format runs.
    * @remarks Token scope: `system:config`. Introduced in M3.
    */
   importTls(material: TlsCertificate | TlsBundle, options?: CallOptions): Promise<TlsImportResult>;
 
   /**
-   * Restore the TLS material of a device that has none — the state after a
-   * wipe, when the device serves plain HTTP only and a certificate alone
-   * cannot help. The device's attestation token is presented to the
-   * client's TLS-recovery relay (by default the Encedo provisioning cloud),
-   * and the bundle it issues, whose private key is encrypted to the
-   * device's secure element, is written to the device exactly as received.
-   * The device serves HTTPS after a reboot, which this call leaves to you
-   * ({@link SystemApi.reboot}). Use it on the device's `http:` URL; on a
-   * factory-fresh device the write is sent without a token.
+   * Restore the TLS material of a PPA that has none, when it serves plain
+   * HTTP only and a certificate alone cannot help. On firmware 1.3.1 that is
+   * the state after the upgrade from 1.2.2, whose key storage 1.3.1 cannot
+   * read, and after a factory wipe, which formats the internal disk with
+   * the TLS boot files (OAS 46, 452-463, 2318-2325); a classic wipe keeps
+   * them, so HTTPS starts again after it.
    *
-   * Device calls: `GET /api/system/config/attestation`, then
+   * The call reads the version first and refuses an EPA build (`hwv`
+   * `EPA rev …`, OAS 10140-10144) before any other request: the bundle's
+   * encrypted key works only with the PPA secure element (OAS 2280-2285).
+   * It then reads the device's attestation token — on 1.3.1 its signature
+   * is raw `r || s`, no longer DER (OAS 436, 2614-2619) — presents it to
+   * the client's TLS-recovery relay (by default the Encedo provisioning
+   * cloud), and writes the bundle the relay issues, whose private key is
+   * encrypted to the secure element, to the device exactly as received.
+   * Whether the provisioning cloud accepts the 1.3.1 token is checked on a
+   * physical device. On a PPA that is not initialised the write is the HTTPS
+   * bootstrap, sent without a token and accepted **once per power-up**
+   * (409 afterwards, OAS 2170-2189). The device serves HTTPS after a
+   * reboot, which this call leaves to you ({@link SystemApi.reboot}). Use it
+   * on the device's `http:` URL.
+   *
+   * Device calls: `GET /api/system/version`, `GET /api/system/config/attestation`, then
    * `POST /api/system/config` with `{tls: <bundle>}`.
    *
-   * @throws HemUnsupportedError when the client has no TLS-recovery relay, or the hardware has no secure element.
+   * @throws HemUnsupportedError when the client has no TLS-recovery relay, or the device reports an EPA build.
    * @throws HemRelayError when the cloud answers with an error or no usable bundle.
+   * @throws HemDeviceStateError (409) for a second bootstrap since power-up.
    * @remarks Token scope: `system:config`. Introduced in M3.
    */
   recoverTls(options?: CallOptions): Promise<TlsImportResult>;
@@ -1321,38 +1585,69 @@ export interface SystemApi {
   selftest(options?: CallOptions): Promise<SelftestResult>;
 
   /**
-   * The secure element's attestation material: on a fresh secure element a
-   * CSR and the attestation public key, once provisioned the stored
-   * certificate, always with a signed `genuine` proof token. Exists only on
-   * mass-storage hardware (`HemUnsupportedError` elsewhere); any token is
-   * accepted, and on a factory-fresh device the call is sent without one.
+   * The device's attestation material with a freshly signed `genuine` token,
+   * on every build (OAS 398-400, 2571). What else the reply holds depends
+   * on the build (OAS 2573-2580):
+   *
+   * | Build | `crt` | `csr` | `key` | `genuine` signer |
+   * |---|---|---|---|---|
+   * | PPA, chip provisioned | yes | – | – | secure element slot 0 |
+   * | PPA, chip not provisioned | – | yes | yes | secure element slot 0 |
+   * | EPA, attestation certificate known | yes | – | never | EPA attestation key |
+   * | EPA, no certificate | – | yes | never | EPA attestation key |
+   *
+   * DIAG builds always add `csr` (a PPA also `key`). `csr`, `key` and `crt`
+   * are returned as DER bytes. `genuine` is `<SKID>.<TS>.<SIG>` whose SIG is
+   * the **raw `r || s`** P-256 signature (64 bytes, DER on firmware 1.2.2)
+   * over SHA-256 of the decimal TS string (OAS 436, 2614-2619); a reply
+   * whose `genuine` does not have its three segments raises
+   * `HemProtocolError`. This nonce-less token is the one
+   * {@link SystemApi.writeAttestationCertificate} accepts. On an initialised
+   * device any valid token is accepted — a cached one is reused, otherwise
+   * the session logs in for `keymgmt:list`; on a device that is not
+   * initialised the call is sent without one (OAS 2599-2600).
    *
    * Device call: `GET /api/system/config/attestation`.
    *
-   * @throws HemDeviceStateError (409) while a software install runs or the
-   *   disks are being formatted, in the self-test failure state, and on an
-   *   EPA without an attestation key (OAS 2596-2597, 2660-2667).
+   * @throws HemDeviceStateError (409) while a software install runs or (PPA)
+   *   the disks are being formatted, in the self-test failure state, and on
+   *   an EPA without its attestation key (OAS 2603-2608, 2643-2649).
    * @throws HemDeviceError (500) on an allocation, encoding or secure-element
    *   failure; for a secure-element step the body is a bare tag that is not
    *   JSON — `atecc_1` certificate read, `atecc_2` CSR generation, `atecc_3`
    *   public key read, `atecc_4` JSON printing, `atecc_5` `genuine` signing
    *   (OAS 2670-2685) — available as `body` and `bodyText`.
-   * @remarks Token scope: `system:config` (any scope is accepted). Introduced in M3.
+   * @remarks Token scope: any valid token. Introduced in M3.
    */
   attestation(options?: CallOptions): Promise<AttestationMaterial>;
 
   /**
    * Write the signed attestation certificate into the secure element: a
-   * one-shot factory step that works only on an uninitialised device that
-   * holds no certificate yet, and cannot be repeated or undone. Nothing
-   * else on the client can trigger it, and it is never retried. Exists only
-   * on mass-storage hardware.
+   * one-shot factory step that works only on a device that is not
+   * initialised and holds no certificate yet, with no token and no TLS
+   * (OAS 2968-2981). Nothing else on the client can trigger it, and it is
+   * never retried. Exists only on mass-storage hardware (a PPA build); an
+   * EPA gets its certificate through {@link SystemApi.bootstrapEpa}.
+   * `genuine` must be the nonce-less token of {@link SystemApi.attestation},
+   * at most {@link MAX_PROVISIONING_GENUINE_LENGTH} characters (a
+   * nonce-bound token is longer and refused, OAS 2992-3001); `crt` must fit
+   * the secure element slots, at most
+   * {@link MAX_ATTESTATION_CERTIFICATE_BYTES} bytes of DER (OAS 3008-3014).
+   * Both are checked before sending.
    *
    * Device call: `POST /api/system/config/provisioning`.
    *
-   * @throws HemForbiddenError (403) when the device is already initialised.
+   * @throws HemValidationError before sending for a longer `genuine` or a larger or empty `crt`.
+   * @throws HemDeviceStateError (409) when the device is already initialised,
+   *   a software install or disk format runs, or it is in a self-test
+   *   failure state (OAS 2983-2990; 403 on firmware 1.2.2).
    * @throws HemOperationFailedError (406) when a certificate is already
-   *   provisioned, the public key does not match, or the write failed.
+   *   stored, the certificate's public key is not the slot 0 key, or it is
+   *   too large for the slots.
+   * @throws HemBadRequestError (400) when the device refused `genuine` (its
+   *   signature does not verify) or could not decode `crt`.
+   * @throws HemDeviceError (500) when the secure element failed; the chip
+   *   stays unprovisioned and the call can be made again.
    * @remarks Token scope: none. Introduced in M3.
    */
   writeAttestationCertificate(certificate: AttestationCertificate, options?: CallOptions): Promise<void>;
@@ -1500,20 +1795,77 @@ export interface SystemApi {
 
   /**
    * Wipe the device: every key and the whole configuration are erased and
-   * the device reboots factory-fresh; this cannot be undone. On the wire it
-   * is one field of the configuration write, but it is reachable only
+   * the device reboots not initialised; this cannot be undone. On the wire
+   * it is one field of the configuration write, but it is reachable only
    * through this call: {@link SystemApi.updateConfig} refuses `wipeout`.
-   * The device answers 200 and closes the connection, or the connection
-   * drops first — both resolve, with `acknowledged` telling which. The
-   * session is logged out afterwards: the credential and every token are
-   * gone, since neither exists on the device any more.
    *
-   * Device call: `POST /api/system/config` with `{wipeout: true}` and nothing else.
+   * On firmware 1.3.1 (OAS 2318-2328, 10547-10558) the device answers 200
+   * with an empty body and closes the connection, wipes about 2 seconds
+   * later and reboots; the connection may also drop first — both resolve,
+   * with `acknowledged` telling which. The wipe works in any fault state
+   * and over plain HTTP (OAS 2163-2168), which makes it the way out of a
+   * lasting fault state and of a device upgraded from 1.2.2 whose key
+   * storage cannot be read (OAS 452-463): use it on an `http:` client.
    *
-   * @throws HemOperationFailedError (406) when the device refused the wipe.
-   * @remarks Token scope: `system:config`. Introduced in M3.
+   * Two forms, chosen only by `mode`:
+   *
+   * - `classic` (the default, `{wipeout: true}`): on a PPA the TLS boot
+   *   files and the web UI stay on the internal disk, so HTTPS starts again
+   *   after the wipe (OAS 46, 540-543).
+   * - `factory` (`{wipeout: "factory"}`): the same and, **on a PPA, the
+   *   internal disk is formatted**: the web UI must be uploaded again and
+   *   no TLS boot file remains, so the device serves only plain HTTP until
+   *   it gets TLS material again ({@link SystemApi.importTls} as the
+   *   bootstrap, or {@link SystemApi.recoverTls}). On an EPA it is the same
+   *   as `classic`. The form for a change of owner with another domain.
+   *
+   * The session is logged out afterwards: the credential and every token
+   * are gone, since neither exists on the device any more.
+   *
+   * Device call: `POST /api/system/config` with `{wipeout: true}` or `{wipeout: "factory"}` and nothing else.
+   *
+   * @throws HemValidationError before sending for a `mode` other than `classic` or `factory`.
+   * @throws HemBadRequestError (400) when the device refused the wipe.
+   * @remarks Token scope: `system:config`. Introduced in M3. The factory form since M4.
    */
-  wipe(options?: CallOptions): Promise<RestartResult>;
+  wipe(options?: WipeOptions): Promise<RestartResult>;
+
+  /**
+   * Bring up an **EPA** that is not initialised: send its HTTPS material
+   * (`tls`: optional host name, a plain DER private key and its
+   * certificate) and/or its attestation-key seed (`att`: the 32-byte module
+   * seed, an epoch, optionally the HEM attestation certificate) through the
+   * configuration write, without a token (OAS 2170-2227, 10461-10536).
+   * From `att` the device derives its deterministic P-256 attestation key,
+   * which signs {@link SystemApi.attestation} on EPA; the result is that
+   * key's CSR as DER bytes and, when an `att.crt` was sent, whether the
+   * certificate matches the key (`match`). With `tls` alone the result is
+   * empty.
+   *
+   * Each of `tls` and `att` is accepted **once per power-up**: a second one
+   * is 409 until a reset. A `tls` failure is **not reported** — the reply has
+   * already been sent; HTTPS simply does not start (`https: false` in
+   * {@link SystemApi.status}). Every parameter rule of the device is checked
+   * before sending (`seed` exactly 32 bytes, `epoch` 0 to 65535, `att.crt`
+   * 1 to 2048 bytes, `pkey` 1 to 128 bytes, `hostname` 1 to 55 printable
+   * characters). The seed and the private key are never put on an error.
+   *
+   * For an EPA only: a PPA ignores `att`, and its bootstrap is the TLS
+   * bundle of {@link SystemApi.importTls} — this request would replace its
+   * startup TLS file — so the call reads the public status first and
+   * refuses a device that reports mass storage (`storage`, a PPA) before
+   * sending. An initialised device answers 401 (`HemUnauthenticatedError`).
+   *
+   * Device calls: `GET /api/system/status`, then `POST /api/system/config` with `tls` and/or `att`.
+   *
+   * @throws HemValidationError before sending for a parameter outside the device's rules, or neither `tls` nor `att`.
+   * @throws HemUnsupportedError before sending when the device reports mass storage (a PPA build).
+   * @throws HemDeviceStateError (409) for a `tls` or `att` already accepted since power-up, or while a software install runs.
+   * @throws HemOperationFailedError (406) when the device found neither `tls` nor `att`.
+   * @throws HemBadRequestError (400) for a member the device refused, or an `att.crt` that is not a certificate.
+   * @remarks Token scope: none. Introduced in M4.
+   */
+  bootstrapEpa(bootstrap: EpaBootstrap, options?: CallOptions): Promise<EpaBootstrapResult>;
 
   /**
    * Reboot the device. It answers 200, closes the connection and restarts
@@ -1699,11 +2051,15 @@ export class SystemApiImpl implements SystemApi {
     } as ConfigUpdateResult);
   }
 
-  // implements: REQ-SYS-015
+  // implements: REQ-SYS-015, REQ-API-004 — the CSR as DER bytes; genuine passed on as sent.
   async generateCsr(options?: CallOptions): Promise<CsrResult> {
     const spec = SYSTEM_CSR;
     const r = await invoke(this.#context, spec, { body: { gen_csr: true } }, options);
-    return defined<CsrResult>({ csr: readString(spec, r, 'csr'), genuine: optional(readString, spec, r, 'genuine') } as CsrResult);
+    if (r['csr'] === undefined || r['csr'] === null) {
+      // 200 without csr and without an error: no stored TLS key, or the CSR failed (OAS 2312-2315).
+      throw new HemProtocolError(`${spec.name}: response field "csr" is missing — the device has no stored TLS key, or the CSR failed`, { operation: spec.name, body: r });
+    }
+    return defined<CsrResult>({ csr: readBase64(spec, r, 'csr'), genuine: optional(readString, spec, r, 'genuine') } as CsrResult);
   }
 
   // implements: REQ-SYS-014
@@ -1718,7 +2074,13 @@ export class SystemApiImpl implements SystemApi {
     const spec = SYSTEM_TLS_RECOVER;
     const relay = this.#tlsRecovery;
     if (!relay) throw new HemUnsupportedError(`${spec.name}: no TLS-recovery relay is configured`, { operation: spec.name });
-    const { genuine } = await this.attestation(options);
+    // The bundle's key-encrypted mode needs the PPA secure element (OAS 2280-2285): an EPA is refused before any relay request.
+    const { hwv } = await this.version(options);
+    if (isEpaHardware(hwv)) {
+      throw new HemUnsupportedError(`${spec.name}: the device reports an EPA build (hwv ${JSON.stringify(hwv.slice(0, 40))}); TLS recovery installs a bundle for the PPA secure element`, { operation: spec.name });
+    }
+    // One token for the whole recovery: the attestation accepts any scope (OAS 2599-2600), so it uses the write's.
+    const genuine = readGenuine(SYSTEM_TLS_RECOVER_ATTESTATION, await invoke(this.#context, SYSTEM_TLS_RECOVER_ATTESTATION, {}, options));
     const bundle = await guardRelay('relay.tlsRecovery', () => relay.obtainBundle(genuine, { signal: options?.signal }), isTlsBundleObject);
     // Verbatim: the bundle's key is encrypted to the secure element and must reach the device byte for byte.
     const r = await invoke(this.#context, spec, { body: { tls: bundle } }, options);
@@ -1756,13 +2118,13 @@ export class SystemApiImpl implements SystemApi {
     } as SelftestResult);
   }
 
-  // implements: REQ-SYS-018
+  // implements: REQ-SYS-018, REQ-API-004 — every build; csr, key and crt as DER bytes.
   async attestation(options?: CallOptions): Promise<AttestationMaterial> {
     const spec = SYSTEM_ATTESTATION;
     const r = await invoke(this.#context, spec, {}, options);
     return defined<AttestationMaterial>({
-      genuine: readString(spec, r, 'genuine'),
-      csr: optional(readString, spec, r, 'csr'),
+      genuine: readGenuine(spec, r),
+      csr: optional(readBase64, spec, r, 'csr'),
       key: optional(readBase64, spec, r, 'key'),
       crt: optional(readBase64, spec, r, 'crt'),
     } as AttestationMaterial);
@@ -1773,7 +2135,16 @@ export class SystemApiImpl implements SystemApi {
     if (typeof certificate !== 'object' || certificate === null) invalid('certificate', 'must be {genuine, crt}');
     const genuine = certificate.genuine;
     if (typeof genuine !== 'string' || genuine === '') invalid('genuine', 'must be the non-empty proof token from system.attestation');
-    const crt = bytesToBase64(requireBytes(certificate.crt, 'crt'));
+    // The device refuses a longer token with 400: a nonce-bound one is at least 166 characters (OAS 2992-3001, 11137-11148).
+    if (genuine.length > MAX_PROVISIONING_GENUINE_LENGTH) {
+      invalid('genuine', `must be the nonce-less token of system.attestation, at most ${MAX_PROVISIONING_GENUINE_LENGTH} characters (a nonce-bound token is longer)`);
+    }
+    const der = requireBytes(certificate.crt, 'crt');
+    // The secure element slots hold at most 628 bytes of DER (OAS 3008-3014; 629..2048 → 406, larger → 400).
+    if (der.length > MAX_ATTESTATION_CERTIFICATE_BYTES) {
+      invalid('crt', `must be at most ${MAX_ATTESTATION_CERTIFICATE_BYTES} bytes of DER, the size of the secure element slots`);
+    }
+    const crt = bytesToBase64(der);
     await invoke(this.#context, SYSTEM_ATTESTATION_WRITE, { body: { genuine, crt } }, options);
   }
 
@@ -1857,11 +2228,32 @@ export class SystemApiImpl implements SystemApi {
     return invokeRestart(this.#context, SYSTEM_USB_MODE, {}, options);
   }
 
-  // implements: REQ-SYS-016, REQ-API-012 — the only way to send wipeout.
-  async wipe(options?: CallOptions): Promise<RestartResult> {
-    const result = await invokeRestart(this.#context, SYSTEM_WIPE, { body: { wipeout: true } }, options);
+  // implements: REQ-SYS-016, REQ-SYS-035, REQ-API-012 — the only way to send wipeout; the factory form only when named.
+  async wipe(options: WipeOptions = {}): Promise<RestartResult> {
+    const mode = options.mode === undefined ? 'classic' : options.mode;
+    if (!(WIPE_MODES as readonly unknown[]).includes(mode)) invalid('mode', `must be one of ${WIPE_MODES.join(', ')}`);
+    const wipeout = mode === 'factory' ? 'factory' : true;
+    const result = await invokeRestart(this.#context, SYSTEM_WIPE, { body: { wipeout } }, { signal: options.signal, timeoutMs: options.timeoutMs });
     this.#context.tokens.logout();
     return result;
+  }
+
+  // implements: REQ-SYS-042, REQ-API-012 — a dedicated call for the once-per-power-up EPA bring-up.
+  async bootstrapEpa(bootstrap: EpaBootstrap, options?: CallOptions): Promise<EpaBootstrapResult> {
+    const spec = SYSTEM_BOOTSTRAP_EPA;
+    const body = epaBootstrapBody(bootstrap);
+    // On a PPA the same request would replace its startup TLS file with this body (OAS 2178-2189): refused before
+    // sending. The public status carries `storage` on a PPA only (OAS 10049-10062).
+    const status = await this.status(options);
+    if (status.storage !== undefined) {
+      throw new HemUnsupportedError(`${spec.name}: the device reports mass storage, a PPA build; its bootstrap is the TLS bundle of system.importTls`, { operation: spec.name });
+    }
+    const r = await invoke(this.#context, spec, { body }, options);
+    const att = r['att'];
+    if (att === undefined || att === null) return {};
+    if (typeof att !== 'object' || Array.isArray(att)) throw new HemProtocolError(`${spec.name}: response field "att" is not an object`, { operation: spec.name });
+    const a = att as ResponseObject;
+    return { att: defined<EpaBootstrapAttResult>({ csr: readBase64(spec, a, 'csr'), match: optional(readBoolean, spec, a, 'match') } as EpaBootstrapAttResult) };
   }
 
   // implements: REQ-SYS-029

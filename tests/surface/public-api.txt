@@ -28,7 +28,7 @@ AttestationCertificate.crt	crt:Uint8Array
 AttestationCertificate.genuine	genuine:string
 AttestationMaterial	export interface AttestationMaterial
 AttestationMaterial.crt	readonly crt?:Uint8Array
-AttestationMaterial.csr	readonly csr?:string
+AttestationMaterial.csr	readonly csr?:Uint8Array
 AttestationMaterial.genuine	readonly genuine:string
 AttestationMaterial.key	readonly key?:Uint8Array
 AuthApi	export interface AuthApi
@@ -118,7 +118,7 @@ CryptoApi.wrap	wrap(params:WrapParams,options?:CallOptions):Promise<Uint8Array>
 CryptoApi.xwingDecaps	xwingDecaps(params:XwingDecapsParams,options?:CallOptions):Promise<MlkemDecapsulation>
 CryptoApi.xwingEncaps	xwingEncaps(params:XwingEncapsParams,options?:CallOptions):Promise<MlkemEncapsulation>
 CsrResult	export interface CsrResult
-CsrResult.csr	readonly csr:string
+CsrResult.csr	readonly csr:Uint8Array
 CsrResult.genuine	readonly genuine?:string
 DEFAULT_PAIRING_POLL_INTERVAL_MS	export declare const DEFAULT_PAIRING_POLL_INTERVAL_MS=5000
 DEFAULT_PAIRING_TIMEOUT_MS	export declare const DEFAULT_PAIRING_TIMEOUT_MS=300000
@@ -238,6 +238,22 @@ EncryptResult	export interface EncryptResult
 EncryptResult.ciphertext	readonly ciphertext:Uint8Array
 EncryptResult.iv	readonly iv:Uint8Array
 EncryptResult.tag	readonly tag?:Uint8Array
+EpaBootstrap	export interface EpaBootstrap
+EpaBootstrap.att	att?:EpaBootstrapAtt|undefined
+EpaBootstrap.tls	tls?:EpaBootstrapTls|undefined
+EpaBootstrapAtt	export interface EpaBootstrapAtt
+EpaBootstrapAtt.crt	crt?:Uint8Array|undefined
+EpaBootstrapAtt.epoch	epoch:number
+EpaBootstrapAtt.seed	seed:Uint8Array
+EpaBootstrapAttResult	export interface EpaBootstrapAttResult
+EpaBootstrapAttResult.csr	readonly csr:Uint8Array
+EpaBootstrapAttResult.match	readonly match?:boolean
+EpaBootstrapResult	export interface EpaBootstrapResult
+EpaBootstrapResult.att	readonly att?:EpaBootstrapAttResult
+EpaBootstrapTls	export interface EpaBootstrapTls
+EpaBootstrapTls.crt	crt:Uint8Array
+EpaBootstrapTls.hostname	hostname?:string|undefined
+EpaBootstrapTls.pkey	pkey:Uint8Array
 FIRMWARE_FILENAMES	export declare const FIRMWARE_FILENAMES:readonly["firmware.bin","firmware.hex"]
 FetchFunction	export type FetchFunction=(input:string,init:RequestInit)=>Promise<Response>
 FirmwareFilename	export type FirmwareFilename=(typeof FIRMWARE_FILENAMES)[number]
@@ -559,6 +575,7 @@ LoggerKey.nonce	readonly nonce:Uint8Array
 LoggerKey.nonceSigned	readonly nonceSigned:Uint8Array
 LoggerProblem	export type LoggerProblem='open'|'write'|'rename'|'mqtt'|'queue'
 MAX_AAD_BYTES	export declare const MAX_AAD_BYTES=256
+MAX_ATTESTATION_CERTIFICATE_BYTES	export declare const MAX_ATTESTATION_CERTIFICATE_BYTES=628
 MAX_CONTEXT_BYTES	export declare const MAX_CONTEXT_BYTES=255
 MAX_DASHBOARD_BYTES	export declare const MAX_DASHBOARD_BYTES:number
 MAX_ECDH_HKDF_DERIVATIONS	export declare const MAX_ECDH_HKDF_DERIVATIONS=8
@@ -577,6 +594,7 @@ MAX_LOG_IDS_PER_PAGE	export declare const MAX_LOG_IDS_PER_PAGE=128
 MAX_MAC_BYTES	export declare const MAX_MAC_BYTES=64
 MAX_OTP_PERIOD_SECONDS	export declare const MAX_OTP_PERIOD_SECONDS=300
 MAX_OTP_WINDOW	export declare const MAX_OTP_WINDOW=10
+MAX_PROVISIONING_GENUINE_LENGTH	export declare const MAX_PROVISIONING_GENUINE_LENGTH=150
 MAX_RANDOM_BYTES	export declare const MAX_RANDOM_BYTES=8192
 MIN_FIRMWARE_VERSION	export declare const MIN_FIRMWARE_VERSION="1.3.0"
 MIN_HKDF_OUTPUT_BYTES	export declare const MIN_HKDF_OUTPUT_BYTES=16
@@ -761,6 +779,7 @@ StorageSlot	export type StorageSlot=0|1
 SystemApi	export interface SystemApi
 SystemApi.activateDashboard	activateDashboard(options?:CallOptions):Promise<void>
 SystemApi.attestation	attestation(options?:CallOptions):Promise<AttestationMaterial>
+SystemApi.bootstrapEpa	bootstrapEpa(bootstrap:EpaBootstrap,options?:CallOptions):Promise<EpaBootstrapResult>
 SystemApi.checkDashboard	checkDashboard(options?:UpgradeCheckOptions):Promise<UpgradeCheckResult>
 SystemApi.checkFirmware	checkFirmware(options?:UpgradeCheckOptions):Promise<UpgradeCheckResult>
 SystemApi.checkFirmwareSupport	checkFirmwareSupport(options?:CallOptions):Promise<FirmwareSupport>
@@ -782,7 +801,7 @@ SystemApi.updateConfig	updateConfig(settings:ConfigUpdate,options?:CallOptions):
 SystemApi.uploadDashboard	uploadDashboard(archive:BodySource,options?:CallOptions):Promise<void>
 SystemApi.uploadFirmware	uploadFirmware(image:BodySource,options?:FirmwareUploadOptions):Promise<void>
 SystemApi.version	version(options?:CallOptions):Promise<SystemVersion>
-SystemApi.wipe	wipe(options?:CallOptions):Promise<RestartResult>
+SystemApi.wipe	wipe(options?:WipeOptions):Promise<RestartResult>
 SystemApi.writeAttestationCertificate	writeAttestationCertificate(certificate:AttestationCertificate,options?:CallOptions):Promise<void>
 SystemStatus	export interface SystemStatus
 SystemStatus.ccMode	readonly ccMode:number
@@ -851,10 +870,14 @@ UpgradeCheckResult.verified	readonly verified:boolean
 VerifyParams	export interface VerifyParams extends SignParams
 VerifyParams.det	det?:undefined
 VerifyParams.sign	sign:Uint8Array
+WIPE_MODES	export declare const WIPE_MODES:readonly["classic","factory"]
 WaitOptions	export interface WaitOptions
 WaitOptions.intervalMs	intervalMs?:number|undefined
 WaitOptions.signal	signal?:AbortSignal|undefined
 WaitOptions.timeoutMs	timeoutMs?:number|undefined
+WipeMode	export type WipeMode=(typeof WIPE_MODES)[number]
+WipeOptions	export interface WipeOptions extends CallOptions
+WipeOptions.mode	mode?:WipeMode|undefined
 WrapAlgorithm	export type WrapAlgorithm='AES128'|'AES192'|'AES256'
 WrapParams	export interface WrapParams
 WrapParams.alg	alg?:WrapAlgorithm|undefined

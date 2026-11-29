@@ -201,32 +201,52 @@ describe('system.updateConfig', () => {
   });
 });
 
+/** The `gen_csr` reply example of OAS 2435-2440: a base64 DER PKCS#10 v1 CSR and a genuine token with a raw r||s SIG. */
+const CSR_B64 =
+  'MIIBcjCCARkCAQAwcDELMAkGA1UEBhMCVUsxFzAVBgNVBAoMDkVuY2VkbyBMaW1pdGVkMRIwEAYDVQQLDAlFbmNlZG9LZXkxEzARBgNVBAMMCm15LmVuY2UuZG8xHzAdBgkqhkiG9w0BCQEWEGpvaG5AZXhhbXBsZS5jb20wWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATdihsvxaVmf6nWyYoCQUjZh5tJl0CXqrieC1cFZK76LMHqwIaJmTaD/ULYPvnmYpYvKPqyzkX5FGHnsOV3ifRAoEcwRQYJKoZIhvcNAQkOMTgwNjAVBgNVHREEDjAMggpteS5lbmNlLmRvMB0GA1UdDgQWBBQ/YiEnUuqPxXyR3+YhD/367scNVTAKBggqhkjOPQQDAgNHADBEAiA7HVQQpgJWC5KcCF918CZQtycLt7DlTpG2I2kePX3fdwIgD/hh1vTAioKQ3R8/8E/q3Y+6U+5kZ7Uu9czVm5pa68Y=';
+const GENUINE = 'FgGbp8ddkg5JjxKlt36pUNHKKQQ=.MTc5NDU3NjI0MA==.ISxOI2KHwAzn8dhpKIgbE4WQwtbSG6VyxKd7qlP73skw0ebIgEl+NNOnfZbYyAJNfWIn0UioaJPvYjIhw0gmdQ==';
+const fromB64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
 describe('system.generateCsr', () => {
-  // verifies: REQ-SYS-015
-  it('posts {gen_csr: true} and nothing else, and returns the CSR with the attestation token when present', async () => {
-    const fake = configDevice({ body: { updated: false, csr: '-----BEGIN CERTIFICATE REQUEST-----', genuine: 'tok' } });
-    expect(await loggedInClient(fake).system.generateCsr()).toEqual({ csr: '-----BEGIN CERTIFICATE REQUEST-----', genuine: 'tok' });
+  // verifies: REQ-SYS-015, REQ-API-004
+  it('posts {gen_csr: true} and nothing else, and returns the CSR as DER bytes with the attestation token when present', async () => {
+    const fake = configDevice({ body: { csr: CSR_B64, genuine: GENUINE, updated: false } });
+    const result = await loggedInClient(fake).system.generateCsr();
+    expect(result).toEqual({ csr: fromB64(CSR_B64), genuine: GENUINE });
+    // DER: an ASN.1 SEQUENCE, not PEM text (OAS 10693-10696).
+    expect(result.csr).toBeInstanceOf(Uint8Array);
+    expect(result.csr[0]).toBe(0x30);
     expect(loginScopes(fake)).toEqual(['system:config']);
     expect(fake.requestsTo('POST', '/api/system/config')[0]?.json()).toEqual({ gen_csr: true });
   });
 
   // verifies: REQ-SYS-015
-  it('leaves genuine out when the device does not send it', async () => {
-    const fake = configDevice({ body: { updated: false, csr: 'PEM' } });
-    expect(await loggedInClient(fake).system.generateCsr()).toEqual({ csr: 'PEM' });
+  it('leaves genuine out when the device does not send it, and passes any genuine on unchanged', async () => {
+    const fake = configDevice({ body: { updated: false, csr: 'MAA=' } });
+    fake.on('POST', '/api/system/config', { body: { updated: false, csr: 'MAA=', genuine: 'not three segments' } });
+    const client = loggedInClient(fake);
+    expect(await client.system.generateCsr()).toEqual({ csr: Uint8Array.from([0x30, 0]) });
+    expect(await client.system.generateCsr()).toEqual({ csr: Uint8Array.from([0x30, 0]), genuine: 'not three segments' });
   });
 
   // verifies: REQ-SYS-015
-  it('raises HemProtocolError when the 200 carries no csr', async () => {
+  it('raises HemProtocolError naming the cause when the 200 carries no csr', async () => {
     const fake = configDevice({ body: { updated: false } });
     const error = await loggedInClient(fake).system.generateCsr().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HemProtocolError);
-    expect((error as HemProtocolError).message).toContain('csr');
+    expect((error as HemProtocolError).message).toContain('"csr"');
+    expect((error as HemProtocolError).message).toContain('no stored TLS key, or the CSR failed');
+  });
+
+  // verifies: REQ-SYS-015, REQ-API-004
+  it('raises HemProtocolError for a csr that is not base64', async () => {
+    const fake = configDevice({ body: { updated: false, csr: '-----BEGIN CERTIFICATE REQUEST-----' } });
+    await expect(loggedInClient(fake).system.generateCsr()).rejects.toThrow(HemProtocolError);
   });
 
   // verifies: REQ-SYS-015
   it('takes no parameters: TLS material cannot be combined with the request', () => {
-    const fake = configDevice({ body: { updated: false, csr: 'PEM' } });
+    const fake = configDevice({ body: { updated: false, csr: 'MAA=' } });
     const client = loggedInClient(fake);
     expect(client.system.generateCsr.length).toBeLessThanOrEqual(1);
   });
@@ -286,6 +306,57 @@ describe('system.importTls', () => {
     expect(error).toBeInstanceOf(HemValidationError);
     expect((error as HemValidationError).parameter).toBe(parameter);
     expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-SYS-014, REQ-API-018
+  it('refuses every bundle key outside the reference pattern ^[A-Za-z0-9+/]{22}==\\.[A-Za-z0-9+/=]{88}$ and every empty emp or crt, before sending', async () => {
+    const pattern = /^[A-Za-z0-9+/]{22}==\.[A-Za-z0-9+/=]{88}$/;
+    const bad = [
+      '',
+      KEY.slice(1),
+      `${KEY}A`,
+      KEY.replace('.', '-'),
+      `${'A'.repeat(22)}=.=${'B'.repeat(87)}`,
+      `${'A'.repeat(21)}Q==.${'B'.repeat(87)}`,
+      `${'_'.repeat(21)}Q==.${'B'.repeat(84)}BA==`,
+    ];
+    for (const key of bad) {
+      expect(pattern.test(key), key).toBe(false);
+      const fake = configDevice({ body: { updated: true } });
+      const error = await loggedInClient(fake).system.importTls({ emp: Uint8Array.from([4]), key, crt: Uint8Array.from([1]) }).catch((e: unknown) => e);
+      expect(error, key).toBeInstanceOf(HemValidationError);
+      expect(fake.requests).toHaveLength(0);
+    }
+    expect(pattern.test(KEY)).toBe(true);
+    for (const material of [
+      { emp: new Uint8Array(0), key: KEY, crt: Uint8Array.from([1]) },
+      { emp: Uint8Array.from([4]), key: KEY, crt: new Uint8Array(0) },
+      { crt: new Uint8Array(0) },
+    ]) {
+      const fake = configDevice({ body: { updated: true } });
+      await expect(loggedInClient(fake).system.importTls(material)).rejects.toThrow(HemValidationError);
+      expect(fake.requests).toHaveLength(0);
+    }
+  });
+
+  // verifies: REQ-SYS-014
+  it('refuses an emp over 128 bytes before sending, and sends one of 128', async () => {
+    const fake = configDevice({ body: { updated: true, reboot_required: true } });
+    const client = loggedInClient(fake);
+    const error = await client.system.importTls({ emp: new Uint8Array(129), key: KEY, crt: Uint8Array.from([1]) }).catch((e: unknown) => e);
+    expect((error as HemValidationError).parameter).toBe('emp');
+    expect(fake.requests).toHaveLength(0);
+    await client.system.importTls({ emp: new Uint8Array(128), key: KEY, crt: Uint8Array.from([1]) });
+    expect(fake.requestsTo('POST', '/api/system/config')).toHaveLength(1);
+  });
+
+  // verifies: REQ-SYS-014, REQ-API-003
+  it('maps the whole-request rejection (400, empty body) to HemBadRequestError and a second bootstrap since power-up (409) to HemDeviceStateError', async () => {
+    const rejected = configDevice({ status: 400 });
+    await expect(loggedInClient(rejected).system.importTls({ crt: Uint8Array.from([1]) })).rejects.toThrow(HemBadRequestError);
+    const fresh = loginDevice().always('GET', '/api/system/status', { body: { ...STATUS, inited: false } }).on('POST', '/api/system/config', { status: 409 });
+    await expect(loggedInClient(fresh).system.importTls({ emp: Uint8Array.from([4]), key: KEY, crt: Uint8Array.from([1]) })).rejects.toThrow(HemDeviceStateError);
+    expect(fresh.requestsTo('POST', '/api/system/config')[0]?.headers['authorization']).toBeUndefined();
   });
 
   it('exports the bundle key length', () => {

@@ -1,6 +1,19 @@
-// Self-test, attestation material and the attestation-certificate write (M3).
+// Self-test, attestation material and the attestation-certificate write (M3;
+// firmware 1.3.1: attestation on every build with any token, CSR as bytes,
+// the provisioning write's 409 and size limits).
 import { describe, expect, it } from 'vitest';
-import { HemDeviceError, HemDeviceStateError, HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError } from '../../src/index.js';
+import {
+  HemBadRequestError,
+  HemDeviceError,
+  HemDeviceStateError,
+  HemNotFoundError,
+  HemOperationFailedError,
+  HemProtocolError,
+  HemUnsupportedError,
+  HemValidationError,
+  MAX_ATTESTATION_CERTIFICATE_BYTES,
+  MAX_PROVISIONING_GENUINE_LENGTH,
+} from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 
@@ -93,19 +106,35 @@ describe('system.selftest', () => {
   });
 });
 
+/** The nonce-less genuine token of the OAS 2639 example: <SKID>.<TS>.<SIG>, SIG raw r||s (OAS 2614-2619). */
+const GENUINE = 'FgGbp8ddkg5JjxKlt36pUNHKKQQ=.MTc5NDU3NjI0MA==.ISxOI2KHwAzn8dhpKIgbE4WQwtbSG6VyxKd7qlP73skw0ebIgEl+NNOnfZbYyAJNfWIn0UioaJPvYjIhw0gmdQ==';
+
 describe('system.attestation', () => {
   // verifies: REQ-SYS-018, REQ-API-004
-  it('maps genuine, and csr, key and crt when present, with key material as bytes', async () => {
-    const fake = device().on('GET', '/api/system/config/attestation', { body: { genuine: 'tok', csr: 'PEM', key: 'AQI=', crt: 'AwQ=' } });
-    expect(await loggedInClient(fake).system.attestation()).toEqual({ genuine: 'tok', csr: 'PEM', key: Uint8Array.from([1, 2]), crt: Uint8Array.from([3, 4]) });
-    expect(loginScopes(fake)).toEqual(['system:config']);
+  it('maps genuine, and csr, key and crt when present, all three as DER bytes', async () => {
+    const fake = device().on('GET', '/api/system/config/attestation', { body: { genuine: GENUINE, csr: 'MAE=', key: 'AQI=', crt: 'AwQ=' } });
+    expect(await loggedInClient(fake).system.attestation()).toEqual({ genuine: GENUINE, csr: Uint8Array.from([0x30, 1]), key: Uint8Array.from([1, 2]), crt: Uint8Array.from([3, 4]) });
     expect(fake.requestsTo('GET', '/api/system/config/attestation')[0]?.url.href).toBe('https://my.ence.do/api/system/config/attestation');
   });
 
   // verifies: REQ-SYS-018
-  it('returns only genuine when the device sends nothing else', async () => {
-    const fake = device().on('GET', '/api/system/config/attestation', { body: { genuine: 'tok' } });
-    expect(await loggedInClient(fake).system.attestation()).toEqual({ genuine: 'tok' });
+  it('returns only genuine when the device sends nothing else (an EPA reply never has key)', async () => {
+    const fake = device().on('GET', '/api/system/config/attestation', { body: { genuine: GENUINE } });
+    expect(await loggedInClient(fake).system.attestation()).toEqual({ genuine: GENUINE });
+  });
+
+  // verifies: REQ-SYS-018, REQ-API-006
+  it.each(['tok', 'a.b', 'a..c', '.b.c', 'a.b.', 'a.b.c.d', 'a-b.c.d', 'a b.c.d', ''])('raises HemProtocolError for a genuine %j without three non-empty base64 segments', async (genuine) => {
+    const fake = device().on('GET', '/api/system/config/attestation', { body: { genuine } });
+    const error = await loggedInClient(fake).system.attestation().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemProtocolError);
+    expect((error as Error).message).toContain('"genuine"');
+  });
+
+  // verifies: REQ-SYS-018, REQ-API-004
+  it('raises HemProtocolError for a csr that is not base64 (PEM text)', async () => {
+    const fake = device().on('GET', '/api/system/config/attestation', { body: { genuine: GENUINE, csr: '-----BEGIN CERTIFICATE REQUEST-----' } });
+    await expect(loggedInClient(fake).system.attestation()).rejects.toThrow(HemProtocolError);
   });
 
   // verifies: REQ-SYS-018, REQ-API-003
@@ -118,19 +147,47 @@ describe('system.attestation', () => {
   });
 
   // verifies: REQ-SYS-018, REQ-API-011
-  it('maps a 404 to HemUnsupportedError: the operation needs mass-storage hardware', async () => {
+  it('is not a PPA-only operation: a 404 (a path suffix) is HemNotFoundError, not HemUnsupportedError', async () => {
     const fake = device().on('GET', '/api/system/config/attestation', { status: 404 });
     const error = await loggedInClient(fake).system.attestation().catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(HemUnsupportedError);
-    expect((error as HemUnsupportedError).message).toContain('mass-storage');
+    expect(error).toBeInstanceOf(HemNotFoundError);
+    expect(error).not.toBeInstanceOf(HemUnsupportedError);
+  });
+
+  // verifies: REQ-SYS-018
+  it('raises HemDeviceStateError for the 409 of a busy device, a self-test failure state or an EPA without its attestation key', async () => {
+    const fake = device().on('GET', '/api/system/config/attestation', { status: 409 });
+    await expect(loggedInClient(fake).system.attestation()).rejects.toThrow(HemDeviceStateError);
+  });
+
+  // verifies: REQ-SYS-018, REQ-AUTH-030
+  it('accepts any valid token: a cached token of another scope is reused without a login; with none it logs in for keymgmt:list', async () => {
+    const fake = device().always('GET', '/api/system/config/attestation', { body: { genuine: GENUINE } });
+    const client = loggedInClient(fake);
+    await client.system.attestation();
+    expect(loginScopes(fake)).toEqual(['keymgmt:list']);
+    const other = device().always('GET', '/api/system/config/attestation', { body: { genuine: GENUINE } });
+    const withToken = loggedInClient(other);
+    await withToken.auth.login('logger:get');
+    await withToken.system.attestation();
+    expect(loginScopes(other)).toEqual(['logger:get']);
+    const sent = other.requestsTo('GET', '/api/system/config/attestation')[0]?.headers['authorization'];
+    expect(sent).toMatch(/^Bearer /);
   });
 
   // verifies: REQ-SYS-018, REQ-SYS-017
   it('goes without a token on a factory-fresh device', async () => {
-    const fake = loginDevice().always('GET', '/api/system/status', { body: FRESH }).on('GET', '/api/system/config/attestation', { body: { genuine: 'tok' } });
+    const fake = loginDevice().always('GET', '/api/system/status', { body: FRESH }).on('GET', '/api/system/config/attestation', { body: { genuine: GENUINE } });
     await loggedInClient(fake).system.attestation();
     expect(loginScopes(fake)).toEqual([]);
     expect(fake.requestsTo('GET', '/api/system/config/attestation')[0]?.headers['authorization']).toBeUndefined();
+  });
+
+  // verifies: REQ-SYS-018, REQ-NET-003
+  it('works on an http: client', async () => {
+    const fake = device().on('GET', '/api/system/config/attestation', { body: { genuine: GENUINE } });
+    await loggedInClient(fake, { url: 'http://192.168.7.1' }).system.attestation();
+    expect(fake.requestsTo('GET', '/api/system/config/attestation')[0]?.url.protocol).toBe('http:');
   });
 });
 
@@ -150,8 +207,10 @@ describe('system.writeAttestationCertificate', () => {
 
   // verifies: REQ-SYS-019
   it.each([
-    [403, HemForbiddenError],
+    [409, HemDeviceStateError],
     [406, HemOperationFailedError],
+    [400, HemBadRequestError],
+    [500, HemDeviceError],
   ])('maps a %i and never repeats the request', async (status, errorClass) => {
     const fake = device().on('POST', '/api/system/config/provisioning', { status });
     await expect(loggedInClient(fake).system.writeAttestationCertificate({ genuine: 'tok', crt: Uint8Array.from([1]) })).rejects.toThrow(errorClass);
@@ -177,5 +236,37 @@ describe('system.writeAttestationCertificate', () => {
     expect(error).toBeInstanceOf(HemValidationError);
     expect((error as HemValidationError).parameter).toBe(parameter);
     expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-SYS-019
+  it('refuses a genuine over 150 characters (a nonce-bound token) naming the nonce-less token, before sending; 150 are sent', async () => {
+    expect(MAX_PROVISIONING_GENUINE_LENGTH).toBe(150);
+    const fake = device().on('POST', '/api/system/config/provisioning', { status: 200 });
+    const client = loggedInClient(fake);
+    // A nonce-bound token is at least 166 characters: 43-character nonce, SKID, TS and SIG (OAS 2905-2907).
+    const nonceBound = `${'n'.repeat(43)}.${GENUINE}`;
+    for (const genuine of [nonceBound, 'g'.repeat(151)]) {
+      const error = await client.system.writeAttestationCertificate({ genuine, crt: Uint8Array.from([1]) }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(HemValidationError);
+      expect((error as HemValidationError).parameter).toBe('genuine');
+      expect((error as Error).message).toContain('nonce-less');
+    }
+    expect(fake.requests).toHaveLength(0);
+    await client.system.writeAttestationCertificate({ genuine: 'g'.repeat(150), crt: Uint8Array.from([1]) });
+    expect(fake.requestsTo('POST', '/api/system/config/provisioning')).toHaveLength(1);
+  });
+
+  // verifies: REQ-SYS-019
+  it('refuses a certificate over 628 bytes naming the slot size, before sending; 628 bytes are sent', async () => {
+    expect(MAX_ATTESTATION_CERTIFICATE_BYTES).toBe(628);
+    const fake = device().on('POST', '/api/system/config/provisioning', { status: 200 });
+    const client = loggedInClient(fake);
+    const error = await client.system.writeAttestationCertificate({ genuine: GENUINE, crt: new Uint8Array(629) }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('crt');
+    expect((error as Error).message).toContain('secure element slots');
+    expect(fake.requests).toHaveLength(0);
+    await client.system.writeAttestationCertificate({ genuine: GENUINE, crt: new Uint8Array(628) });
+    expect(fake.requestsTo('POST', '/api/system/config/provisioning')).toHaveLength(1);
   });
 });

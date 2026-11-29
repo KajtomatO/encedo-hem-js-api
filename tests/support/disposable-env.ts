@@ -8,7 +8,7 @@
 // implements: REQ-TEST-012 — the guarded describe.
 // implements: REQ-TEST-004 — disruptive tests outside the attended class run only behind it.
 import { describe, inject } from 'vitest';
-import type { HemClient, SystemStatus } from '../../src/index.js';
+import type { DeviceConfig, HemClient, ProvisionConfig, SystemStatus } from '../../src/index.js';
 import { deviceEnv } from './device-env.js';
 import { disposableRefusal } from './target-guard.js';
 
@@ -76,4 +76,27 @@ export async function waitForFormat(client: HemClient, limitMs: number): Promise
   const started = Date.now();
   const status = await waitForStatus(client, (s) => s.format === undefined || s.format === 'done', limitMs);
   return { format: status.format ?? 'absent', ms: Date.now() - started };
+}
+
+/**
+ * The personalisation to provision the run's module with again after a wipe:
+ * what the configuration read before the wipe reports, the policy included,
+ * and the storage settings only where the module reports them (mass-storage
+ * hardware; REQ-TEST-011: the build is read, not presumed).
+ */
+export function personalisationOf(config: DeviceConfig): ProvisionConfig {
+  const personalisation: ProvisionConfig = {
+    user: config.user,
+    email: config.email,
+    hostname: config.hostname,
+    origin: config.origin,
+    trustedTime: config.trustedTime,
+    trustedBackend: config.trustedBackend,
+    allowKeysearch: config.allowKeysearch,
+    policy: config.policy as ProvisionConfig['policy'],
+  };
+  if (config.storageMode !== undefined && config.storageDisk0Size !== undefined) {
+    personalisation.storage = { ip: config.ip, storageMode: config.storageMode as 81, storageDisk0Size: config.storageDisk0Size, dnsd: config.dnsd };
+  }
+  return personalisation;
 }

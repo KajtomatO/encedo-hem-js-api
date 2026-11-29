@@ -91,6 +91,11 @@ export type {
   CsrResult,
   DeviceConfig,
   DevicePolicyName,
+  EpaBootstrap,
+  EpaBootstrapAtt,
+  EpaBootstrapAttResult,
+  EpaBootstrapResult,
+  EpaBootstrapTls,
   FirmwareFilename,
   FirmwareSupport,
   FirmwareUploadOptions,
@@ -109,6 +114,8 @@ export type {
   TlsImportResult,
   UpgradeCheckOptions,
   UpgradeCheckResult,
+  WipeMode,
+  WipeOptions,
 } from './api/system.js';
 export {
   CHECKIN_STATUSES,
@@ -116,11 +123,14 @@ export {
   DEVICE_POLICY_NAMES,
   DEFAULT_UPGRADE_POLL_INTERVAL_MS,
   FIRMWARE_FILENAMES,
+  MAX_ATTESTATION_CERTIFICATE_BYTES,
   MAX_DASHBOARD_BYTES,
   MAX_FIRMWARE_BYTES,
+  MAX_PROVISIONING_GENUINE_LENGTH,
   MIN_FIRMWARE_VERSION,
   STORAGE_MODES,
   TLS_BUNDLE_KEY_LENGTH,
+  WIPE_MODES,
 } from './api/system.js';
 export type { RestartResult } from './api/core.js';
 export { EncedoCheckinRelay, ENCEDO_CHECKIN_URL } from './relay/checkin.js';

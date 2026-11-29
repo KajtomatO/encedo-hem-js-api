@@ -32,6 +32,8 @@ const APP_TOKEN = fakeToken({ sub: 'YXBw', exp: v.iat + 900 });
 const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 };
 /** The cloud bundle the fake TLS-recovery relay returns; it must reach the device verbatim. */
 const BUNDLE = { emp: 'AQ==', key: 'k.k', crt: 'AQI=', extra: 1 };
+/** A nonce-less genuine token of three base64 segments (OAS 2614-2619). */
+const GENUINE = 'FgGbp8ddkg5JjxKlt36pUNHKKQQ=.MTc5NDU3NjI0MA==.ISxOI2KHwAzn8dhpKIgbE4WQwtbSG6VyxKd7qlP73skw0ebIgEl+NNOnfZbYyAJNfWIn0UioaJPvYjIhw0gmdQ==';
 const TLS_RECOVERY_RELAY = { obtainBundle: () => Promise.resolve(BUNDLE) };
 
 /** A logged-in client for the conformance runs: relays that touch the cloud are replaced. */
@@ -132,9 +134,9 @@ function device(): FakeFetch {
     .always('GET', '/api/system/checkin', { body: { check: 'chk' } })
     .always('POST', '/api/system/checkin', { body: { status: 'OK' } })
     .always('GET', '/api/system/config', { body: CONFIG })
-    .always('POST', '/api/system/config', { body: { updated: true, reboot_required: true, csr: 'PEM' } })
+    .always('POST', '/api/system/config', { body: { updated: true, reboot_required: true, csr: 'MAA=' } })
     .always('GET', '/api/system/selftest', { body: SELFTEST })
-    .always('GET', '/api/system/config/attestation', { body: { genuine: 'tok', crt: 'AQI=' } })
+    .always('GET', '/api/system/config/attestation', { body: { genuine: GENUINE, crt: 'AQI=' } })
     .always('POST', '/api/system/config/provisioning', { status: 200 })
     .always('POST', '/api/system/upgrade/upload_fw', { status: 200 })
     .always('POST', '/api/system/upgrade/upload_ui', { status: 200 })
@@ -262,7 +264,7 @@ const samples: Record<string, Sample> = {
     body: { origin: '*', trusted_ts: true },
     result: { updated: true, rebootRequired: true },
   },
-  'system.generateCsr /api/system/config': { run: (c) => c.system.generateCsr(), path: '/api/system/config', body: { gen_csr: true }, result: { csr: 'PEM' } },
+  'system.generateCsr /api/system/config': { run: (c) => c.system.generateCsr(), path: '/api/system/config', body: { gen_csr: true }, result: { csr: Uint8Array.from([0x30, 0]) } },
   'system.importTls /api/system/config': {
     run: (c) => c.system.importTls({ crt: Uint8Array.from([1, 2]) }),
     path: '/api/system/config',
@@ -279,7 +281,7 @@ const samples: Record<string, Sample> = {
     run: (c) => c.system.attestation(),
     path: '/api/system/config/attestation',
     body: undefined,
-    result: { genuine: 'tok', crt: Uint8Array.from([1, 2]) },
+    result: { genuine: GENUINE, crt: Uint8Array.from([1, 2]) },
   },
   'system.writeAttestationCertificate /api/system/config/provisioning': {
     run: (c) => c.system.writeAttestationCertificate({ genuine: 'tok', crt: Uint8Array.from([1, 2]) }),
@@ -306,6 +308,12 @@ const samples: Record<string, Sample> = {
   'system.rebootIntoUsbMode /api/system/upgrade/usbmode': { run: (c) => c.system.rebootIntoUsbMode(), path: '/api/system/upgrade/usbmode', body: undefined, result: { acknowledged: true } },
   'system.recoverTls /api/system/config': { run: (c) => c.system.recoverTls(), path: '/api/system/config', body: { tls: BUNDLE }, result: { rebootRequired: true } },
   'system.wipe /api/system/config': { run: (c) => c.system.wipe(), path: '/api/system/config', body: { wipeout: true }, result: { acknowledged: true } },
+  'system.bootstrapEpa /api/system/config': {
+    run: (c) => c.system.bootstrapEpa({ att: { seed: new Uint8Array(32), epoch: 0 } }),
+    path: '/api/system/config',
+    body: { att: { seed: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', epoch: 0 } },
+    result: {},
+  },
   'auth.changePassphrase /api/system/config': {
     run: (c) => c.auth.changePassphrase('another passphrase'),
     path: '/api/system/config',
@@ -562,7 +570,8 @@ const ARCHITECTURE_SCOPES: Record<string, string | readonly string[] | null> = {
   'system.generateCsr': 'system:config',
   'system.importTls': 'system:config',
   'system.selftest': 'system:config',
-  'system.attestation': 'system:config',
+  // Any valid token (REQ-AUTH-030): with an empty cache the session logs in for keymgmt:list.
+  'system.attestation': 'keymgmt:list',
   'system.writeAttestationCertificate': null,
   'system.uploadFirmware': 'system:upgrade',
   'system.uploadDashboard': 'system:upgrade',
@@ -573,6 +582,7 @@ const ARCHITECTURE_SCOPES: Record<string, string | readonly string[] | null> = {
   'system.rebootIntoUsbMode': 'system:upgrade',
   'system.recoverTls': 'system:config',
   'system.wipe': 'system:config',
+  'system.bootstrapEpa': null,
   'auth.changePassphrase': 'system:config',
   'system.reboot': 'system:config',
   'system.shutdown': 'system:shutdown',
@@ -650,8 +660,13 @@ const SCOPES_BY_KEY: Record<string, string | readonly string[]> = {
 };
 
 // Descriptions that take any valid token and no particular scope (REQ-AUTH-030, OAS 252-257).
-// Grows with the attestation steps (STEP-M4A-220 / -230).
-const ANY_TOKEN_OPERATIONS = new Set(['crypto.random /api/crypto/random', 'crypto.random /api/crypto/random/{n}', 'crypto.hpkeSeal /api/crypto/hpke/seal (pubkey)']);
+// Grows with the attestation steps (STEP-M4A-230: the nonce and the signed token).
+const ANY_TOKEN_OPERATIONS = new Set([
+  'crypto.random /api/crypto/random',
+  'crypto.random /api/crypto/random/{n}',
+  'crypto.hpkeSeal /api/crypto/hpke/seal (pubkey)',
+  'system.attestation /api/system/config/attestation',
+]);
 
 // Operations after which the device closes the connection and restarts
 // (REQ-API-013): firmware install, reboot, shutdown, wipe, USB mode.
@@ -836,8 +851,8 @@ describe('plain HTTP', () => {
 // Request-body fields that carry base64 (strict on firmware 1.3.1, OAS 362-366), and the
 // fields that carry text or an opaque token. Every string field a binding sends must be in
 // one of the two lists, so a new field has to be classified here.
-const BASE64_FIELDS = new Set(['msg', 'descr', 'pubkey', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'aad', 'iv', 'tag', 'mac', 'sign', 'epk', 'pid', 'ct', 'enc', 'crt', 'emp', 'userkey', 'userkey_hmac', 'userkey_nonce']);
-const TEXT_FIELDS = new Set(['kid', 'ext_kid', 'label', 'type', 'mode', 'alg', 'kem', 'kdf', 'aead', 'code', 'scope', 'auth', 'init', 'authreply', 'reply', 'origin', 'user', 'email', 'genuine']);
+const BASE64_FIELDS = new Set(['msg', 'descr', 'pubkey', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'aad', 'iv', 'tag', 'mac', 'sign', 'epk', 'pid', 'ct', 'enc', 'crt', 'emp', 'userkey', 'userkey_hmac', 'userkey_nonce', 'seed', 'pkey']);
+const TEXT_FIELDS = new Set(['kid', 'ext_kid', 'label', 'type', 'mode', 'alg', 'kem', 'kdf', 'aead', 'code', 'scope', 'auth', 'init', 'authreply', 'reply', 'origin', 'user', 'email', 'genuine', 'hostname']);
 /** Fields made of `.`-separated base64 segments, each strict: the TLS bundle's `"<IV>.<ciphertext>"` (OAS 10440-10447). */
 const DOTTED_BASE64_FIELDS = new Set(['key']);
 /** A canonical TLS bundle key: base64 of a 16-byte IV, `.`, base64 of a 64-byte ciphertext — 113 characters. */
@@ -862,6 +877,7 @@ const OPTIONAL_FIELD_RUNS: ((client: HemClient) => Promise<unknown>)[] = [
   (c) => c.crypto.hpkeSeal({ pubkey: new Uint8Array(32).fill(0xfb), kem: 'DHKEM-X25519', kdf: 'HKDF-SHA512', aead: 'CHACHA20-POLY1305', info: Uint8Array.from([0xff]), aad: Uint8Array.from([0xfb, 0xfe]), msg: Uint8Array.from([0xff]) }),
   (c) => c.crypto.hpkeOpen({ kid: KID, aead: 'AES256-GCM', info: Uint8Array.from([0xfb]), aad: Uint8Array.from([0xff]), enc: new Uint8Array(32).fill(0xfb), ct: new Uint8Array(17).fill(0xff) }),
   (c) => c.system.importTls({ emp: Uint8Array.from([1]), key: TLS_KEY, crt: Uint8Array.from([0xfb]) }),
+  (c) => c.system.bootstrapEpa({ tls: { hostname: 'epa.example', pkey: Uint8Array.from([0xfb, 0xff]), crt: Uint8Array.from([0xfe]) }, att: { seed: new Uint8Array(32).fill(0xfb), epoch: 1, crt: Uint8Array.from([0xff]) } }),
   (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: 'c', note: 'n' }),
 ];
 
@@ -908,7 +924,7 @@ describe('base64 in request bodies', () => {
     for (const run of OPTIONAL_FIELD_RUNS) await run(client);
     expect(base64Problems(fake)).toEqual([]);
     const sent = new Set(fake.requests.flatMap((r) => (r.body !== undefined && r.headers['content-type'] === 'application/json' ? stringFields(r.json()).map(([name]) => name) : [])));
-    for (const name of ['descr', 'aad', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'iv', 'emp', 'key', 'crt', 'pubkey', 'msg', 'epk', 'enc', 'kdf', 'aead']) expect(sent, name).toContain(name);
+    for (const name of ['descr', 'aad', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'iv', 'emp', 'key', 'crt', 'pubkey', 'msg', 'epk', 'enc', 'kdf', 'aead', 'seed', 'pkey', 'hostname']) expect(sent, name).toContain(name);
   });
 
   // verifies: REQ-API-018

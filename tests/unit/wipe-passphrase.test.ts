@@ -2,7 +2,7 @@
 // the configuration write, each a call of its own.
 import { describe, expect, it } from 'vitest';
 import { contextOf } from '../../src/client.js';
-import { HemOperationFailedError, HemProtocolError, HemUnauthenticatedError, HemUnsupportedError, HemValidationError } from '../../src/index.js';
+import { HemBadRequestError, HemOperationFailedError, HemProtocolError, HemUnauthenticatedError, HemUnsupportedError, HemValidationError, WIPE_MODES } from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 import { claimsOf } from '../support/login.js';
@@ -45,11 +45,48 @@ describe('system.wipe', () => {
   });
 
   // verifies: REQ-SYS-016
-  it('maps a 406 (wipe refused) to HemOperationFailedError and keeps the session', async () => {
-    const fake = loginDevice().on('POST', '/api/system/config', { status: 406 });
+  it('maps a 400 (wipe refused, OAS 2327) to HemBadRequestError and keeps the session', async () => {
+    const fake = loginDevice().on('POST', '/api/system/config', { status: 400 });
     const client = loggedInClient(fake);
-    await expect(client.system.wipe()).rejects.toThrow(HemOperationFailedError);
+    await expect(client.system.wipe()).rejects.toThrow(HemBadRequestError);
     expect(contextOf(client).tokens.has('system:config')).toBe(true);
+  });
+
+  // verifies: REQ-SYS-016, REQ-NET-003
+  it('works on an http: client — a device upgraded from 1.2.2 serves plain HTTP only (OAS 452-463)', async () => {
+    const fake = loginDevice().on('POST', '/api/system/config', { status: 200 });
+    expect(await loggedInClient(fake, { url: 'http://192.168.7.1' }).system.wipe({ mode: 'factory' })).toEqual({ acknowledged: true });
+    expect(fake.requests.every((r) => r.url.protocol === 'http:')).toBe(true);
+  });
+
+  // verifies: REQ-SYS-035, REQ-API-012
+  it('sends {wipeout: true} without a form or with classic, and {wipeout: "factory"} only with the factory form', async () => {
+    const fake = loginDevice().always('POST', '/api/system/config', { status: 200 });
+    await loggedInClient(fake).system.wipe();
+    await loggedInClient(fake).system.wipe({});
+    await loggedInClient(fake).system.wipe({ mode: undefined });
+    await loggedInClient(fake).system.wipe({ mode: 'classic' });
+    await loggedInClient(fake).system.wipe({ mode: 'factory', timeoutMs: 5_000 });
+    expect(fake.requestsTo('POST', '/api/system/config').map((r) => r.json())).toEqual([{ wipeout: true }, { wipeout: true }, { wipeout: true }, { wipeout: true }, { wipeout: 'factory' }]);
+    expect(WIPE_MODES).toEqual(['classic', 'factory']);
+  });
+
+  // verifies: REQ-SYS-035, REQ-API-005
+  it.each(['Factory', 'FACTORY', 'full', '', true, 1, null])('refuses the form %j with HemValidationError and sends nothing', async (mode) => {
+    const fake = loginDevice().always('POST', '/api/system/config', { status: 200 });
+    const error = await loggedInClient(fake).system.wipe({ mode } as never).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('mode');
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-SYS-035, REQ-API-013, REQ-AUTH-011
+  it('the factory wipe resolves on a dropped connection and logs the session out like the classic one', async () => {
+    const fake = loginDevice().on('POST', '/api/system/config', new Error('socket hang up')).always('GET', '/api/keymgmt/list', { body: KEYS });
+    const client = loggedInClient(fake);
+    expect(await client.system.wipe({ mode: 'factory' })).toEqual({ acknowledged: false });
+    expect(contextOf(client).tokens.has('system:config')).toBe(false);
+    await expect(client.keys.list()).rejects.toThrow(HemUnauthenticatedError);
   });
 });
 

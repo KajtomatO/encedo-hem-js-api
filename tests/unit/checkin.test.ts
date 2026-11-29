@@ -101,7 +101,10 @@ describe('a lock check-in empties the token cache', () => {
   const lockDevice = (...statuses: string[]): FakeFetch =>
     loginDevice()
       .always('GET', '/api/system/status', { body: { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 } })
-      .always('GET', '/api/system/config/attestation', { body: { genuine: 'tok' } })
+      // A cheap system:config read (self-test needs exactly that scope, OAS 1720-1722).
+      .always('GET', '/api/system/selftest', {
+        body: { last_selftest_ts: 0, last_fls_state: 0, last_entropytest_ts: 0, last_kat_ts: 0, fls_state: 0, selftest_ts: 1, cc_mode: 0, fls_raw: 0, repo_stats: { total: 0, deleted: 0, invalid: 0, fragmented: 0, freeslots: 1 } },
+      })
       .always('GET', '/api/system/checkin', { body: { check: CHECK } })
       .on('POST', '/api/system/checkin', ...statuses.map((status) => ({ body: { status } })));
 
@@ -111,11 +114,11 @@ describe('a lock check-in empties the token cache', () => {
     const client = loggedInClient(fake);
     await client.auth.login('system:config');
     await client.auth.login('keymgmt:list');
-    await client.system.attestation();
+    await client.system.selftest();
     expect(loginScopes(fake)).toEqual(['system:config', 'keymgmt:list']);
 
     expect(await client.system.postCheckin(CHECKED)).toEqual({ status: 'L' });
-    await client.system.attestation();
+    await client.system.selftest();
     await client.auth.login('keymgmt:list');
     expect(loginScopes(fake)).toEqual(['system:config', 'keymgmt:list', 'system:config', 'keymgmt:list']);
   });
@@ -129,7 +132,7 @@ describe('a lock check-in empties the token cache', () => {
     const result = await client.system.checkin();
     expect(result.status).toBe('L');
     // Nothing is cached any more: the next operation needs a login of its own.
-    await client.system.attestation();
+    await client.system.selftest();
     expect(loginScopes(fake)).toEqual(['system:config', 'system:config']);
   });
 
@@ -140,7 +143,7 @@ describe('a lock check-in empties the token cache', () => {
     await client.auth.login('system:config');
     await client.system.postCheckin(CHECKED);
     await client.system.checkin();
-    await client.system.attestation();
+    await client.system.selftest();
     expect(loginScopes(fake)).toEqual(['system:config']);
   });
 });

@@ -32,10 +32,14 @@ describe('the firmware compatibility check', () => {
     expect(system.match(/\bSYSTEM_VERSION\b/g)).toHaveLength(3);
     const elsewhere = files.filter((f) => f.file !== 'src/api/system.ts' && /\bSYSTEM_VERSION\b/.test(f.text) && !f.file.endsWith('operations.ts')).map((f) => f.file);
     expect(elsewhere).toEqual([]);
-    // Inside the library, `.version(` is called exactly once: by checkFirmwareSupport.
+    // Inside the library, `.version(` is called twice: by checkFirmwareSupport, and by recoverTls, which
+    // reads the hardware build (`hwv`) to refuse an EPA before any relay request (REQ-SYS-032). Neither
+    // runs the compatibility check of the other, and no other call reads the version.
     const calls = files.flatMap((f) => [...f.text.matchAll(/\.version\(/g)].map(() => f.file));
-    expect(calls).toEqual(['src/api/system.ts']);
+    expect(calls).toEqual(['src/api/system.ts', 'src/api/system.ts']);
     expect(system).toMatch(/async checkFirmwareSupport\([^)]*\)[^{]*\{[^}]*this\.version\(options\)/);
+    const recoverTls = system.slice(system.indexOf('async recoverTls('), system.indexOf('async selftest('));
+    expect(recoverTls).toContain('this.version(options)');
   });
 
   // verifies: REQ-SYS-033
