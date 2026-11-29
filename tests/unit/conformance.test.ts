@@ -2,7 +2,7 @@
 // so a new operation without an entry in the sample table fails the coverage check.
 import { describe, expect, it } from 'vitest';
 import { ALL_OPERATIONS } from '../../src/api/operations.js';
-import { type HemClient, type HemClientOptions, HemTlsRequiredError, HemUnauthenticatedError, HemValidationError } from '../../src/index.js';
+import { type HemClient, type HemClientOptions, HemProtocolError, HemTlsRequiredError, HemUnauthenticatedError, HemValidationError } from '../../src/index.js';
 import { loggedInClient, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch, type RecordedRequest } from '../support/fake-fetch.js';
 import { claimsOf, fakeToken, issueToken, vectorChallenge } from '../support/login.js';
@@ -78,16 +78,16 @@ function device(): FakeFetch {
     .always('POST', '/api/crypto/hmac/hash', { body: { mac: 'BQY=' } })
     .always('POST', '/api/crypto/cipher/wrap', { body: { wrapped: 'BwgJ' } })
     .always('POST', '/api/crypto/cipher/unwrap', { body: { unwrapped: 'CgsM' } })
-    .always('POST', '/api/crypto/hmac/verify', { status: 200 })
+    .always('POST', '/api/crypto/hmac/verify', { body: { verified: true } })
     .always('POST', '/api/crypto/exdsa/sign', { body: { sign: 'DQ4=' } })
-    .always('POST', '/api/crypto/exdsa/verify', { status: 200 })
+    .always('POST', '/api/crypto/exdsa/verify', { body: { verified: true } })
     .always('POST', '/api/crypto/cipher/encrypt', { body: { ciphertext: 'Dw==', iv: IV16, tag: IV16 } })
     .always('POST', '/api/crypto/cipher/decrypt', { body: { plaintext: 'EA==' } })
     .always('POST', '/api/crypto/ecdh', { body: { ecdh: 'ERI=' } })
     .always('POST', '/api/crypto/pqc/mlkem/encaps', { body: { alg: 'MLKEM768', ss: 'Ew==', ct: 'FA==' } })
     .always('POST', '/api/crypto/pqc/mlkem/decaps', { body: { alg: 'garbage', ss: 'Ew==' } })
     .always('POST', '/api/crypto/pqc/mldsa/sign', { body: { alg: 'MLDSA65', sign: 'FQ==' } })
-    .always('POST', '/api/crypto/pqc/mldsa/verify', { status: 200 })
+    .always('POST', '/api/crypto/pqc/mldsa/verify', { body: { verified: true } })
     .always('GET', '/api/logger/key', { body: { key: 'AQ==', nonce: 'Ag==', nonce_signed: 'Aw==' } })
     .always('GET', /^\/api\/logger\/list/, { body: { total: 2, id: ['0000a1b2'] } })
     .always('GET', /^\/api\/storage\//, { status: 200 })
@@ -577,6 +577,31 @@ describe('restart operations', () => {
       await client.keys.list();
       expect(loginScopes(fake)).toEqual(['keymgmt:list', spec.scope, 'keymgmt:list']);
     }
+  });
+});
+
+// The operations whose result is the device's `verified` verdict (REQ-OPS-004).
+const VERIFY_OPERATIONS = new Set(['crypto.hmacVerify', 'crypto.verify', 'crypto.mldsaVerify']);
+
+describe('verify operations', () => {
+  // verifies: REQ-OPS-004
+  it('require the verified field and none declares an empty response', () => {
+    for (const { spec } of operations) {
+      if (spec.path.endsWith('/verify')) expect(VERIFY_OPERATIONS.has(spec.name), spec.name).toBe(true);
+      if (!VERIFY_OPERATIONS.has(spec.name)) continue;
+      expect(spec.required, spec.name).toContain('verified');
+      expect(spec.emptyResponse, spec.name).toBeUndefined();
+    }
+    expect(operations.filter((o) => VERIFY_OPERATIONS.has(o.spec.name))).toHaveLength(VERIFY_OPERATIONS.size);
+  });
+
+  // verifies: REQ-OPS-004
+  it.each(operations.filter((o) => VERIFY_OPERATIONS.has(o.spec.name)))('$key: verified false gives false, an empty 200 raises', async ({ spec, key }) => {
+    const sample = samples[key] as Sample;
+    const no = device().on(spec.method, sample.path, { body: { verified: false } });
+    expect(await sample.run(conformanceClient(no))).toBe(false);
+    const empty = device().on(spec.method, sample.path, { status: 200 });
+    await expect(sample.run(conformanceClient(empty))).rejects.toThrow(HemProtocolError);
   });
 });
 

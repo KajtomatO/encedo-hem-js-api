@@ -102,7 +102,7 @@ const CASES: AgreedCase[] = [
   {
     name: 'hmacVerify',
     path: '/api/crypto/hmac/verify',
-    reply: undefined,
+    reply: { verified: true },
     run: (c, extra) => c.crypto.hmacVerify({ kid: KID, msg: bytes(1), mac: bytes(32), alg: 'SHA3-512', ...extra }),
     base: { kid: KID, msg: 'QQ==', mac: b64(bytes(32)), alg: 'SHA3-512' },
     hkdf: false,

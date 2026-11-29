@@ -11,11 +11,11 @@
  */
 import { bytesToBase64 } from '../codec/base64.js';
 import { validateKid, validateMessage } from '../codec/validate.js';
-import { HemError, HemValidationError } from '../errors.js';
+import { HemValidationError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { type BindingContext, type OperationSpec, invoke, optional, readBase64, readString } from './core.js';
 import { type KeyPeer, peerFields } from './peer.js';
-import { verified } from './verify.js';
+import { invokeVerify } from './verify.js';
 
 export const CRYPTO_HMAC: OperationSpec = {
   name: 'crypto.hmac',
@@ -54,8 +54,8 @@ export const CRYPTO_HMAC_VERIFY: OperationSpec = {
   path: '/api/crypto/hmac/verify',
   scope: 'keymgmt:use:{kid}',
   tlsOnly: true,
-  required: [],
-  emptyResponse: true,
+  // The verdict is the required boolean `verified` of a 200 reply, never an empty body (REQ-OPS-004).
+  required: ['verified'],
 };
 
 export const CRYPTO_SIGN: OperationSpec = {
@@ -75,8 +75,8 @@ export const CRYPTO_VERIFY: OperationSpec = {
   path: '/api/crypto/exdsa/verify',
   scope: 'keymgmt:use:{kid}',
   tlsOnly: true,
-  required: [],
-  emptyResponse: true,
+  // The verdict is the required boolean `verified` of a 200 reply, never an empty body (REQ-OPS-004).
+  required: ['verified'],
 };
 
 export const CRYPTO_ENCRYPT: OperationSpec = {
@@ -147,8 +147,8 @@ export const CRYPTO_MLDSA_VERIFY: OperationSpec = {
   path: '/api/crypto/pqc/mldsa/verify',
   scope: 'keymgmt:use:{kid}',
   tlsOnly: true,
-  required: [],
-  emptyResponse: true,
+  // The verdict is the required boolean `verified` of a 200 reply, never an empty body (REQ-OPS-004).
+  required: ['verified'],
 };
 
 /** Operations of this module. */
@@ -288,21 +288,6 @@ export interface MldsaVerifyParams extends MldsaSignParams {
 }
 
 const MLKEM_CIPHERTEXT_SIZES: readonly number[] = Object.values(MLKEM_CIPHERTEXT_BYTES);
-
-/**
- * ML-DSA verify (ARCHITECTURE.md §6 quirk 3): a failed verification puts a
- * raw internal code into the HTTP status line, so any completed error
- * response other than an authentication or authorisation failure means
- * "invalid". A success or redirect status, and failures without a response
- * (validation, TLS guard, transport), are never "invalid".
- */
-// implements: REQ-OPS-014
-function isMldsaInvalid(error: unknown): boolean {
-  if (!(error instanceof HemError) || error.status === undefined) return false;
-  const { status } = error;
-  if (status === 401 || status === 403) return false;
-  return status < 200 || status >= 400;
-}
 
 function addPqcContext(body: Record<string, unknown>, ctx: unknown): void {
   if (ctx === undefined) return;
@@ -577,11 +562,23 @@ export interface CryptoApi {
   hmac(params: HmacParams, options?: CallOptions): Promise<Uint8Array>;
 
   /**
-   * Check a MAC over a message with a stored key, on the device. Returns
-   * `true` when the device accepts it and `false` when it reports a
-   * mismatch (406) — which also covers a missing key or a key of the wrong
-   * type, as the device does not tell these apart. Other failures raise.
-   * The agreed-key mode (`peer`, `alg`) is as for {@link CryptoApi.hmac}.
+   * Check a MAC over a message with a stored key, on the device. The result
+   * is the device's verdict, read fail-closed: `true` only for a 200 reply
+   * with `"verified": true`, `false` for `"verified": false`; any other
+   * reply raises — a 200 without a boolean `verified` is
+   * `HemProtocolError`, and every error status raises its class, never
+   * `false` (OAS 5443-5447).
+   *
+   * `false` does not always mean a wrong MAC: the device also answers it
+   * for a MAC whose length is not the digest size, for an asymmetric key in
+   * the stored-key mode, and in the agreed-key mode for every key or ECDH
+   * failure, a missing `kid` or peer key included (OAS 5491-5494,
+   * 11796-11806). With a stored key, an unknown key, a key repository that
+   * is not ready, or a symmetric key that is not an HMAC key (AES, `SHA1`)
+   * raises `HemNotFoundError` (404); a device that is busy, not initialised
+   * or in the self-test failure state `HemDeviceStateError` (409,
+   * OAS 5542-5550). The agreed-key mode (`peer`, `alg`) is as for
+   * {@link CryptoApi.hmac}.
    *
    * Device call: `POST /api/crypto/hmac/verify`. HTTPS only.
    *
@@ -605,11 +602,22 @@ export interface CryptoApi {
   sign(params: SignParams, options?: CallOptions): Promise<Uint8Array>;
 
   /**
-   * Check a signature over a message with a stored key, on the device.
-   * Returns `true` when the device accepts it and `false` when it reports
-   * an invalid signature (406) — which also covers a missing key, a key of
-   * the wrong type or an algorithm that does not match the curve. Other
-   * failures raise. Same algorithm rules and encodings as {@link CryptoApi.sign}.
+   * Check a signature over a message with a stored key, on the device. The
+   * result is the device's verdict, read fail-closed: `true` only for a 200
+   * reply with `"verified": true`, `false` for `"verified": false`; any
+   * other reply raises — a 200 without a boolean `verified` is
+   * `HemProtocolError`, and every error status raises its class, never
+   * `false` (OAS 5870-5874).
+   *
+   * `false` covers an invalid or malformed signature, an EdDSA signature of
+   * the wrong length, and any library error during the verification
+   * (OAS 11977-11985, 12013-12021). An unknown key raises
+   * `HemNotFoundError` (404); a key of the wrong type, an algorithm that
+   * does not match the curve, or an ECDSA signature that is not exactly
+   * twice the curve size `HemBadRequestError` (400); a busy or
+   * uninitialised device or a key repository that is not ready
+   * `HemDeviceStateError` (409, OAS 5943-5967). Same algorithm rules and
+   * encodings as {@link CryptoApi.sign}.
    *
    * Device call: `POST /api/crypto/exdsa/verify`. HTTPS only.
    *
@@ -740,16 +748,24 @@ export interface CryptoApi {
   mldsaSign(params: MldsaSignParams, options?: CallOptions): Promise<MldsaSignature>;
 
   /**
-   * Check an ML-DSA signature with a stored ML-DSA key, on the device.
-   * Returns `true` when the device accepts it. Firmware 1.2.2 reports a
-   * failed verification with a raw internal code in the HTTP status line
-   * rather than 406, so every completed response that is neither a
-   * success nor an authentication (401) or authorisation (403) failure
-   * gives `false` — including a missing key, a key of the wrong type and
-   * an imported public-only key, which the device rejects. Failures without
-   * a response (validation, transport) raise. The request must fit the
-   * 7300-byte body limit: an ML-DSA-87 signature leaves room for roughly
-   * 800 message bytes.
+   * Check an ML-DSA signature with a stored ML-DSA key, on the device. The
+   * result is the device's verdict, read fail-closed: `true` only for a 200
+   * reply with `"verified": true`, `false` for `"verified": false`; any
+   * other reply raises — a 200 without a boolean `verified` is
+   * `HemProtocolError`, and every error status raises its class, never
+   * `false` (OAS 7722-7728).
+   *
+   * `false` does not always mean a bad signature: the device also answers
+   * it for a signature that is not the size of the key's parameter set and
+   * for every internal failure of the verification, out of memory included
+   * (OAS 7722-7728, 12771-12777). A busy ML-DSA engine (the device-wide
+   * lock not obtained within 30 s) raises `HemDeviceStateError` (409,
+   * OAS 502, 7729-7730), as does a busy or uninitialised device or a key
+   * repository that is not ready; an unknown key raises `HemNotFoundError`
+   * (404), a key that is not an ML-DSA key with a public part
+   * `HemBadRequestError` (400). The request must fit the 7300-byte body
+   * limit: an ML-DSA-87 signature leaves room for roughly 800 message
+   * bytes (OAS 7732-7734).
    *
    * Device call: `POST /api/crypto/pqc/mldsa/verify`. HTTPS only.
    *
@@ -784,7 +800,7 @@ export class CryptoApiImpl implements CryptoApi {
     const mac = requireNonEmptyBytes(params.mac, 'mac', MAX_MAC_BYTES);
     const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg), mac: bytesToBase64(mac) };
     addHmacMode(body, params);
-    return verified(() => invoke(this.#context, CRYPTO_HMAC_VERIFY, { params: { kid }, body }, options));
+    return (await invokeVerify(this.#context, CRYPTO_HMAC_VERIFY, { params: { kid }, body }, options)).verified;
   }
 
   // implements: REQ-OPS-006
@@ -798,7 +814,7 @@ export class CryptoApiImpl implements CryptoApi {
   async verify(params: VerifyParams, options?: CallOptions): Promise<boolean> {
     const { kid, body } = signBody(params);
     body['sign'] = bytesToBase64(requireNonEmptyBytes(params.sign, 'sign'));
-    return verified(() => invoke(this.#context, CRYPTO_VERIFY, { params: { kid }, body }, options));
+    return (await invokeVerify(this.#context, CRYPTO_VERIFY, { params: { kid }, body }, options)).verified;
   }
 
   // implements: REQ-OPS-008
@@ -893,7 +909,7 @@ export class CryptoApiImpl implements CryptoApi {
     const sign = requireNonEmptyBytes(params.sign, 'sign', MLDSA_SIGNATURE_BYTES.MLDSA87);
     const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg), sign: bytesToBase64(sign) };
     addPqcContext(body, params.ctx);
-    return verified(() => invoke(this.#context, CRYPTO_MLDSA_VERIFY, { params: { kid }, body }, options), isMldsaInvalid);
+    return (await invokeVerify(this.#context, CRYPTO_MLDSA_VERIFY, { params: { kid }, body }, options)).verified;
   }
 
   // implements: REQ-OPS-002

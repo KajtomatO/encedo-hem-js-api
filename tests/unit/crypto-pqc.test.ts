@@ -1,11 +1,13 @@
-// ML-KEM encapsulation and decapsulation, ML-DSA sign and verify (M2), including the firmware's
-// non-standard status on a failed ML-DSA verification (ARCHITECTURE.md §6 quirk 3).
+// ML-KEM encapsulation and decapsulation, ML-DSA sign and verify (M2). The fail-closed verify
+// result shared with HMAC and ExDSA verify is tested in crypto-sign-verify.test.ts.
 import { describe, expect, it } from 'vitest';
 import {
   HemBadRequestError,
   HemDeviceError,
+  HemDeviceStateError,
   HemForbiddenError,
   HemOperationFailedError,
+  HemOriginRejectedError,
   HemTlsRequiredError,
   HemUnauthenticatedError,
   HemUnreachableError,
@@ -155,24 +157,33 @@ describe('crypto.mldsaVerify', () => {
     loggedInClient(fake).crypto.mldsaVerify({ kid: KID, msg: MSG, sign: SIGN, ...extra });
 
   // verifies: REQ-OPS-014, REQ-AUTH-005
-  it('posts {kid, msg, sign} plus ctx with scope keymgmt:use:<kid> and returns true on 200', async () => {
-    const fake = loginDevice().on('POST', '/api/crypto/pqc/mldsa/verify', { status: 200 });
+  it('posts {kid, msg, sign} plus ctx with scope keymgmt:use:<kid> and returns true for verified: true', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/pqc/mldsa/verify', { body: { verified: true } });
     expect(await verify(fake, { ctx: Uint8Array.from([1]) })).toBe(true);
     expect(loginScopes(fake)).toEqual([`keymgmt:use:${KID}`]);
     expect(expectJsonPost(fake, '/api/crypto/pqc/mldsa/verify')).toEqual({ kid: KID, msg: 'AQID', sign: b64(SIGN), ctx: 'AQ==' });
   });
 
   // verifies: REQ-OPS-014, REQ-OPS-004
-  it.each([795, 100, 406, 400, 409, 412, 418, 500, 999])('returns false for a completed response with status %i', async (status) => {
-    const fake = loginDevice().on('POST', '/api/crypto/pqc/mldsa/verify', { status });
+  it('returns false for a 200 with verified: false (bad signature, wrong size, internal failure)', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/pqc/mldsa/verify', { body: { verified: false } });
     expect(await verify(fake)).toBe(false);
   });
 
   // verifies: REQ-OPS-014, REQ-OPS-004
   it.each([
+    [795, HemDeviceError],
+    [100, HemDeviceError],
+    [406, HemOperationFailedError],
+    [400, HemBadRequestError],
+    [409, HemDeviceStateError],
+    [412, HemOriginRejectedError],
+    [418, HemTlsRequiredError],
+    [500, HemDeviceError],
+    [999, HemDeviceError],
     [401, HemUnauthenticatedError],
     [403, HemForbiddenError],
-  ])('raises for status %i', async (status, ErrorClass) => {
+  ])('raises for status %i: the 0.2.1 rule "any completed status is false" is withdrawn', async (status, ErrorClass) => {
     const fake = loginDevice().always('POST', '/api/crypto/pqc/mldsa/verify', { status });
     await expect(verify(fake)).rejects.toThrow(ErrorClass);
   });
@@ -196,7 +207,7 @@ describe('crypto.mldsaVerify', () => {
 
   // verifies: REQ-OPS-014
   it('sends an ML-DSA-87 signature with a 798-byte message (the body limit leaves room for about 800)', async () => {
-    const fake = loginDevice().on('POST', '/api/crypto/pqc/mldsa/verify', { status: 200 });
+    const fake = loginDevice().on('POST', '/api/crypto/pqc/mldsa/verify', { body: { verified: true } });
     expect(await verify(fake, { msg: bytes(798), sign: bytes(MLDSA_SIGNATURE_BYTES.MLDSA87) })).toBe(true);
   });
 
@@ -216,11 +227,6 @@ describe('crypto.mldsaVerify', () => {
     expect(fake.requests).toHaveLength(0);
   });
 
-  // verifies: REQ-OPS-004
-  it('a 400 on the other verify operations still raises (the ML-DSA rule is not shared)', async () => {
-    const fake = loginDevice().on('POST', '/api/crypto/hmac/verify', { status: 400 });
-    await expect(loggedInClient(fake).crypto.hmacVerify({ kid: KID, msg: MSG, mac: bytes(32) })).rejects.toThrow(HemBadRequestError);
-  });
 });
 
 describe('post-quantum operations over plain HTTP', () => {

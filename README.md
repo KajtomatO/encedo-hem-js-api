@@ -129,12 +129,13 @@ const { signature: pq } = await hem.crypto.mldsaSign({ kid: dsaKid, msg });
 const pqOk = await hem.crypto.mldsaVerify({ kid: dsaKid, msg, sign: pq });
 ```
 
-- **Verify operations return `true` or `false`** and raise only for other
-  failures. The device answers an invalid signature or MAC with the same
-  status it uses for a missing or unsuitable key, so `false` covers those
-  too. ML-DSA verify is special: firmware 1.2.2 reports a failed check with
-  a raw internal code in the HTTP status line, so every completed response
-  other than a success or an authentication failure counts as `false`.
+- **Verify operations return `true` or `false` and fail closed.** The
+  result is the `verified` field of the device's 200 reply: `true` only for
+  `"verified": true`. Every other reply raises — an error status (a missing
+  key is `HemNotFoundError`, a busy ML-DSA engine `HemDeviceStateError`)
+  and a 200 without a boolean `verified` (`HemProtocolError`); no error is
+  ever read as `false`. `false` itself also covers a few device-side
+  failures besides a bad signature or MAC, listed in each call's TSDoc.
 - **`SECP*` keys need a usage mode.** The device gives a `SECP*` key created
   without `mode` no usage at all (it can neither sign nor run ECDH), so
   `keys.create`, `keys.import` and `keys.derive` send `mode: 'ECDH'` for
