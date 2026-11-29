@@ -479,14 +479,78 @@ each call's TSDoc).
 
 ### ECDSA signatures are raw `r || s`, not DER
 
-**Planned (STEP-M4A-140).** Firmware 1.3.1 produces and expects ECDSA
-signatures as raw `r || s` (OAS 436). `crypto.sign` with an ECDSA algorithm
-returns `r || s` (64, 96 or 132 bytes for P-256, P-384, P-521), and
-`crypto.verify` expects the same form.
+**Done (STEP-M4A-140).** Firmware 1.3.1 produces and expects ECDSA
+signatures as raw `r || s` (IEEE P1363, OAS 436, 11943-11953), each half
+zero-padded to the curve size. `crypto.sign` with an ECDSA algorithm
+returns `r || s` — 64 bytes for P-256 and secp256k1, 96 for P-384, 132 for
+P-521 — where 0.2.1 on firmware 1.2.2 returned DER (a `0x30` SEQUENCE of
+two INTEGERs, about 70 bytes for P-256). `crypto.verify` expects the same
+form: the device refuses a DER signature, or an ECDSA signature of any
+length other than twice the curve size, with 400 (`HemBadRequestError`,
+OAS 11977-11985). The library passes the bytes through unchanged in both
+directions; the EdDSA signatures were raw already and are unchanged.
 
-*What to change:* convert between DER and `r || s` at your boundary if your
-peers use DER (WebCrypto uses `r || s` already). Stored DER signatures from
-0.2.1 must be converted before they are verified.
+*What to change:* drop any DER-to-raw conversion before Web Crypto, JWS
+(`ES256` / `ES384` / `ES512`) or PKCS#11 `CKM_ECDSA`: they take `r || s`
+as the device now returns it. Convert at your boundary only where a peer
+wants DER (X.509, CMS, OpenSSL's default). Stored DER signatures from 0.2.1
+must be converted to `r || s` before `crypto.verify` checks them.
+
+### ExDSA sign and verify: `SIGNATURE_ALGORITHMS` gains `ECDSA`, `det`, and the 1.3.1 rules
+
+**Done (STEP-M4A-140).** Firmware 1.3.1 adds the prehashed `ECDSA`
+algorithm and deterministic ECDSA (OAS 439, 11902-11941):
+
+- `SIGNATURE_ALGORITHMS` (and so `SignatureAlgorithm`) gains `ECDSA`, in
+  fourth place: nine entries. With `ECDSA` the message is the caller's
+  digest of 20 to 64 bytes (the device does not hash it). A `switch` over
+  `SignatureAlgorithm` that the compiler checks for exhaustiveness needs the
+  case; code that indexes the tuple by position sees the EdDSA entries one
+  place later.
+- `SignParams.det` (new, optional): `det: true` asks for an RFC 6979 nonce,
+  so a message signed twice with one key gives the same bytes; with
+  `ECDSA` the digest must then be 32, 48 or 64 bytes. Only `true` is sent.
+  `VerifyParams.det` is typed `undefined`: a verification takes no `det`,
+  and one given is refused.
+- Refused before sending (`HemValidationError`), where 0.2.1 sent the
+  request: `Ed25519ctx` without a context (the device answers 400,
+  OAS 5816-5823); `det: true` with an EdDSA algorithm (ignored by the
+  device, OAS 11936-11941); an `ECDSA` digest of the wrong length; a
+  signature to verify longer than `MAX_EXDSA_SIGNATURE_BYTES` (148, new,
+  OAS 11977-11985).
+- Statuses of `crypto.sign` (OAS 5816-5842): a key without the `ExDSA`
+  flag — among them a `SECP*` key created without the `ExDSA` mode — and an
+  algorithm that does not fit the key's curve are 400, `HemBadRequestError`
+  (0.2.1: 406, `HemOperationFailedError`); an unknown key is 404,
+  `HemNotFoundError`; 406 is left for a failure inside the signing library.
+
+*What to change:* pass a context with `Ed25519ctx`; catch
+`HemBadRequestError` where you caught `HemOperationFailedError` for a key
+that cannot sign. To sign a digest you made yourself, use `alg: 'ECDSA'`.
+
+### Agreed-key modes: a raw peer key is at most 70 bytes
+
+**Done (STEP-M4A-140).** The `pubkey` of the agreed-key modes is at most
+70 bytes on the wire; a longer one is 400 before the operation
+(OAS 11650-11660). `crypto.hmac`, `crypto.hmacVerify`, `crypto.encrypt`,
+`crypto.decrypt`, `crypto.wrap` and `crypto.unwrap` refuse a `peer.pubkey`
+over 70 bytes with `HemValidationError` (parameter `peer.pubkey`) before
+any request; 0.2.1 sent it. No valid peer key is that long (the largest,
+a compressed P-521 point, is 67 bytes).
+
+*What to change:* nothing for a valid key.
+
+### HMAC with a stored key: a missing key stays 406
+
+**Done (STEP-M4A-140; no change in the library).** Unlike the other crypto
+routes, `POST /api/crypto/hmac/hash` still answers every failure of the
+operation with 406 — an unknown key and a key repository that is not
+ready included (OAS 5348-5351) — so `crypto.hmac` keeps raising
+`HemOperationFailedError` there, never `HemNotFoundError`. A stored `SHA1`
+(OTP seed) or AES key is refused the same way; `SHA3-*` keys are HMAC keys.
+
+*What to change:* nothing; do not switch an `HemOperationFailedError`
+check on `crypto.hmac` to `HemNotFoundError`.
 
 ### Key update works field by field
 

@@ -14,7 +14,7 @@ import { validateKid, validateMessage, validateOptionalBytes } from '../codec/va
 import { HemValidationError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { type BindingContext, type OperationSpec, invoke, optional, readBase64, readString } from './core.js';
-import { type KeyPeer, peerFields } from './peer.js';
+import { type KeyPeer, MAX_PEER_PUBKEY_BYTES, peerFields } from './peer.js';
 import { invokeVerify } from './verify.js';
 
 export const CRYPTO_HMAC: OperationSpec = {
@@ -209,7 +209,8 @@ function addAgreedKey(body: Record<string, unknown>, params: AgreedKeyParams, hk
     if (params.ctx !== undefined) throw new HemValidationError('Invalid ctx: a context applies to the agreed-key mode only; give a peer', { parameter: 'ctx' });
     return false;
   }
-  Object.assign(body, peerFields(params.peer));
+  // A raw peer key over 70 bytes is 400 before the operation (OAS 11650-11660, 5387-5393).
+  Object.assign(body, peerFields(params.peer, 'peer', { maxPubkeyBytes: MAX_PEER_PUBKEY_BYTES }));
   if (params.ctx !== undefined) {
     if (!hkdf) throw new HemValidationError('Invalid ctx: HMAC has no HKDF context', { parameter: 'ctx' });
     // implements: REQ-API-019 — a present but empty HKDF context is 400 (OAS 11662-11670).
@@ -332,15 +333,20 @@ export const MAX_MAC_BYTES = 64;
 /** Largest signature context, in bytes (RFC 8032). */
 export const MAX_CONTEXT_BYTES = 255;
 
+/** Largest signature {@link CryptoApi.verify} accepts, in bytes (OAS 11977-11985). */
+export const MAX_EXDSA_SIGNATURE_BYTES = 148;
+
 /**
  * Signature algorithms of {@link CryptoApi.sign} and {@link CryptoApi.verify}
- * (OAS 11911-11927): the ECDSA variants for `SECP*` keys, the
- * Ed25519 variants for `ED25519`, the Ed448 variants for `ED448`.
+ * (OAS 11911-11927): the ECDSA variants for `SECP*` keys — `ECDSA` is the
+ * prehashed one, whose message is the caller's digest — the Ed25519
+ * variants for `ED25519`, the Ed448 variants for `ED448`.
  */
 export const SIGNATURE_ALGORITHMS = Object.freeze([
   'SHA256WithECDSA',
   'SHA384WithECDSA',
   'SHA512WithECDSA',
+  'ECDSA',
   'Ed25519',
   'Ed25519ph',
   'Ed25519ctx',
@@ -353,6 +359,14 @@ export type SignatureAlgorithm = (typeof SIGNATURE_ALGORITHMS)[number];
 
 /** The algorithms that take a context (RFC 8032 prehash and context variants). */
 const CONTEXT_ALGORITHMS: readonly string[] = ['Ed25519ph', 'Ed25519ctx', 'Ed448', 'Ed448ph'];
+
+/** The EdDSA algorithms: deterministic by construction, so `det` does not apply (OAS 11936-11941). */
+const EDDSA_ALGORITHMS: readonly string[] = ['Ed25519', 'Ed25519ph', 'Ed25519ctx', 'Ed448', 'Ed448ph'];
+
+/** Digest length of the prehashed `ECDSA` algorithm: 20..64 bytes, with `det` exactly 32, 48 or 64 (OAS 11902-11910). */
+const ECDSA_DIGEST_MIN_BYTES = 20;
+const ECDSA_DIGEST_MAX_BYTES = 64;
+const ECDSA_DET_DIGEST_BYTES: readonly number[] = [32, 48, 64];
 
 /** Key-encryption-key size of a wrap or unwrap. */
 export type WrapAlgorithm = 'AES128' | 'AES192' | 'AES256';
@@ -419,18 +433,37 @@ export interface HmacVerifyParams {
 export interface SignParams {
   /** Stored private signing key: a `SECP*` key created with the `ExDSA` mode, `ED25519` or `ED448`. */
   kid: string;
-  /** Message, 1 to 2048 bytes; the device hashes it. */
+  /**
+   * Message, 1 to 2048 bytes; the device hashes it. With `ECDSA` it is the
+   * caller's digest instead: 20 to 64 bytes, and with `det` exactly 32, 48
+   * or 64 bytes.
+   */
   msg: Uint8Array;
   /** Algorithm; it must match the key's curve. */
   alg: SignatureAlgorithm;
-  /** Context, 1 to 255 bytes; only with `Ed25519ph`, `Ed25519ctx`, `Ed448` and `Ed448ph`. Omit for none; an empty value is refused. */
+  /**
+   * Context, 1 to 255 bytes; only with `Ed25519ph`, `Ed25519ctx` (required
+   * there), `Ed448` and `Ed448ph`. Omit for none; an empty value is refused.
+   */
   ctx?: Uint8Array | undefined;
+  /**
+   * `true` asks for deterministic ECDSA (RFC 6979 nonce): the same key and
+   * message give the same signature. ECDSA algorithms only; refused with an
+   * EdDSA algorithm, which is deterministic anyway. Omit or `false` for a
+   * random nonce; only `true` is sent.
+   */
+  det?: boolean | undefined;
 }
 
 /** Parameters of {@link CryptoApi.verify}. */
 export interface VerifyParams extends SignParams {
-  /** The signature to check: DER for ECDSA, raw for EdDSA. */
+  /**
+   * The signature to check, 1 to 148 bytes: raw `r || s` for ECDSA (exactly
+   * twice the curve size; DER is refused by the device), raw for EdDSA.
+   */
   sign: Uint8Array;
+  /** Not a parameter of a verification: refused when given. */
+  det?: undefined;
 }
 
 /** Parameters of {@link CryptoApi.encrypt}. */
@@ -495,20 +528,54 @@ function addAad(body: Record<string, unknown>, aad: unknown, mode: CipherMode): 
   body['aad'] = bytesToBase64(validateOptionalBytes(aad, 'aad') as Uint8Array);
 }
 
-function signBody(params: SignParams): { kid: string; body: Record<string, unknown> } {
+/**
+ * Body of an ExDSA sign or verify, with every key-independent rule of
+ * OAS 11888-12011 checked before sending: the algorithm list, the context
+ * rules (`Ed25519ctx` requires one, OAS 11928-11935), the digest length of
+ * the prehashed `ECDSA`, and `det` (sign only, ECDSA only, sent only as
+ * `true`). The rules that need the key — curve fit, `ExDSA` flag, ECDSA
+ * signature length — are the device's (400 after the key lookup).
+ */
+// implements: REQ-OPS-006, REQ-OPS-007
+function signBody(params: SignParams, verify: boolean): { kid: string; body: Record<string, unknown> } {
   const kid = validateKid(params?.kid);
   const msg = validateMessage(params.msg);
-  if (!(SIGNATURE_ALGORITHMS as readonly string[]).includes(params.alg)) {
+  const alg = params.alg;
+  if (!(SIGNATURE_ALGORITHMS as readonly string[]).includes(alg)) {
     throw new HemValidationError(`Invalid alg: must be one of ${SIGNATURE_ALGORITHMS.join(', ')}`, { parameter: 'alg' });
   }
-  const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg), alg: params.alg };
+  const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg), alg };
   if (params.ctx !== undefined) {
     // implements: REQ-API-019 — a present but empty RFC 8032 context is 400 (OAS 11928-11935).
     const ctx = validateOptionalBytes(params.ctx, 'ctx', MAX_CONTEXT_BYTES) as Uint8Array;
-    if (!CONTEXT_ALGORITHMS.includes(params.alg)) {
-      throw new HemValidationError(`Invalid ctx: ${params.alg} takes no context; use ${CONTEXT_ALGORITHMS.join(', ')}`, { parameter: 'ctx' });
+    if (!CONTEXT_ALGORITHMS.includes(alg)) {
+      throw new HemValidationError(`Invalid ctx: ${alg} takes no context; use ${CONTEXT_ALGORITHMS.join(', ')}`, { parameter: 'ctx' });
     }
     body['ctx'] = bytesToBase64(ctx);
+  } else if (alg === 'Ed25519ctx') {
+    // The device answers 400 after the key lookup (OAS 5816-5823, 5943-5951); the rule needs no key.
+    throw new HemValidationError('Invalid ctx: Ed25519ctx requires a context of 1 to 255 bytes', { parameter: 'ctx' });
+  }
+  const det = params.det;
+  if (verify) {
+    if (det !== undefined) throw new HemValidationError('Invalid det: a verification takes no det; it applies to signing only', { parameter: 'det' });
+  } else if (det !== undefined) {
+    if (typeof det !== 'boolean') throw new HemValidationError('Invalid det: must be a boolean', { parameter: 'det' });
+    if (det && EDDSA_ALGORITHMS.includes(alg)) {
+      // OAS 11936-11941: ignored for EdDSA; refused here as a value the call cannot use (REQ-OPS-006).
+      throw new HemValidationError(`Invalid det: ${alg} is deterministic already; det applies to the ECDSA algorithms only`, { parameter: 'det' });
+    }
+    if (det) body['det'] = true;
+  }
+  if (alg === 'ECDSA') {
+    // The prehashed ECDSA takes the caller's digest (OAS 11902-11910); with det the length picks the RFC 6979 hash.
+    if (det === true) {
+      if (!ECDSA_DET_DIGEST_BYTES.includes(msg.length)) {
+        throw new HemValidationError('Invalid msg: the ECDSA digest must be 32, 48 or 64 bytes with det', { parameter: 'msg' });
+      }
+    } else if (msg.length < ECDSA_DIGEST_MIN_BYTES || msg.length > ECDSA_DIGEST_MAX_BYTES) {
+      throw new HemValidationError(`Invalid msg: the ECDSA digest must be ${ECDSA_DIGEST_MIN_BYTES} to ${ECDSA_DIGEST_MAX_BYTES} bytes`, { parameter: 'msg' });
+    }
   }
   return { kid, body };
 }
@@ -541,14 +608,23 @@ function requireMultipleOf8(msg: Uint8Array, parameter = 'msg'): void {
 /** `client.crypto`: operations with stored keys. */
 export interface CryptoApi {
   /**
-   * HMAC of a message with a stored key. The key's type decides the hash
-   * (`SHA2-256` gives 32 bytes, and so on); no algorithm is sent, because
-   * the device ignores it for a stored key. A missing key or a key of the
-   * wrong type raises `HemOperationFailedError` (406).
+   * HMAC of a message with a stored key. The key must be an HMAC key of a
+   * `SHA2-*` or `SHA3-*` type, and its type decides the hash (`SHA2-256`
+   * and `SHA3-256` give 32 bytes, and so on); no algorithm is sent, because
+   * the device validates but ignores it for a stored key (OAS 5306-5309).
+   *
+   * Unlike the other crypto calls, this one reports every failure of the
+   * operation as 406, `HemOperationFailedError` — an unknown key and a key
+   * repository that is not ready included, never `HemNotFoundError`; so are
+   * an `SHA1` (OTP seed), AES or asymmetric key and, in the agreed-key
+   * mode, every key or ECDH failure (OAS 5348-5351, 5405-5410). A device
+   * that is busy, not initialised or in the self-test failure state raises
+   * `HemDeviceStateError` (409).
    *
    * Agreed-key mode (M2): with `peer`, `kid` is a stored ECDH private key,
    * the raw ECDH secret with the peer is the HMAC key, and `alg` chooses
-   * the hash (required). The token scope is still that of `kid`.
+   * the hash (required). A raw peer key is at most 70 bytes (OAS
+   * 11650-11660). The token scope is still that of `kid`.
    *
    * Device call: `POST /api/crypto/hmac/hash`. HTTPS only.
    *
@@ -582,13 +658,30 @@ export interface CryptoApi {
   hmacVerify(params: HmacVerifyParams, options?: CallOptions): Promise<boolean>;
 
   /**
-   * Sign a message with a stored private key; the device hashes the message
-   * itself. The signature is DER-encoded for the ECDSA algorithms and raw
-   * for the EdDSA ones. A `SECP*` key signs only when it was created with
-   * the `ExDSA` mode; otherwise, and for a missing key or an algorithm that
-   * does not match the curve, the device answers 406
-   * (`HemOperationFailedError`). A context is sent only with the `ph` and
-   * `ctx` variants; giving one with another algorithm is refused.
+   * Sign a message with a stored private key. With the `SHA*WithECDSA` and
+   * EdDSA algorithms the device hashes the message itself; with `ECDSA`
+   * (prehashed, PKCS#11 `CKM_ECDSA` style) the message is the caller's
+   * digest of 20 to 64 bytes (OAS 5742-5744, 11902-11910).
+   *
+   * The signature is raw, never DER (OAS 436, 11943-11953): ECDSA gives
+   * IEEE P1363 `r || s`, each half zero-padded to the curve size — 64 bytes
+   * for P-256 and secp256k1, 96 for P-384, 132 for P-521 — which Web Crypto
+   * verifies without conversion; Ed25519 gives 64 bytes, Ed448 114.
+   *
+   * `det: true` asks for deterministic ECDSA (RFC 6979): signing the same
+   * message with the same key gives the same bytes; with `ECDSA` the digest
+   * must then be 32, 48 or 64 bytes. A context is sent only with the `ph`
+   * and `ctx` variants and is required by `Ed25519ctx`. These rules, the
+   * digest length and `det` with an EdDSA algorithm are checked before
+   * sending (`HemValidationError`).
+   *
+   * Statuses (OAS 5816-5842): a key that is not an asymmetric private key
+   * with the `ExDSA` flag — a `SECP*` key created without the `ExDSA` mode,
+   * a PQC key — or an algorithm that does not fit the key's curve raises
+   * `HemBadRequestError` (400); an unknown key `HemNotFoundError` (404); a
+   * failure inside the signing library `HemOperationFailedError` (406); a
+   * busy or uninitialised device or a key repository that is not ready
+   * `HemDeviceStateError` (409).
    *
    * Device call: `POST /api/crypto/exdsa/sign`. HTTPS only.
    *
@@ -611,8 +704,18 @@ export interface CryptoApi {
    * does not match the curve, or an ECDSA signature that is not exactly
    * twice the curve size `HemBadRequestError` (400); a busy or
    * uninitialised device or a key repository that is not ready
-   * `HemDeviceStateError` (409, OAS 5943-5967). Same algorithm rules and
-   * encodings as {@link CryptoApi.sign}.
+   * `HemDeviceStateError` (409, OAS 5943-5967); there is no 406.
+   *
+   * The key is a key pair or an imported public key with the `ExDSA` flag
+   * (OAS 11963-11969). An ECDSA signature is raw `r || s` of exactly twice
+   * the curve size (64, 96, 132 or 64 bytes for P-256, P-384, P-521,
+   * secp256k1), as {@link CryptoApi.sign} and Web Crypto produce it; a
+   * DER-encoded signature is refused by the device with 400
+   * (`HemBadRequestError`). The curve is the key's, which the library does
+   * not know, so that length is the device's check; a signature that is
+   * empty or longer than 148 bytes is refused before sending. Same
+   * algorithm, message and context rules as {@link CryptoApi.sign}; `det`
+   * does not apply and is refused.
    *
    * Device call: `POST /api/crypto/exdsa/verify`. HTTPS only.
    *
@@ -800,15 +903,15 @@ export class CryptoApiImpl implements CryptoApi {
 
   // implements: REQ-OPS-006
   async sign(params: SignParams, options?: CallOptions): Promise<Uint8Array> {
-    const { kid, body } = signBody(params);
+    const { kid, body } = signBody(params, false);
     const r = await invoke(this.#context, CRYPTO_SIGN, { params: { kid }, body }, options);
     return readBase64(CRYPTO_SIGN, r, 'sign');
   }
 
   // implements: REQ-OPS-007
   async verify(params: VerifyParams, options?: CallOptions): Promise<boolean> {
-    const { kid, body } = signBody(params);
-    body['sign'] = bytesToBase64(requireNonEmptyBytes(params.sign, 'sign'));
+    const { kid, body } = signBody(params, true);
+    body['sign'] = bytesToBase64(requireNonEmptyBytes(params.sign, 'sign', MAX_EXDSA_SIGNATURE_BYTES));
     return (await invokeVerify(this.#context, CRYPTO_VERIFY, { params: { kid }, body }, options)).verified;
   }
 

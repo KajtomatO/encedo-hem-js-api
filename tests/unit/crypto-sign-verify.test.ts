@@ -19,6 +19,7 @@ import {
   HemUnreachableError,
   HemValidationError,
   MAX_CONTEXT_BYTES,
+  MAX_EXDSA_SIGNATURE_BYTES,
   MAX_MAC_BYTES,
   SIGNATURE_ALGORITHMS,
   type SignParams,
@@ -32,6 +33,17 @@ const bytes = (length: number, fill = 0x41): Uint8Array => new Uint8Array(length
 const b64 = (data: Uint8Array): string => btoa(String.fromCharCode(...data));
 const MSG = Uint8Array.from([1, 2, 3]);
 const TRUE = { body: { verified: true } };
+const fromHex = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.from(text.match(/../g) as string[], (h) => parseInt(h, 16));
+
+// A P-256 key pair made once with Web Crypto: the uncompressed public point, a message, and its raw
+// r || s signature (IEEE P1363) — the form firmware 1.3.1 returns (OAS 436, 11943-11953).
+const P256_FIXTURE = {
+  pubkey: fromHex(
+    '049e6e0806f6d7d6dc4545f75830b3cab52e960519cfcf00720d8a07355de50e52183286001bde47973a15cfbcb711c258908bab944dbd23788d68e1b889e2e17b',
+  ),
+  msg: new TextEncoder().encode('EHEMTEST fixture message'),
+  sign: fromHex('3ce2962f4d3202626a10aba9696d5b9a223ca7bde8a573a72ad4e0ed858a78eedafd8fba86695aba8dac7ad6d75ef579ddf30fea8907f7932b82725ab73679b1'),
+};
 const FALSE = { body: { verified: false } };
 
 function expectJsonPost(fake: FakeFetch, path: string): Record<string, unknown> {
@@ -112,7 +124,9 @@ describe('crypto.sign', () => {
   // verifies: REQ-OPS-006
   it.each(SIGNATURE_ALGORITHMS)('accepts algorithm %s', async (alg) => {
     const fake = loginDevice().on('POST', '/api/crypto/exdsa/sign', { body: { sign: 'AQ==' } });
-    await loggedInClient(fake).crypto.sign({ kid: KID, msg: MSG, alg });
+    // The prehashed ECDSA takes a digest; Ed25519ctx requires a context.
+    const msg = alg === 'ECDSA' ? bytes(32) : MSG;
+    await loggedInClient(fake).crypto.sign({ kid: KID, msg, alg, ...(alg === 'Ed25519ctx' ? { ctx: bytes(1) } : {}) });
     expect((operationRequests(fake)[0]?.json() as { alg: string }).alg).toBe(alg);
   });
 
@@ -144,9 +158,100 @@ describe('crypto.sign', () => {
   });
 
   // verifies: REQ-OPS-006
-  it('raises HemOperationFailedError for 406 (key not a signing key, algorithm mismatch)', async () => {
-    const fake = loginDevice().on('POST', '/api/crypto/exdsa/sign', { status: 406 });
-    await expect(loggedInClient(fake).crypto.sign({ kid: KID, msg: MSG, alg: 'SHA256WithECDSA' })).rejects.toThrow(HemOperationFailedError);
+  it.each([
+    [400, HemBadRequestError],
+    [404, HemNotFoundError],
+    [406, HemOperationFailedError],
+    [409, HemDeviceStateError],
+  ] as const)('raises the class of a %i (400 key or curve, 404 unknown key, 406 library failure, 409 state)', async (status, ErrorClass) => {
+    const fake = loginDevice().on('POST', '/api/crypto/exdsa/sign', { status });
+    const error = await loggedInClient(fake).crypto.sign({ kid: KID, msg: MSG, alg: 'SHA256WithECDSA' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ErrorClass);
+    expect((error as HemError).status).toBe(status);
+  });
+
+  // verifies: REQ-OPS-006
+  it('lists the nine algorithms of firmware 1.3.1, the prehashed ECDSA among them', () => {
+    expect([...SIGNATURE_ALGORITHMS]).toEqual(['SHA256WithECDSA', 'SHA384WithECDSA', 'SHA512WithECDSA', 'ECDSA', 'Ed25519', 'Ed25519ph', 'Ed25519ctx', 'Ed448', 'Ed448ph']);
+    expect(Object.isFrozen(SIGNATURE_ALGORITHMS)).toBe(true);
+  });
+
+  // verifies: REQ-OPS-006
+  it.each(['SHA256WithECDSA', 'SHA384WithECDSA', 'SHA512WithECDSA'] as const)('sends det: true with %s when det is set, and no det otherwise', async (alg) => {
+    const fake = loginDevice().always('POST', '/api/crypto/exdsa/sign', { body: { sign: 'AQ==' } });
+    const client = loggedInClient(fake);
+    await client.crypto.sign({ kid: KID, msg: MSG, alg, det: true });
+    await client.crypto.sign({ kid: KID, msg: MSG, alg });
+    await client.crypto.sign({ kid: KID, msg: MSG, alg, det: false });
+    await client.crypto.sign({ kid: KID, msg: MSG, alg, det: undefined });
+    const bodies = operationRequests(fake).map((request) => request.json());
+    expect(bodies).toEqual([
+      { kid: KID, msg: 'AQID', alg, det: true },
+      { kid: KID, msg: 'AQID', alg },
+      { kid: KID, msg: 'AQID', alg },
+      { kid: KID, msg: 'AQID', alg },
+    ]);
+  });
+
+  // verifies: REQ-OPS-006
+  it.each([20, 32, 48, 64])('sends a %i-byte digest with the prehashed ECDSA', async (length) => {
+    const fake = loginDevice().on('POST', '/api/crypto/exdsa/sign', { body: { sign: 'AQ==' } });
+    await loggedInClient(fake).crypto.sign({ kid: KID, msg: bytes(length, 3), alg: 'ECDSA' });
+    expect(operationRequests(fake)[0]?.json()).toEqual({ kid: KID, msg: b64(bytes(length, 3)), alg: 'ECDSA' });
+  });
+
+  // verifies: REQ-OPS-006
+  it.each([32, 48, 64])('sends a %i-byte digest with the prehashed ECDSA and det', async (length) => {
+    const fake = loginDevice().on('POST', '/api/crypto/exdsa/sign', { body: { sign: 'AQ==' } });
+    await loggedInClient(fake).crypto.sign({ kid: KID, msg: bytes(length, 3), alg: 'ECDSA', det: true });
+    expect(operationRequests(fake)[0]?.json()).toEqual({ kid: KID, msg: b64(bytes(length, 3)), alg: 'ECDSA', det: true });
+  });
+
+  // verifies: REQ-OPS-006, REQ-API-005
+  it.each([
+    [{ kid: KID, msg: MSG, alg: 'Ed25519ctx' }, 'ctx'],
+    [{ kid: KID, msg: MSG, alg: 'ECDSA', ctx: bytes(1) }, 'ctx'],
+    [{ kid: KID, msg: bytes(32), alg: 'ECDSA', ctx: bytes(1) }, 'ctx'],
+    [{ kid: KID, msg: bytes(19), alg: 'ECDSA' }, 'msg'],
+    [{ kid: KID, msg: bytes(65), alg: 'ECDSA' }, 'msg'],
+    [{ kid: KID, msg: MSG, alg: 'ECDSA' }, 'msg'],
+    [{ kid: KID, msg: bytes(20), alg: 'ECDSA', det: true }, 'msg'],
+    [{ kid: KID, msg: bytes(33), alg: 'ECDSA', det: true }, 'msg'],
+    [{ kid: KID, msg: bytes(65), alg: 'ECDSA', det: true }, 'msg'],
+    [{ kid: KID, msg: MSG, alg: 'Ed25519', det: true }, 'det'],
+    [{ kid: KID, msg: MSG, alg: 'Ed25519ph', det: true }, 'det'],
+    [{ kid: KID, msg: MSG, alg: 'Ed25519ctx', ctx: bytes(1), det: true }, 'det'],
+    [{ kid: KID, msg: MSG, alg: 'Ed448', det: true }, 'det'],
+    [{ kid: KID, msg: MSG, alg: 'Ed448ph', det: true }, 'det'],
+    [{ kid: KID, msg: MSG, alg: 'SHA256WithECDSA', det: 'true' }, 'det'],
+    [{ kid: KID, msg: MSG, alg: 'SHA256WithECDSA', det: 1 }, 'det'],
+    [{ kid: KID, msg: MSG, alg: 'SHA256WithECDSA', det: null }, 'det'],
+  ])('refuses the 1.3.1 rule %j naming %s without any request', async (params, parameter) => {
+    const fake = loginDevice();
+    const error = await loggedInClient(fake).crypto.sign(params as unknown as SignParams).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe(parameter);
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-OPS-006
+  it('accepts det: false with an EdDSA algorithm and sends no det', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/exdsa/sign', { body: { sign: 'AQ==' } });
+    await loggedInClient(fake).crypto.sign({ kid: KID, msg: MSG, alg: 'Ed25519', det: false });
+    expect(operationRequests(fake)[0]?.json()).toEqual({ kid: KID, msg: 'AQID', alg: 'Ed25519' });
+  });
+
+  // verifies: REQ-OPS-006
+  it('returns a raw P-256 r || s signature unchanged, and Web Crypto verifies it without conversion', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/exdsa/sign', { body: { sign: b64(P256_FIXTURE.sign) } });
+    const signature = await loggedInClient(fake).crypto.sign({ kid: KID, msg: P256_FIXTURE.msg, alg: 'SHA256WithECDSA', det: true });
+    expect(signature).toEqual(P256_FIXTURE.sign);
+    expect(signature).toHaveLength(64);
+    const publicKey = await crypto.subtle.importKey('raw', P256_FIXTURE.pubkey, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    expect(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, publicKey, new Uint8Array(signature), P256_FIXTURE.msg)).toBe(true);
+    const altered = new Uint8Array(signature);
+    altered[63] = (altered[63] as number) ^ 0x01;
+    expect(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, publicKey, altered, P256_FIXTURE.msg)).toBe(false);
   });
 });
 
@@ -180,12 +285,59 @@ describe('crypto.verify', () => {
     [{ kid: KID, msg: MSG, alg: 'Ed25519' }, 'sign'],
     [{ kid: KID, msg: MSG, sign: bytes(64), alg: 'RSA' }, 'alg'],
     [{ kid: KID, msg: MSG, sign: bytes(64), alg: 'Ed25519', ctx: bytes(1) }, 'ctx'],
+    [{ kid: KID, msg: MSG, sign: bytes(MAX_EXDSA_SIGNATURE_BYTES + 1), alg: 'Ed448' }, 'sign'],
+    [{ kid: KID, msg: MSG, sign: bytes(64), alg: 'Ed25519ctx' }, 'ctx'],
+    [{ kid: KID, msg: MSG, sign: bytes(64), alg: 'Ed25519ctx', ctx: bytes(0) }, 'ctx'],
+    [{ kid: KID, msg: MSG, sign: bytes(64), alg: 'Ed25519ph', ctx: bytes(MAX_CONTEXT_BYTES + 1) }, 'ctx'],
+    [{ kid: KID, msg: MSG, sign: bytes(64), alg: 'SHA256WithECDSA', ctx: bytes(1) }, 'ctx'],
+    [{ kid: KID, msg: bytes(32), sign: bytes(64), alg: 'ECDSA', ctx: bytes(1) }, 'ctx'],
+    [{ kid: KID, msg: bytes(19), sign: bytes(64), alg: 'ECDSA' }, 'msg'],
+    [{ kid: KID, msg: bytes(65), sign: bytes(64), alg: 'ECDSA' }, 'msg'],
+    [{ kid: KID, msg: bytes(0), sign: bytes(64), alg: 'Ed25519' }, 'msg'],
+    [{ kid: KID, msg: bytes(2049), sign: bytes(64), alg: 'Ed25519' }, 'msg'],
+    [{ kid: KID, msg: MSG, sign: bytes(64), alg: 'SHA256WithECDSA', det: true }, 'det'],
+    [{ kid: KID, msg: MSG, sign: bytes(64), alg: 'SHA256WithECDSA', det: false }, 'det'],
+    [{ kid: KID, msg: MSG, sign: bytes(64), alg: 'Ed25519', det: true }, 'det'],
   ])('refuses %j naming %s without any request', async (params, parameter) => {
     const fake = loginDevice();
     const error = await loggedInClient(fake).crypto.verify(params as unknown as VerifyParams).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HemValidationError);
     expect((error as HemValidationError).parameter).toBe(parameter);
     expect(fake.requests).toHaveLength(0);
+  });
+});
+
+describe('crypto.verify, firmware 1.3.1 bodies', () => {
+  // verifies: REQ-OPS-007
+  it.each([
+    [{ alg: 'ECDSA', msg: bytes(20), sign: bytes(64) }, { alg: 'ECDSA', msg: b64(bytes(20)), sign: b64(bytes(64)) }],
+    [{ alg: 'ECDSA', msg: bytes(33), sign: bytes(132) }, { alg: 'ECDSA', msg: b64(bytes(33)), sign: b64(bytes(132)) }],
+    [{ alg: 'SHA384WithECDSA', msg: MSG, sign: bytes(96) }, { alg: 'SHA384WithECDSA', msg: 'AQID', sign: b64(bytes(96)) }],
+    [{ alg: 'Ed25519ctx', msg: MSG, sign: bytes(64), ctx: bytes(255, 2) }, { alg: 'Ed25519ctx', msg: 'AQID', sign: b64(bytes(64)), ctx: b64(bytes(255, 2)) }],
+    [{ alg: 'Ed448', msg: MSG, sign: bytes(MAX_EXDSA_SIGNATURE_BYTES) }, { alg: 'Ed448', msg: 'AQID', sign: b64(bytes(MAX_EXDSA_SIGNATURE_BYTES)) }],
+  ])('posts %j as the 1.3.1 body (no det, the signature as given)', async (params, expected) => {
+    const fake = loginDevice().on('POST', '/api/crypto/exdsa/verify', TRUE);
+    await loggedInClient(fake).crypto.verify({ kid: KID, ...params } as VerifyParams);
+    expect(operationRequests(fake)[0]?.json()).toEqual({ kid: KID, ...expected });
+  });
+
+  // verifies: REQ-OPS-007
+  it('sends a raw P-256 r || s signature made with Web Crypto unchanged', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/exdsa/verify', TRUE);
+    await expect(loggedInClient(fake).crypto.verify({ kid: KID, msg: P256_FIXTURE.msg, sign: P256_FIXTURE.sign, alg: 'SHA256WithECDSA' })).resolves.toBe(true);
+    expect((operationRequests(fake)[0]?.json() as { sign: string }).sign).toBe(b64(P256_FIXTURE.sign));
+  });
+
+  // verifies: REQ-OPS-007
+  it.each([
+    [400, HemBadRequestError],
+    [404, HemNotFoundError],
+    [409, HemDeviceStateError],
+  ] as const)('raises the class of a %i (400 also for a DER signature)', async (status, ErrorClass) => {
+    const fake = loginDevice().on('POST', '/api/crypto/exdsa/verify', { status });
+    const error = await loggedInClient(fake).crypto.verify({ kid: KID, msg: MSG, sign: bytes(70), alg: 'SHA256WithECDSA' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ErrorClass);
+    expect((error as HemError).status).toBe(status);
   });
 });
 

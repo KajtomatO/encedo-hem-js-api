@@ -456,6 +456,7 @@ LoggerKey.nonceSigned	readonly nonceSigned:Uint8Array
 LoggerProblem	export type LoggerProblem='open'|'write'|'rename'|'mqtt'|'queue'
 MAX_CONTEXT_BYTES	export declare const MAX_CONTEXT_BYTES=255
 MAX_DASHBOARD_BYTES	export declare const MAX_DASHBOARD_BYTES:number
+MAX_EXDSA_SIGNATURE_BYTES	export declare const MAX_EXDSA_SIGNATURE_BYTES=148
 MAX_FIRMWARE_BYTES	export declare const MAX_FIRMWARE_BYTES:number
 MAX_HKDF_CONTEXT_BYTES	export declare const MAX_HKDF_CONTEXT_BYTES=64
 MAX_LOG_IDS_PER_PAGE	export declare const MAX_LOG_IDS_PER_PAGE=128
@@ -574,7 +575,7 @@ RepositoryStats.total	readonly total:number
 RestartResult	export interface RestartResult
 RestartResult.acknowledged	readonly acknowledged:boolean
 Role	export type Role={readonly kind:'user';}|{readonly kind:'master';}|{readonly kind:'app';readonly id:string;}
-SIGNATURE_ALGORITHMS	export declare const SIGNATURE_ALGORITHMS:readonly["SHA256WithECDSA","SHA384WithECDSA","SHA512WithECDSA","Ed25519","Ed25519ph","Ed25519ctx","Ed448","Ed448ph"]
+SIGNATURE_ALGORITHMS	export declare const SIGNATURE_ALGORITHMS:readonly["SHA256WithECDSA","SHA384WithECDSA","SHA512WithECDSA","ECDSA","Ed25519","Ed25519ph","Ed25519ctx","Ed448","Ed448ph"]
 STORAGE_MODES	export declare const STORAGE_MODES:readonly[80,81,83,160,161,163]
 Scope	export type Scope=string|readonly string[]
 SearchKeysParams	export interface SearchKeysParams
@@ -611,6 +612,7 @@ SessionInfo.scopes	readonly scopes:readonly string[]
 SignParams	export interface SignParams
 SignParams.alg	alg:SignatureAlgorithm
 SignParams.ctx	ctx?:Uint8Array|undefined
+SignParams.det	det?:boolean|undefined
 SignParams.kid	kid:string
 SignParams.msg	msg:Uint8Array
 SignatureAlgorithm	export type SignatureAlgorithm=(typeof SIGNATURE_ALGORITHMS)[number]
@@ -702,6 +704,7 @@ UpgradeCheckOptions.totalTimeoutMs	totalTimeoutMs?:number|undefined
 UpgradeCheckResult	export interface UpgradeCheckResult
 UpgradeCheckResult.verified	readonly verified:boolean
 VerifyParams	export interface VerifyParams extends SignParams
+VerifyParams.det	det?:undefined
 VerifyParams.sign	sign:Uint8Array
 WaitOptions	export interface WaitOptions
 WaitOptions.intervalMs	intervalMs?:number|undefined

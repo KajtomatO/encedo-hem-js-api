@@ -192,6 +192,18 @@ describe('agreed-key mode', () => {
     expect(fake.requests).toHaveLength(0);
   });
 
+  // verifies: REQ-OPS-015, REQ-API-005
+  it.each(CASES)('$name: a raw peer key of 70 bytes is sent, one of 71 bytes refused with no request (OAS 11650-11660)', async (c) => {
+    const fake = deviceFor(c);
+    const client = loggedInClient(fake);
+    await c.run(client, { peer: { pubkey: bytes(70, 2) } });
+    expect((operationRequests(fake)[0]?.json() as { pubkey: string }).pubkey).toBe(b64(bytes(70, 2)));
+    const error = await c.run(client, { peer: { pubkey: bytes(71, 2) } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('peer.pubkey');
+    expect(operationRequests(fake)).toHaveLength(1);
+  });
+
   // verifies: REQ-OPS-015
   it('HMAC in the agreed-key mode needs alg, and refuses alg and ctx with a stored key', async () => {
     const fake = loginDevice();

@@ -201,6 +201,25 @@ surface is frozen again and only grows within 1.x.
   key on request, no record for a `kid`-only reply. `keys.create` and
   `keys.derive` still return the key id. `keys.listAll` takes
   `ListAllKeysOptions` (`CallOptions` plus `withPubkey`; compatible).
+- **Breaking — ExDSA sign and verify on firmware 1.3.1** (OAS 436, 439,
+  5735-5987, 11888-12021): ECDSA signatures are raw `r || s` (IEEE P1363,
+  64 / 96 / 132 bytes for P-256 and secp256k1 / P-384 / P-521), not DER, in
+  `crypto.sign` and `crypto.verify` — Web Crypto verifies them without
+  conversion, and the device refuses a DER signature with 400.
+  `SIGNATURE_ALGORITHMS` gains the prehashed `ECDSA` (the message is the
+  caller's 20..64-byte digest); `SignParams.det` asks for deterministic
+  ECDSA (RFC 6979, sent only as `det: true`). Refused before sending:
+  `Ed25519ctx` without a context, `det` with an EdDSA algorithm or on
+  verify, an `ECDSA` digest of the wrong length (32, 48 or 64 bytes with
+  `det`), a signature over `MAX_EXDSA_SIGNATURE_BYTES` (148, new). A key
+  that cannot sign or an algorithm off the curve is now 400
+  `HemBadRequestError`, an unknown key 404 `HemNotFoundError`; 406 is a
+  signing-library failure only.
+- **Changed — agreed-key peer cap** (OAS 11650-11660): a raw `peer.pubkey`
+  over 70 bytes is refused before sending by `crypto.hmac`,
+  `crypto.hmacVerify` and the cipher and wrap calls. `crypto.hmac`
+  documents the 1.3.1 statuses: every failure, an unknown key included, is
+  still 406 `HemOperationFailedError` on this route (OAS 5348-5351).
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

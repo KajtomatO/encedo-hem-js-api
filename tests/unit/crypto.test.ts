@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HemClient, HemOperationFailedError, HemTlsRequiredError, HemValidationError, type WrapParams } from '../../src/index.js';
+import { HemClient, HemDeviceStateError, HemNotFoundError, HemOperationFailedError, HemTlsRequiredError, HemValidationError, type WrapParams } from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 import { loginVector as v } from '../support/vectors.js';
@@ -48,6 +48,29 @@ describe('crypto.hmac', () => {
   it('raises HemOperationFailedError for a 406', async () => {
     const fake = loginDevice().on('POST', '/api/crypto/hmac/hash', { status: 406 });
     await expect(loggedInClient(fake).crypto.hmac({ kid: KID, msg: bytes(1) })).rejects.toThrow(HemOperationFailedError);
+  });
+
+  // verifies: REQ-OPS-001
+  it('keeps a 406 (unknown key, SHA1 or AES key: OAS 5348-5351) HemOperationFailedError, not the not-found class, and a 409 HemDeviceStateError', async () => {
+    const failed = await loggedInClient(loginDevice().on('POST', '/api/crypto/hmac/hash', { status: 406 }))
+      .crypto.hmac({ kid: KID, msg: bytes(1) })
+      .catch((e: unknown) => e);
+    expect(failed).toBeInstanceOf(HemOperationFailedError);
+    expect(failed).not.toBeInstanceOf(HemNotFoundError);
+    expect((failed as HemOperationFailedError).status).toBe(406);
+    const state = await loggedInClient(loginDevice().on('POST', '/api/crypto/hmac/hash', { status: 409 }))
+      .crypto.hmac({ kid: KID, msg: bytes(1) })
+      .catch((e: unknown) => e);
+    expect(state).toBeInstanceOf(HemDeviceStateError);
+  });
+
+  // verifies: REQ-OPS-001
+  it('refuses alg with a stored key (quirk 10: validated, then ignored by the device) without any request', async () => {
+    const fake = loginDevice();
+    const error = await loggedInClient(fake).crypto.hmac({ kid: KID, msg: bytes(1), alg: 'SHA2-256' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('alg');
+    expect(fake.requests).toHaveLength(0);
   });
 });
 

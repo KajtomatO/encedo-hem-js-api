@@ -9,6 +9,13 @@ import { validateKid } from '../codec/validate.js';
 import { HemValidationError } from '../errors.js';
 
 /**
+ * Largest raw peer public key of the agreed-key modes, in bytes: the wire
+ * limit of `pubkey` (OAS 11650-11660); a longer value is 400 before the
+ * operation. The device then wants the exact length of the curve of `kid`.
+ */
+export const MAX_PEER_PUBKEY_BYTES = 70;
+
+/**
  * A peer public key: either the id of a public key stored on the device
  * (`extKid`, sent as `ext_kid`) or the raw public key (`pubkey`: compressed
  * X9.63 for `SECP*` keys, raw bytes for the others). Exactly one of the two.
