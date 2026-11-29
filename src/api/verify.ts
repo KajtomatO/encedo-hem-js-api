@@ -17,6 +17,7 @@ import type { CallOptions, TransportResponse } from '../transport/transport.js';
 import { type BindingContext, type Invocation, type OperationSpec, type ResponseObject, invokeRaw, parseResponse } from './core.js';
 
 /** A verify reply: the device's verdict and the whole parsed object (OTP verify also reads `step`). */
+// implements: REQ-OPS-020 — the verdict reader of OTP verify, which takes `step` from `response` (STEP-M4A-170).
 export interface VerifyReply {
   readonly verified: boolean;
   readonly response: ResponseObject;

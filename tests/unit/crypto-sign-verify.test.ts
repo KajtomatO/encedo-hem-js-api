@@ -1,6 +1,8 @@
 // HMAC verify, ExDSA sign and verify (M2), and the fail-closed verify result shared by every verify
 // operation (REQ-OPS-004): HMAC, ExDSA and ML-DSA verify.
 import { describe, expect, it } from 'vitest';
+import { CRYPTO_VERIFY } from '../../src/api/crypto.js';
+import { readVerified } from '../../src/api/verify.js';
 import {
   HemBadRequestError,
   HemDeviceError,
@@ -280,6 +282,14 @@ describe('verify result, fail closed (every verify operation)', () => {
     const error = await calls.mldsaVerify(loginDevice().on('POST', paths.mldsaVerify, { status: 409 })).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HemDeviceStateError);
     expect((error as HemDeviceStateError).code).toBe('DEVICE_STATE');
+  });
+
+  // verifies: REQ-OPS-004
+  it('the verdict reader refuses a spec that does not require verified or accepts an empty reply', () => {
+    const reply = { status: 200, headers: new Headers(), body: new TextEncoder().encode('{"verified":true,"step":7}'), text: () => '{"verified":true,"step":7}' };
+    expect(readVerified(CRYPTO_VERIFY, reply)).toEqual({ verified: true, response: { verified: true, step: 7 } });
+    expect(() => readVerified({ ...CRYPTO_VERIFY, required: [] }, reply)).toThrow(TypeError);
+    expect(() => readVerified({ ...CRYPTO_VERIFY, emptyResponse: true }, reply)).toThrow(TypeError);
   });
 
   // verifies: REQ-OPS-004
