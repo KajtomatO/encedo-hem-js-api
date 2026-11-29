@@ -3,7 +3,7 @@ id: REQ-OPS-014
 title: Verify an ML-DSA signature
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §4; start_point G16; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 339, 502, 7705-7795, 7715-7734, 7773-7793, 12747-12777); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-004", "REQ-OPS-013", "REQ-AUTH-005", "REQ-API-005", "REQ-API-002"]
 supersedes: null
@@ -39,11 +39,12 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
 - [x] The body is `{kid, msg, sign}` plus `ctx` when given; the scope used
       is `keymgmt:use:<kid>` — `crypto.mldsaVerify`, STEP-M2A-050
       (2026-10-27).
-- [ ] 200 follows REQ-OPS-004; 400, 401, 403, 404, 409 (also the lock), 413,
+- [x] 200 follows REQ-OPS-004; 400, 401, 403, 404, 409 (also the lock), 413,
       500 and any other completed status raise their error classes — unit
       test with the 0.2.1 cases (795, 100, 406, 400, 409, 412, 418, 500,
       999), each now raising (rewritten 2026-11-29 from the 1.2.2 rule
-      "any other completed status gives `false`").
+      "any other completed status gives `false`") — STEP-M4A-030 (2026-11-29):
+      `tests/unit/crypto-pqc.test.ts`, `tests/unit/crypto-sign-verify.test.ts`.
 - [x] A request whose JSON body would exceed 7300 bytes raises
       `HemValidationError` (an ML-DSA-87 signature leaves room for roughly
       800 message bytes) — 798 bytes fit, 2048 do not; the signature itself

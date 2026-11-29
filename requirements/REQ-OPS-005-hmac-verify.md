@@ -3,7 +3,7 @@ id: REQ-OPS-005
 title: Verify an HMAC
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 5437-5570, 5491-5494, 5542-5550, 11761-11806); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-004", "REQ-AUTH-005", "REQ-API-005", "REQ-API-002"]
 supersedes: null
@@ -36,12 +36,14 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
 - [x] The body is `{kid, msg, mac}` with no `alg` in stored-key mode
       (quirk 10); the scope used is `keymgmt:use:<kid>` — `crypto.hmacVerify`,
       STEP-M2A-020 (2026-10-27).
-- [ ] The result follows REQ-OPS-004 (split off 2026-11-29 from the box
-      above, whose 1.2.2 result rule no longer holds).
+- [x] The result follows REQ-OPS-004 (split off 2026-11-29 from the box
+      above, whose 1.2.2 result rule no longer holds) — STEP-M4A-030 (2026-11-29).
 - [x] A MAC longer than 64 bytes raises `HemValidationError` (so does an
       empty one).
-- [ ] A 404 (stored-key mode: unknown key, or an AES or `SHA1` key) raises
-      the not-found class, not `false`.
+- [x] A 404 (stored-key mode: unknown key, or an AES or `SHA1` key) raises
+      the not-found class, not `false` — STEP-M4A-030 (2026-11-29): unit test
+      (`HemNotFoundError`); the live case is in
+      `tests/integration/signatures.test.ts`.
 - [x] (M2B) on the test device a MAC from REQ-OPS-001 verifies as `true`,
       and an altered one as `false` — firmware 1.2.2 record, kept as
       history. Live 2026-10-27 (STEP-M2B-020); so does the right MAC over

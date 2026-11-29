@@ -3,7 +3,7 @@ id: REQ-OPS-007
 title: Verify an ECDSA or EdDSA signature
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 436, 5864-5986, 5943-5967, 11955-12021); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-004", "REQ-OPS-006", "REQ-AUTH-005", "REQ-API-005", "REQ-API-002"]
 supersedes: null
@@ -37,8 +37,8 @@ user decision 2026-11-29 (standing approval).
 - [x] The body is `{kid, msg, sign, alg}` plus `ctx` when given; the scope
       used is `keymgmt:use:<kid>` — `crypto.verify`, STEP-M2A-020
       (2026-10-27).
-- [ ] The result follows REQ-OPS-004 (split off 2026-11-29 from the box
-      above, whose 1.2.2 result rule no longer holds).
+- [x] The result follows REQ-OPS-004 (split off 2026-11-29 from the box
+      above, whose 1.2.2 result rule no longer holds) — STEP-M4A-030 (2026-11-29).
 - [ ] An empty signature or one longer than 148 bytes raises
       `HemValidationError`, and so does every key-independent rule of
       REQ-OPS-006 for `alg`, `msg` and `ctx`; `det` is not a parameter of

@@ -3,7 +3,7 @@ id: REQ-OPS-004
 title: Verify operations fail closed on the verified field
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point M2.2; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 339, 5443-5447, 5491-5494, 5870-5874, 7722-7730, 11796-11806, 11868-11886, 12013-12021, 12771-12777); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -46,18 +46,26 @@ approval). The three criteria of revision 2 described the 1.2.2 mapping and
 are rewritten below.
 
 **Acceptance criteria:**
-- [ ] For each verify operation a unit test with a substituted `fetch`
+- [x] For each verify operation a unit test with a substituted `fetch`
       shows: 200 `{"verified":true}` → `true`; 200 `{"verified":false}` →
       `false`; 200 with `verified` missing, `null`, `"true"`, `1`, an empty
-      body or a non-JSON body → `HemProtocolError`.
-- [ ] For each verify operation 400, 401, 403, 404, 406, 409, 413, 500 and
+      body or a non-JSON body → `HemProtocolError` — STEP-M4A-030 (2026-11-29):
+      `tests/unit/crypto-sign-verify.test.ts` (also other types, a
+      duplicated `verified`, non-UTF-8 and nested bodies, and a 2xx other
+      than 200).
+- [x] For each verify operation 400, 401, 403, 404, 406, 409, 413, 500 and
       a transport failure raise their error classes; no status other than
       200 yields a boolean (rewritten 2026-11-29 from the 1.2.2 rule
-      "406 → `false`").
-- [ ] The operation specs of the verify calls require `verified` and none of
-      them declares an empty response.
-- [ ] The TSDoc of each verify operation states which device-side failures
-      also give `false` (the per-operation cases above).
+      "406 → `false`") — STEP-M4A-030 (2026-11-29): `tests/unit/crypto-sign-verify.test.ts`
+      (also 100, 302, 412, 418, 503, 795, 999, each with a
+      `{"verified":true}` body).
+- [x] The operation specs of the verify calls require `verified` and none of
+      them declares an empty response — STEP-M4A-030 (2026-11-29):
+      `tests/unit/conformance.test.ts`; `readVerified` refuses a spec that
+      does not.
+- [x] The TSDoc of each verify operation states which device-side failures
+      also give `false` (the per-operation cases above) — STEP-M4A-030 (2026-11-29):
+      `crypto.hmacVerify`, `crypto.verify`, `crypto.mldsaVerify`.
 - [ ] Live on the local virtual HEM: HMAC, ExDSA and ML-DSA verify each give
       `true` for a good value and `false` for a tampered one (evidence in
       REQ-OPS-005, REQ-OPS-007, REQ-OPS-014).
