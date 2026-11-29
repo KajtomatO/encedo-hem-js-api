@@ -88,7 +88,80 @@ names fixed in that step).
 `hkdfSalt` where needed). Keys agreed under 1.2.2 are derived differently
 and do not reproduce.
 
+### Scopes follow the 1.3.1 grammar and may be sets
+
+**Done (STEP-M4A-070).** Firmware 1.3.1 validates every requested scope
+and refuses anything outside a fixed grammar with 400 — after consuming the
+login nonce and counting a failed login device-wide (OAS 263-288, 734-739,
+812-817, 9199-9226) — and matches the required scope exactly (no prefix
+match, OAS 244-251). It also lets one token carry a set of up to 8 values
+(OAS 228, 265-268). In 1.0.0:
+
+- `AuthApi.login`, `AuthApi.beginApproval`, `AuthApi.approve`,
+  `ApprovalRequestParams.scope` and `RedeemApprovalParams.scope` take a
+  `Scope`: one value as a string, or an array of 1 to 8 distinct values
+  with at most one `storage:*` value. A set is obtained with one login (or
+  one approval) and its token serves every operation that needs any of its
+  values; `auth.login([...])` is the way to prefetch.
+- Every scope — given by the caller or chosen by the library — is checked
+  before any request: the fourteen fixed names, `keymgmt:use:<32 hex>` and
+  `storage:disk0` / `storage:disk1` with optional `:ro` / `:rw`, at most 44
+  characters, exact case. Anything else raises `HemValidationError`; 0.2.1
+  accepted any text of 1 to 1023 characters (`storage:disk2` and the x509
+  scopes included).
+- `SessionInfo.scope` and `PendingApproval.scope` are the scope as it was
+  asked for: a string for one value (as in 0.2.1), an array for a set. The
+  new `SessionInfo.scopes` lists every value of the token that serves the
+  request — more than were asked for when a cached token of a larger set
+  covers them.
+- A device 400 on the login proof or on `ext/request` raises
+  `HemBadRequestError` whose message names the requested scope.
+
+*What to change:* a caller that passed a single scope string changes
+nothing, unless the string is outside the grammar (for example a
+space-separated list — pass an array instead). Code that reads
+`SessionInfo.scope` or `PendingApproval.scope` as a `string` narrows it
+(`typeof scope === 'string'`) or reads `SessionInfo.scopes`.
+
 ## Changed outcomes
+
+### Token lifetime at most 12 hours; a token without `exp` is kept 5 minutes
+
+**Done (STEP-M4A-070).** Firmware 1.3.1 issues a token for at most 12 hours
+and would cut a longer request silently (OAS 231, 484-489, 9474-9482);
+0.2.1 accepted any `tokenLifetimeSeconds` (firmware 1.2.2 issued up to 7
+days). `new HemClient({ tokenLifetimeSeconds })` now raises
+`HemValidationError` above 43 200; the default stays 28 800 (8 hours). A
+token whose `exp` cannot be read and for which no expiry was requested (a
+mobile approval) was kept until the device refused it; it is now kept for
+300 seconds, the device's own default for a token without `exp`
+(OAS 231, 1455-1458).
+
+*What to change:* configure at most 43 200 seconds.
+
+### Tokens are cached per scope set; any-token operations reuse a cached token
+
+**Done (STEP-M4A-070).** The session caches one token per scope set and
+serves a call from any unexpired token whose set contains the value it
+needs; a 401 drops that token and obtains its whole set again in one login;
+a deleted key's value drops every token whose set contains it. Operations
+that accept any valid token (OAS 252-257; bound by later 1.0.0 steps) send
+the most recently obtained cached token, or log in for `keymgmt:list` when
+none is cached. With one-value scopes, as in 0.2.1, the number of logins
+is unchanged.
+
+*What to change:* nothing.
+
+### Clock recovery ignores an uptime challenge
+
+**Done (STEP-M4A-070).** With the `trusted_ts` policy off and the device
+clock not set, firmware 1.3.1 sends a challenge `exp` of uptime + 60
+(OAS 9387-9389). A 401 on the proof after such a challenge is now always a
+wrong passphrase: no recovery check-in runs, whatever the local time
+(an `exp` below 1 631 050 000 is no drift evidence). 0.2.1 would have read
+it as drift and run a check-in.
+
+*What to change:* nothing.
 
 ### `HemErrorCode` has two new members
 

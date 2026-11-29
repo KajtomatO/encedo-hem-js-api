@@ -85,6 +85,29 @@ surface is frozen again and only grows within 1.x.
   a reply without a token succeeds (`ProvisionResult.tokenIssued`);
   `ProvisionResult.csr` is DER bytes. The TSDoc states the post-init disk
   format (409 until done) and that the call does not wait.
+- **Breaking — scopes and the session on firmware 1.3.1** (OAS 224-289,
+  632-850, 9199-9226, 9474-9502): every requested scope — the caller's and
+  the library's own — is checked against the 1.3.1 grammar before any
+  request (`HemValidationError`; the new `Scope` type documents it: the
+  fourteen fixed names, `keymgmt:use:<32 hex>`, `storage:disk0|1[:ro|:rw]`;
+  0.2.1 accepted any text of 1 to 1023 characters). `auth.login`,
+  `auth.beginApproval`, `auth.approve`, `auth.requestApproval` and
+  `auth.redeemApproval` take a scope set of up to 8 values: one login (or
+  one approval) then serves every value, the way to prefetch.
+  `SessionInfo.scope` and `PendingApproval.scope` are `Scope`; the new
+  `SessionInfo.scopes` lists the values of the serving token. The token
+  cache is keyed by scope set; a 401 re-acquires the rejected token's whole
+  set; operations that accept any valid token reuse the most recent cached
+  token or log in for `keymgmt:list`. A device 400 on the proof or on
+  `ext/request` names the requested scope.
+- **Breaking — token lifetime at most 12 hours** (OAS 231, 484-489):
+  `tokenLifetimeSeconds` above 43 200 raises `HemValidationError`; its TSDoc
+  states the cap and the `trusted_ts`-off clock caveat. A token without a
+  readable `exp` and no requested expiry (mobile approval) is kept for 300
+  seconds instead of until the device refuses it.
+- **Changed — clock recovery:** a 401 after a login challenge whose `exp`
+  is below 1 631 050 000 (the uptime clock of a device with `trusted_ts`
+  off and no RTC, OAS 9387-9389) is a wrong passphrase: no check-in runs.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

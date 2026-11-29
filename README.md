@@ -69,17 +69,24 @@ the passphrase itself and passes it in.
 ### Tokens are handled for you
 
 You never pass a token or a scope. Each operation declares the scope it needs.
-The client logs in for that exact scope, caches one token per scope in memory
-(8 hours by default, `tokenLifetimeSeconds`), renews it 60 seconds before it
-expires, and repeats a call once after a `401` (tokens die when the device
-reboots). Crypto operations and `keys.get` need the per-key scope
-`keymgmt:use:<kid>`, so each key you use costs one login; `keys.delete`
-discards the token of the key it removes. The documentation of
-every operation states its scope and the milestone that introduced it.
+The client logs in for that exact scope, caches the token in memory (8 hours
+by default, `tokenLifetimeSeconds`, at most 12 hours — the longest token
+firmware 1.3.1 issues), renews it 60 seconds before it expires, and repeats a
+call once after a `401` (tokens die when the device reboots). Crypto
+operations and `keys.get` need the per-key scope `keymgmt:use:<kid>`, so each
+key you use costs one login; `keys.delete` discards the tokens of the key it
+removes. Operations that accept any valid token reuse whichever token is
+cached. The documentation of every operation states its scope and the
+milestone that introduced it.
 
-`client.auth.login(scope)` logs in now (or reuses the cached token) and
-reports `{ scope, role, expiresAt }`, never the token: a server can confirm
-its credentials before it serves traffic. `client.auth.role` reports whether
+`client.auth.login(scope)` logs in now (or reuses a cached token) and
+reports `{ scope, scopes, role, expiresAt }`, never the token: a server can
+confirm its credentials before it serves traffic. Given a set of up to 8
+scopes — `client.auth.login(['keymgmt:list', 'keymgmt:gen',
+'keymgmt:use:<kid>'])` — it obtains one token for all of them with one login
+(or one phone approval), and every later call needing any of them uses it:
+this is how you prefetch. Scopes are checked against the firmware's scope
+grammar before anything is sent (`Scope` in the API documentation). `client.auth.role` reports whether
 the device granted the user, master or app role. `client.auth.logout()`
 discards the credential and every token.
 
@@ -336,7 +343,8 @@ from the phone through the Encedo notification broker
 (`https://api.encedo.com/notify`). The broker learns your IP address. The
 lower-level steps are `client.auth.beginApproval`, `pollApproval`,
 `waitForApproval`, `requestApproval` and `redeemApproval`; an approved
-request yields `{ scope, role, expiresAt }`, never the token.
+request yields `{ scope, scopes, role, expiresAt }`, never the token. One
+approval can cover a scope set of up to 8 values.
 `approvalRelay` replaces the broker.
 
 ## Using the library in a browser
