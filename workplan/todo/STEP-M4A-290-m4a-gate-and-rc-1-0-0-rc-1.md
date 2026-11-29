@@ -449,6 +449,23 @@ cancelled: null
 - STEP-M4A-200: the `ctx` and `note` of `mobileApproval` are now checked when
   the client is constructed (`new HemClient` raises `HemValidationError`),
   not at the first approval; listed in the migration notes.
+- STEP-M4A-210: `storage.unlock(slot, 'ro')` keeps requesting
+  `storage:disk<N>`, not the 1.3.1 literal `storage:disk<N>:ro` (both are
+  valid, [OAS] 287, 7968); the suffixed paths stay the default and the plain
+  `GET /api/storage/unlock` is reached with `{ plainPath: true }` (REQ-SYS-031
+  as approved). Alternatives: request `:ro`, or make the plain path the
+  default as the C SDK does.
+- STEP-M4A-210: the logger-key challenge is its own call,
+  `logger.keyChallenge(challenge)`, as the step named it, not an option of
+  `logger.key` as the coverage row of STEP-M4A-010 anticipated;
+  `verifyLoggerKeyProof` is a stand-alone export (the second exported
+  function beside `createNodeFetch`).
+- STEP-M4A-210: `logger.list` reads `offset` and `listed` as required, as
+  [OAS] 12809-12811 does (a reply without them is `HemProtocolError`), and
+  does not compare `listed` with the number of ids; the download's
+  short-body check runs only when `Content-Length` is present and no content
+  coding is announced, and raises `HemProtocolError` (the alternative was
+  `HemUnreachableError`).
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

@@ -342,6 +342,28 @@ surface is frozen again and only grows within 1.x.
   `ctx` and `note` of `auth.beginApproval` / `auth.approve` are checked
   before the relay is asked anything, and those of `mobileApproval` when
   the client is constructed.
+- **Added — audit-log key proof and challenge** (OAS 512-513,
+  7988-8086): `LOGGER_KEY_PROOF_LABEL` (`encedo-logger-key:v1:`) and
+  `verifyLoggerKeyProof(reply, expectedNonce?)`, a local Ed25519 check
+  (Web Crypto; `HemUnsupportedError` where the runtime lacks Ed25519) of
+  the 1.3.1 proof over label and nonce; `logger.keyChallenge(challenge)`
+  has the device sign a 32- to 64-byte caller challenge (base64url in the
+  path) and checks the echo.
+- **Changed — audit-log listing and download on firmware 1.3.1**
+  (OAS 8087-8336): `logger.list` takes a `limit` (the
+  `/list/{offset}/{limit}` path; 1 to 999 999 999, capped at 128 by the
+  device) and returns `offset`, `listed` and, when present, `oldest`,
+  `newest` and `current`; `total` is the number of downloadable files; ids
+  of either case are returned in lower case (an upper-case id was a
+  `HemProtocolError`); offsets above 999 999 999 are refused.
+  `logger.download` raises `HemProtocolError` for a body shorter than its
+  `Content-Length` and documents format v2 and the open-file 409.
+- **Changed — storage on firmware 1.3.1** (OAS 7802-7987): a refused disk
+  or mode is 403 (`HemForbiddenError`, was 406) and a device-state conflict
+  409, each with its 1.3.1 causes in the message; `storage.unlock` takes
+  `UnlockOptions` with `plainPath` to send the plain
+  `GET /api/storage/unlock` (mode from the token scope); the TSDoc states
+  that an unlock is not lasting and drops the 1.2.2 handler defect.
 - **Tests — a simulated authenticator** (`tests/support/sim-authenticator.ts`,
   Web Crypto only): its own X25519 keys per run, the pairing reply and the
   check of the device's confirmation code, opening the `authreq` and sealing

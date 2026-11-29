@@ -329,6 +329,21 @@ same type.
 *What to change:* read `.sharedSecret` of the result where you used the
 result itself (`const { sharedSecret } = await hem.crypto.mlkemDecaps(…)`).
 
+### `StorageApi.unlock` takes `UnlockOptions`
+
+**Done (STEP-M4A-210).** Firmware 1.3.1 serves the plain
+`GET /api/storage/unlock` next to `/unlock/ro` and `/unlock/rw`; on it the
+device takes the mode from the token scope (OAS 7866-7873).
+`storage.unlock(slot, access, options?)` now takes `UnlockOptions`, which is
+`CallOptions` plus `plainPath`: with `plainPath: true` the call sends the
+plain path with the same scope as before (`storage:disk<N>` for `ro`,
+`storage:disk<N>:rw` for `rw`). The signature is wider only, and without the
+option the suffixed paths of 0.2.1 are sent.
+
+*What to change:* nothing. A wrapper that declares the third argument as
+`CallOptions` keeps working; widen it to `UnlockOptions` to pass
+`plainPath`.
+
 ## Changed outcomes
 
 ### Key search: a 404 is an error, no match is the device's empty page
@@ -851,6 +866,61 @@ checks its body before sending and raises `HemValidationError` (parameter
 `body`). No body that a 0.2.1 operation builds comes near either limit.
 
 *What to change:* nothing.
+
+### Audit log: the labelled key proof, the 1.3.1 listing, a cut download
+
+**Done (STEP-M4A-210).** Firmware 1.3.1 changes the audit log in three
+places a 0.2.1 caller sees:
+
+- **The key proof.** `nonceSigned` of `logger.key()` is the Ed25519
+  signature over the ASCII label `encedo-logger-key:v1:` followed by the
+  nonce, not over the raw nonce (OAS 512-513, 7999-8003); a check over the
+  raw nonce, as 0.2.1's documentation described, fails on every 1.3.1
+  device. 1.0.0 exports the label as `LOGGER_KEY_PROOF_LABEL` and checks a
+  reply locally with `verifyLoggerKeyProof(reply, expectedNonce?)`, which
+  raises `HemUnsupportedError` where the runtime's Web Crypto has no
+  Ed25519. For a proof over your own challenge use the new
+  `logger.keyChallenge(challenge)` (`GET /api/logger/key/{nonce}`,
+  OAS 8047-8085).
+- **The listing.** `logger.list` reads the 1.3.1 reply: `offset` and
+  `listed` are required (OAS 12809-12811), so a reply without them raises
+  `HemProtocolError`; `LogFileList` gains `offset`, `listed` and the
+  optional `oldest`, `newest` and `current`. `total` now counts the
+  downloadable files only — not `log.tmp` and not the file of the current
+  session (OAS 12817-12820); 0.2.1 documented it as every directory entry.
+  Ids of either case are accepted and returned in lower case (OAS
+  12838-12843), where 0.2.1 raised `HemProtocolError` for an upper-case id.
+  The new `limit` parameter sets the page size; an `offset` above
+  999 999 999 is now refused with `HemValidationError` (OAS 9064-9076).
+- **The download.** A body shorter than the `Content-Length` the device
+  announced — an I/O error of the device cuts it (OAS 8299-8303) — raises
+  `HemProtocolError` instead of returning a truncated file. The current
+  session's file is `HemDeviceStateError` (see "Already exists and the open
+  log file" above).
+
+*What to change:* verify the logger key with `verifyLoggerKeyProof` (or
+over label and nonce yourself); page the listing until `offset` reaches
+`total` or a page is empty, and take the current session's id from
+`current`, not from the newest id listed; treat `HemProtocolError` from
+`logger.download` as an incomplete transfer and download again.
+
+### Storage: a refused slot or mode is `HemForbiddenError` (403)
+
+**Done (STEP-M4A-210).** Firmware 1.3.1 answers a disk digit that is not a
+disk of the build, a read-write unlock without a `:rw` scope, and a master
+token with 403 (OAS 7849-7856, 7905-7909, 7941-7945, 7974); firmware 1.2.2
+answered 406, which 0.2.1 documented as `HemOperationFailedError`. 1.0.0
+raises `HemForbiddenError` with the 1.3.1 causes in its message, and
+`HemDeviceStateError` for a 409: not initialised, a software install or
+disk format in progress, and for an unlock also a self-test failure state
+(a lock is allowed in it; OAS 7814-7816, 7858, 7880-7883, 7911). An unlock
+is not lasting: a self-test failure state or a USB bus reset locks disk 1
+again and puts disk 0 back to its power-up mode (OAS 7889-7891). The
+firmware 1.2.2 handler defect that 0.2.1 mentioned is gone.
+
+*What to change:* catch `HemForbiddenError` (code `FORBIDDEN`) where you
+caught `HemOperationFailedError` from `storage.lock` or `storage.unlock`;
+unlock again after the host re-attaches the device.
 
 ## Calls added after 0.2.1 and changed before 1.0.0
 

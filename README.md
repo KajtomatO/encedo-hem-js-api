@@ -222,13 +222,18 @@ const check = await hem.crypto.otpVerify({ kid: otpKid, mode: 'HOTP', counter: n
 - **Configuration read:** `hem.system.config()` (scope `system:config`)
   returns the owner, hostname and address, origin allow-list, option flags
   and identity keys. Configuration write is below, under administration.
-- **Audit log** (scope `logger:get`): `hem.logger.key()` gives the
-  verification key and a signed nonce; `hem.logger.list({ offset })` pages
-  the file ids; `hem.logger.download(id)` returns one file **byte for byte**
-  with a `text()` view — the library never parses log lines, because the
-  integrity chain is computed over the exact bytes. Listing and download
-  exist only on hardware with mass storage; elsewhere they raise
-  `HemUnsupportedError`.
+- **Audit log** (scope `logger:get`): `hem.logger.key()` gives the device
+  log key and a signed device nonce, `hem.logger.keyChallenge(challenge)` a
+  signature over your own 32- to 64-byte challenge, and
+  `verifyLoggerKeyProof(reply, challenge?)` checks either proof locally
+  (Ed25519 over `encedo-logger-key:v1:` and the nonce, through Web Crypto);
+  `hem.logger.list({ offset, limit })` pages the file ids with the listing
+  statistics (`total` downloadable files, the `current` session's id);
+  `hem.logger.download(id)` returns one file **byte for byte** with a
+  `text()` view — the library never parses log lines, because every line is
+  signed over its exact bytes — and refuses a body cut short of its
+  `Content-Length`. Listing and download exist only on hardware with mass
+  storage; elsewhere they raise `HemUnsupportedError`.
 
 ## The full specification: administration, provisioning, upgrades, storage, pairing
 
@@ -338,9 +343,12 @@ attestation-certificate write (`hem.system.writeAttestationCertificate`)
 is a factory step for an uninitialised device that holds no certificate.
 
 **Storage** (mass-storage hardware): `hem.storage.lock(slot)` hides a slot
-from the USB host; `hem.storage.unlock(slot, 'ro' | 'rw')` exposes it. The
-slot and the mode are carried by the token's scope (`storage:disk<slot>`,
-`storage:disk<slot>:rw`), so each call logs in for exactly that.
+from the USB host; `hem.storage.unlock(slot, 'ro' | 'rw')` exposes it, and
+`{ plainPath: true }` sends the plain `/api/storage/unlock`, where the device
+takes the mode from the scope. The slot and the mode are carried by the
+token's scope (`storage:disk<slot>`, `storage:disk<slot>:rw`), so each call
+logs in for exactly that. An unlock is not lasting: a USB bus reset locks
+disk 1 again.
 
 **Pairing a phone** (scope `auth:ext:pair`, a passphrase client — the
 device demands the user role):

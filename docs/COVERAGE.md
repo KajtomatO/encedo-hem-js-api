@@ -4,8 +4,9 @@ Every operation of the API contract (`ref/api/hem-api-1.3.1.yaml`, 94
 operations, OAS 626-8948) and the public call of `@kajtomato/encedo-hem-sdk`
 that covers it. Several operations are hidden behind one call: the path
 variants of the key and log listings, the three unlock paths, the two random
-paths, attestation with and without a nonce, the logger key with and without
-a nonce, the two check-in steps, and the login challenge and proof. A unit
+paths, attestation with and without a nonce, the two check-in steps, and the
+login challenge and proof. The logger key with a caller nonce is a call of its
+own (`logger.keyChallenge`). A unit
 test reads the operation ids from the contract, checks its SHA-256 against
 `ref/api/README.md`, and fails when one is missing here.
 
@@ -111,7 +112,7 @@ builds are out of scope (see the end).
 | Operation id | Method and path | Public call | Milestone | Note |
 |---|---|---|---|---|
 | `getStorageLock` | `GET /api/storage/lock` | `storage.lock` | M3 | Mass-storage hardware only. |
-| `getStorageUnlock` | `GET /api/storage/unlock` | pending (STEP-M4A-210) | M4 | `storage.unlock` sends only the two suffixed paths so far; the plain path (mode taken from the token scope) is made reachable there. |
+| `getStorageUnlock` | `GET /api/storage/unlock` | `storage.unlock` | M4 | `storage.unlock(slot, access, { plainPath: true })`: the device takes the mode from the token scope (`storage:disk<N>` read-only, `storage:disk<N>:rw` writable). Mass-storage hardware only. |
 | `getStorageUnlockRw` | `GET /api/storage/unlock/rw` | `storage.unlock` | M3 | `storage.unlock(slot, 'rw')`. |
 | `getStorageUnlockRo` | `GET /api/storage/unlock/ro` | `storage.unlock` | M3 | `storage.unlock(slot, 'ro')`. |
 
@@ -120,10 +121,10 @@ builds are out of scope (see the end).
 | Operation id | Method and path | Public call | Milestone | Note |
 |---|---|---|---|---|
 | `getLoggerKey` | `GET /api/logger/key` | `logger.key` | M2 |  |
-| `getLoggerKeyNonce` | `GET /api/logger/key/{nonce}` | pending (STEP-M4A-210) | M4 | Logger key with a caller nonce; to be listed under `logger.key`. |
+| `getLoggerKeyNonce` | `GET /api/logger/key/{nonce}` | `logger.keyChallenge` | M4 | `logger.keyChallenge(challenge)`: the proof over a 32- to 64-byte caller challenge; checked locally with `verifyLoggerKeyProof`. |
 | `getLoggerList` | `GET /api/logger/list` | `logger.list` | M2 | `logger.list()` without parameters. |
 | `getLoggerListOffset` | `GET /api/logger/list/{offset}` | `logger.list` | M2 | `logger.list({ offset })`. |
-| `getLoggerListOffsetLimit` | `GET /api/logger/list/{offset}/{limit}` | pending (STEP-M4A-210) | M4 | Log list with a page size; to be listed under `logger.list`. |
+| `getLoggerListOffsetLimit` | `GET /api/logger/list/{offset}/{limit}` | `logger.list` | M4 | `logger.list({ offset, limit })`; offset 0 when only a limit is given. |
 | `getLoggerFile` | `GET /api/logger/{file}` | `logger.download` | M2 | Mass-storage hardware only. |
 
 ## diag (17)
