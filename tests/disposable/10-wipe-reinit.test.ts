@@ -7,7 +7,7 @@
 // run on it. Findings go to the run log (prefix `[wipe]`).
 import { expect, it } from 'vitest';
 import { type HemClient, HemDeviceStateError, HemForbiddenError, type ProvisionConfig } from '../../src/index.js';
-import { PolicyRecorder, describeDisposable, deviceClient, masterPassphrase, requireDevice, waitForFormat, waitForStatus } from '../support/disposable-env.js';
+import { RequestRecorder, describeDisposable, deviceClient, masterPassphrase, requireDevice, waitForFormat, waitForStatus } from '../support/disposable-env.js';
 
 function log(label: string, value: unknown): void {
   process.stderr.write(`[wipe] ${label}: ${JSON.stringify(value)}\n`);
@@ -16,7 +16,7 @@ function log(label: string, value: unknown): void {
 describeDisposable('classic wipe and re-initialisation of the run’s own module', () => {
   const env = requireDevice();
   const user = env.passphrase as string;
-  const recorder = new PolicyRecorder();
+  const recorder = new RequestRecorder();
   let personalisation: ProvisionConfig;
   /** A client without a credential, through the recorder (it sees the Authorization header of every request). */
   const bare = (): HemClient => deviceClient({ passphrase: undefined, fetch: recorder.fetch });
@@ -25,7 +25,7 @@ describeDisposable('classic wipe and re-initialisation of the run’s own module
   it('reads the personalisation, wipes the module, and the module reports itself not initialised', async () => {
     const client = deviceClient({ fetch: recorder.fetch });
     const config = await client.system.config();
-    expect(Array.isArray(recorder.policy)).toBe(true);
+    expect(config.policy).toEqual(recorder.rawPolicy);
     personalisation = {
       user: config.user,
       email: config.email,
@@ -34,13 +34,13 @@ describeDisposable('classic wipe and re-initialisation of the run’s own module
       trustedTime: config.trustedTime,
       trustedBackend: config.trustedBackend,
       allowKeysearch: config.allowKeysearch,
-      policy: recorder.policy as ProvisionConfig['policy'],
+      policy: config.policy as ProvisionConfig['policy'],
     };
     // The storage settings only where the module reports them (mass-storage hardware; REQ-TEST-011: the build is read, not presumed).
     if (config.storageMode !== undefined && config.storageDisk0Size !== undefined) {
       personalisation.storage = { ip: config.ip, storageMode: config.storageMode as 81, storageDisk0Size: config.storageDisk0Size, dnsd: config.dnsd };
     }
-    log('personalisation before the wipe', { hostname: config.hostname, trustedTime: config.trustedTime, storageMode: config.storageMode ?? null, policy: recorder.policy });
+    log('personalisation before the wipe', { hostname: config.hostname, trustedTime: config.trustedTime, storageMode: config.storageMode ?? null, policy: config.policy });
 
     const started = Date.now();
     const result = await client.system.wipe();
@@ -48,6 +48,22 @@ describeDisposable('classic wipe and re-initialisation of the run’s own module
     const status = await waitForStatus(bare(), (s) => !s.initialised, 60_000);
     log('status after the wipe', { initialised: status.initialised, clockSet: status.clockSet, uptime: status.uptime, ms: Date.now() - started });
     expect(status.initialised).toBe(false);
+  });
+
+  // verifies: REQ-SYS-001, REQ-SYS-003
+  it('parses the status of the not-initialised module and reports it unhealthy', async () => {
+    const recording = new RequestRecorder();
+    const client = deviceClient({ passphrase: undefined, fetch: recording.fetch });
+    const status = await client.system.status();
+    // The whole parsed status is the run's record of the uninitialised reply (REQ-SYS-001; docs/FW-1.3.1-DIFFERENCES.md).
+    log('status before init (parsed)', status);
+    expect(status.initialised).toBe(false);
+    expect(status.ccMode).toBeTypeOf('number');
+    expect(status.keyStorageLocked).toBe(false);
+    const health = await client.system.health();
+    log('health before init', { reachable: health.reachable, initialised: health.initialised, selfTestOk: health.selfTestOk, clockSet: health.clockSet, keyStorageUsable: health.keyStorageUsable, keyChainBroken: health.keyChainBroken, loggerOk: health.loggerOk, healthy: health.healthy });
+    expect(health).toMatchObject({ reachable: true, initialised: false, remoteLocked: false, healthy: false });
+    expect(recording.requests.every((r) => !r.authorization)).toBe(true);
   });
 
   // verifies: REQ-SYS-017
@@ -64,7 +80,7 @@ describeDisposable('classic wipe and re-initialisation of the run’s own module
 
   // The third operation of REQ-SYS-017's live box, random bytes, is bound in STEP-M4A-170.
 
-  // verifies: REQ-AUTH-021
+  // verifies: REQ-AUTH-021, REQ-SYS-005
   it('refuses the init challenge with 403 before a check-in and gives it after one', async () => {
     const client = bare();
     const before = await client.system.status();
@@ -83,6 +99,10 @@ describeDisposable('classic wipe and re-initialisation of the run’s own module
     const checkin = await deviceClient({ passphrase: undefined }).system.checkin();
     log('check-in', checkin);
     expect(checkin.status).toBe('OK');
+    // The check-in of a module that is not initialised sets its clock (REQ-SYS-005).
+    const after = await client.system.status();
+    log('clock after the check-in', { clockSet: after.clockSet });
+    expect(after.clockSet).toBe(true);
     const challenge = await client.auth.initChallenge();
     log('init challenge after the check-in', { fields: Object.keys(challenge), genuine: challenge.genuine === undefined ? 'absent' : `${challenge.genuine.length} characters` });
     expect(challenge.eid.length).toBeGreaterThan(0);
@@ -96,11 +116,10 @@ describeDisposable('classic wipe and re-initialisation of the run’s own module
     log('provision', { tokenIssued: result.tokenIssued, csr: result.csr?.length ?? null, genuine: result.genuine !== undefined, rebootRequired: result.rebootRequired ?? null, ms: Date.now() - started });
     const format = await waitForFormat(client, 120_000);
     log('format', format);
-    recorder.policy = undefined;
-    const reread = deviceClient({ fetch: recorder.fetch });
-    await reread.system.config();
-    log('policy read back', { readBack: recorder.policy, before: personalisation.policy });
-    expect(recorder.policy).toEqual(personalisation.policy);
+    const reread = await deviceClient({ fetch: recorder.fetch }).system.config();
+    log('policy read back', { readBack: reread.policy, raw: recorder.rawPolicy, before: personalisation.policy });
+    expect(reread.policy).toEqual(personalisation.policy);
+    expect(reread.policy).toEqual(recorder.rawPolicy);
   });
 
   // verifies: REQ-AUTH-022, REQ-AUTH-010

@@ -108,6 +108,30 @@ surface is frozen again and only grows within 1.x.
 - **Changed — clock recovery:** a 401 after a login challenge whose `exp`
   is below 1 631 050 000 (the uptime clock of a device with `trusted_ts`
   off and no RTC, OAS 9387-9389) is a wrong passphrase: no check-in runs.
+- **Changed — system replies of firmware 1.3.1** (OAS 1544-2556,
+  10008-10420): `system.status()` requires `cc_mode` (`SystemStatus.ccMode`)
+  and passes the fault strings `logger`, `defrag` and `keystore` through,
+  with the flags `keyStorageLocked` and `keyChainBroken`. `system.health()`
+  adds the facts `keyStorageUsable` (a locked key storage makes the device
+  unhealthy), `keyChainBroken` and `loggerOk` (reported, `healthy`
+  unchanged) and `remoteLocked`: a 503 is reported as reachable and
+  unhealthy instead of an unexpected device error. `SystemVersion` gains the
+  release CIDs `fwc` / `blc`; its TSDoc gives the 1.3.1 meaning of `fwk`.
+  `DeviceConfig.policy` (required) is the device policy, typed with
+  `DevicePolicyName`. `CheckinResult.status` is typed `CheckinStatus`
+  (`CHECKIN_STATUSES`, still any string); the check-in TSDoc lists the 1.3.1
+  actions. `SelftestResult` (development branch) requires the 1.3.1 fields
+  and adds `ccMode`, `flsRaw` and `selftests`; `system.updateConfig` checks
+  `ctx` (uint32), `storageMode` (`StorageMode`) and `storageDisk0Size`
+  (at least 1) and documents the 1.3.1 save rule.
+- **Changed — a lock check-in empties the token cache** (OAS 216-221,
+  1914-1922): when `system.postCheckin` or `system.checkin` reports `L`,
+  every cached token is dropped before the call returns.
+- **Added — `system.checkFirmwareSupport()`** (OAS 14, 10145-10147): reads
+  `system.version()`, parses the `v<major>.<minor>.<patch>` part of `fwv`
+  (`FirmwareSupport.firmware`) and raises `HemUnsupportedError` below
+  `MIN_FIRMWARE_VERSION` (`'1.3.0'`), `HemProtocolError` when `fwv` has no
+  version. No other call runs it.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

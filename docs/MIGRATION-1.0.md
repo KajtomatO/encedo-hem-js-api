@@ -34,7 +34,11 @@ is not tested against 1.2.2 any more.
 
 *What to change:* keep 0.2.1 for devices that stay on firmware 1.2.2. A
 compatibility check that compares `HEM_API_VERSION` with `system.version()`
-works unchanged.
+works unchanged; the new `system.checkFirmwareSupport()` (STEP-M4A-080)
+does it for you: it raises `HemUnsupportedError` for a firmware older than
+1.3.0. Call it once before a session's real work: on firmware 1.2.2 the
+1.0.0 `system.status()` and `system.config()` fail with `HemProtocolError`
+(items below).
 
 ### A device upgraded from 1.2.2 must be wiped and initialised again
 
@@ -59,8 +63,23 @@ field and therefore fails with `HemProtocolError` on every 1.3.x device. In
 1.0.0 `system.config()` no longer reads it and `DeviceConfig` has no
 `devid` member.
 
+In its place 1.0.0 reads the device policy, required since firmware 1.3.0
+(OAS 10325, 10373-10377), as `DeviceConfig.policy` (**done,
+STEP-M4A-080**): a reply without `policy` — every firmware 1.2.2 reply —
+raises `HemProtocolError`.
+
 *What to change:* identify the device by `DeviceConfig.instanceid` (present
 on an initialised device), or by the identity keys `eid` / `eidSign`.
+
+### `CheckinResult.status` is typed `CheckinStatus`
+
+**Done (STEP-M4A-080).** `CheckinResult.status` changes from `string` to
+`CheckinStatus | (string & {})`: the seven values of the reference
+(`CHECKIN_STATUSES`: `OK`, `L`, `W`, `R`, `B`, `U`, `???`, OAS 10295-10303)
+plus any other string, so the value is what the device sent, as before.
+
+*What to change:* nothing; a `switch` over `status` now gets the seven
+values offered by the editor.
 
 ### ECB cipher algorithms removed
 
@@ -124,6 +143,46 @@ space-separated list — pass an array instead). Code that reads
 (`typeof scope === 'string'`) or reads `SessionInfo.scopes`.
 
 ## Changed outcomes
+
+### `system.status()` requires `cc_mode`; `system.health()` checks the key storage
+
+**Done (STEP-M4A-080).** Firmware 1.3.x always sends `cc_mode` in
+`GET /api/system/status` (required, OAS 10011, 10104-10108); 1.0.0 reads it
+as `SystemStatus.ccMode` and raises `HemProtocolError` naming it when it is
+missing, as for the other required fields — so `system.status()` fails on a
+firmware 1.2.2 device, which does not send it. The new fault strings
+`logger`, `defrag` and `keystore` are passed through, with the flags
+`keyStorageLocked` (`defrag: "service"`) and `keyChainBroken`
+(`keystore: "broken"`) (OAS 10094-10135).
+
+`system.health()` derives its facts from that status. `healthy` is now also
+`false` when the key storage is locked (`keyStorageUsable: false`,
+OAS 10113-10121); a broken key chain (`keyChainBroken`) and an audit-logger
+problem (`loggerOk: false`) are reported but leave `healthy` unchanged. A
+503 (a remotely soft-bricked device, OAS 357) is reported as
+`reachable: true`, `remoteLocked: true`, `healthy: false`, with the
+`HemRemoteLockError` as `error`; 0.2.1 also reported it as reachable and
+unhealthy, with a `HemDeviceError`. On firmware 1.2.2 the 1.0.0
+`health()` reports `reachable: true`, `healthy: false` and the
+`HemProtocolError` of the missing `cc_mode`.
+
+*What to change:* nothing on firmware 1.3.x. A circuit breaker that wants
+the old rule ignores `keyStorageUsable`; one that should also trip on lost
+keys reads `keyChainBroken`.
+
+### A check-in that reports the lock action `L` drops the cached tokens
+
+**Done (STEP-M4A-080).** On firmware 1.3.1 the check-in lock action
+generates a new session key, so every token the device issued is dead
+(OAS 216-221, 1914-1922). When `system.postCheckin` or `system.checkin`
+returns `status: 'L'`, 1.0.0 drops every cached token before returning —
+also when the device's trusted-backend option is off and nothing ran,
+which the library cannot tell apart (OAS 10295-10303). The credential is
+kept; the next keyed call logs in again (which a locked device refuses for
+the user account until power-up).
+
+*What to change:* nothing; a caller that held a token of its own from a
+`SessionInfo` must not reuse it after an `L`.
 
 ### Token lifetime at most 12 hours; a token without `exp` is kept 5 minutes
 
@@ -368,8 +427,27 @@ these limits before sending and raises `HemValidationError` naming the
 setting; on the development branch `user` was limited to 32 characters and
 `email` and `origin` were only checked to be strings.
 
+`ConfigUpdate.storageMode` is typed `StorageMode` (one of `STORAGE_MODES`,
+80, 81, 83, 160, 161, 163) and refused otherwise; `ctx` is checked as a
+whole number up to 4 294 967 295 and `storageDisk0Size` as at least 1
+(OAS 10589-10594, 10643-10657) — **done (STEP-M4A-080)**; the device does
+not apply a field that breaks its rule and does not say so (OAS 2243-2245).
+
 *What to change:* nothing for valid values; a `user` of 33 to 63 characters
-is now sent.
+is now sent. Pass a storage mode from `STORAGE_MODES`.
+
+### `system.selftest()`: the 1.3.1 reply fields are required
+
+**Done (STEP-M4A-080).** Firmware 1.3.1 always sends `last_selftest_ts`,
+`last_fls_state`, `last_entropytest_ts`, `last_kat_ts`, `cc_mode` and
+`fls_raw` (OAS 10194). `SelftestResult.lastSelftestTs`, `lastFlsState`,
+`lastEntropytestTs` and `lastKatTs` are no longer optional, the new
+`ccMode` and `flsRaw` are required, and `selftests` is optional; a reply
+without one of the required fields raises `HemProtocolError`. On an
+initialised device the call needs exactly `system:config` (OAS 1720-1722),
+the scope the library already used.
+
+*What to change:* drop `?? …` fallbacks for the four `last*` fields.
 
 ### `system.importTls`: the bundle `key` is checked segment by segment
 

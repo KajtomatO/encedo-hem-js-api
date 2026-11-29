@@ -13,7 +13,7 @@ import { deviceEnv } from './device-env.js';
 import { disposableRefusal } from './target-guard.js';
 
 export { DEFAULT_PACE_MS, type DeviceEnv, deviceClient, deviceEnv, deviceFetch, requireDevice } from './device-env.js';
-export { PolicyRecorder, type SeenRequest, readDevicePolicy } from './policy.js';
+export { RequestRecorder, type SeenRequest, readDevicePolicy } from './policy.js';
 
 /** Why the disposable tests of this file must not run, or `null`. */
 async function skipReason(): Promise<string | null> {

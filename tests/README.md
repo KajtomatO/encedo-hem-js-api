@@ -201,7 +201,8 @@ defragmentation start) appears only under `tests/attended/`,
 ## Rules for live tests
 
 - **Policy legs** (REQ-TEST-014). A test whose outcome depends on the device
-  policy reads it (`readDevicePolicy()`, `tests/support/policy.ts`) and asserts
+  policy reads it (`readDevicePolicy()`, `tests/support/policy.ts`, which reads
+  `DeviceConfig.policy`) and asserts
   the branch it prescribes — for example raw ECDH returns `Z` with
   `raw_ecdh_enabled` and 403 without ([OAS] 6590-6598) — never skips because of
   it. The two legs of the local run cover both branches.

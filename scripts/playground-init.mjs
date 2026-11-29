@@ -69,17 +69,11 @@ async function main() {
   const { HemClient, HemForbiddenError, HemDeviceStateError, createNodeFetch } = await import('../dist/index.js');
   const caFile = process.env.EHEM_TEST_CACERT;
   const transport = caFile ? createNodeFetch({ ca: readFileSync(caFile) }) : createNodeFetch();
-  // The configuration reply's `policy`, read below the library (DeviceConfig.policy arrives with STEP-M4A-080).
-  let lastPolicy;
   let proofs = 0;
   const fetch = async (input, init) => {
     const path = new URL(input).pathname;
     if (init.method === 'POST' && path === '/api/auth/token') proofs += 1;
-    const response = await transport(input, init);
-    if (path === '/api/system/config' && (init.method ?? 'GET') === 'GET' && response.status === 200) {
-      lastPolicy = (await response.clone().json()).policy;
-    }
-    return response;
+    return transport(input, init);
   };
   const client = (extra = {}) => new HemClient({ url, fetch, timeoutMs: 60_000, ...extra });
 
@@ -165,11 +159,10 @@ async function main() {
   }
 
   // (7) A new client with the user passphrase reads the policy back.
-  lastPolicy = undefined;
   const user = client({ passphrase: userPassphrase });
-  await user.system.config();
+  // The device policy as the library reads it (DeviceConfig.policy, OAS 10373-10377).
+  const readBack = (await user.system.config()).policy;
   say(`user login: role ${JSON.stringify(user.auth.role)}`);
-  const readBack = lastPolicy;
   say(`policy read back ${JSON.stringify(readBack)}, requested ${JSON.stringify(policy)}`);
   const same = Array.isArray(readBack) && readBack.length === policy.length && POLICY_NAMES.every((name) => readBack.includes(name) === policy.includes(name));
   if (!same) stop(1, `the policy read back ${JSON.stringify(readBack)} differs from the requested ${JSON.stringify(policy)}`);
