@@ -999,4 +999,5 @@ XwingEncapsParams	export interface XwingEncapsParams
 XwingEncapsParams.extKid	extKid:string
 XwingEncapsParams.kid	kid:string
 createNodeFetch	export declare function createNodeFetch(options?:NodeFetchOptions):FetchFunction
+uploadDeadlineMs	export declare function uploadDeadlineMs(bytes:number):number
 verifyLoggerKeyProof	export declare function verifyLoggerKeyProof(reply:LoggerKey,expectedNonce?:Uint8Array):Promise<boolean>

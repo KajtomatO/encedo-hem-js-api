@@ -233,6 +233,11 @@ export class Transport {
     return this.baseUrl.protocol === 'https:';
   }
 
+  /** The client's default time limit of one request, in milliseconds. */
+  get defaultTimeoutMs(): number {
+    return this.#timeoutMs;
+  }
+
   /** Full URL of a device path. */
   urlFor(path: string): string {
     return `${this.baseUrl.origin}${this.#prefix}${path}`;

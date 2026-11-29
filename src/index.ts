@@ -155,6 +155,7 @@ export {
   STORAGE_MODES,
   TLS_BUNDLE_KEY_LENGTH,
   WIPE_MODES,
+  uploadDeadlineMs,
 } from './api/system.js';
 export type { RestartResult } from './api/core.js';
 export { EncedoCheckinRelay, ENCEDO_CHECKIN_URL } from './relay/checkin.js';

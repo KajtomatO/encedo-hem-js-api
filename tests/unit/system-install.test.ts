@@ -1,5 +1,6 @@
-// Firmware install, dashboard activation and USB mode (M3): the two restart
-// calls share the restart semantics; activation answers normally.
+// Firmware install, dashboard activation and USB mode (M3, statuses of firmware
+// 1.3.1 since M4): the two restart calls share the restart semantics;
+// activation answers normally.
 import { describe, expect, it } from 'vitest';
 import { HemDeviceStateError, HemOperationFailedError, HemUnsupportedError } from '../../src/index.js';
 import { contextOf } from '../../src/client.js';
@@ -32,7 +33,7 @@ describe('system.installFirmware', () => {
 
   // verifies: REQ-SYS-022
   it.each([
-    [406, HemOperationFailedError],
+    // Every refusal of firmware 1.3.1 is 409 (OAS 3258-3259); the 1.2.2 406 is gone.
     [409, HemDeviceStateError],
     [404, HemUnsupportedError],
   ])('maps a %i', async (status, errorClass) => {
@@ -105,7 +106,7 @@ describe('system.rebootIntoUsbMode', () => {
 
   // verifies: REQ-SYS-026
   it.each([
-    [406, HemOperationFailedError],
+    // The only refusal on firmware 1.3.1 (install or disk format, OAS 3132-3133); the 1.2.2 406 is gone.
     [409, HemDeviceStateError],
   ])('maps a %i', async (status, errorClass) => {
     const fake = device().on('GET', USB, { status });

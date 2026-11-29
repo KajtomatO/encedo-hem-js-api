@@ -224,7 +224,12 @@ export const SYSTEM_ATTESTATION_WRITE: OperationSpec = {
   mscOnly: true,
 };
 
-/** Uploads: the raw file with `Content-Disposition`, staged on mass-storage hardware (OAS 3471-3533). */
+/**
+ * Uploads: the raw file with `Content-Disposition`, staged on mass-storage
+ * hardware (OAS 3471-3533, 3587-3615). The device takes `system:upgrade` or,
+ * since 1.3.1, `system:config` (OAS 258-261, 3487-3491); the library asks for
+ * `system:upgrade`. An EPA answers 400 (OAS 107, 3485).
+ */
 export const SYSTEM_UPLOAD_FIRMWARE: OperationSpec = {
   name: 'system.uploadFirmware',
   group: 'system',
@@ -261,7 +266,14 @@ export const SYSTEM_WIPE: OperationSpec = {
   restarts: true,
 };
 
-/** Asynchronous verification of a staged upload: 201 started, 202 running, 200 verified, 406 failed, 404 nothing uploaded (OAS 3180-3184). */
+/**
+ * Asynchronous verification of a staged upload: 201 started, 202 running,
+ * 200 verified, 406 failed (sticky until the next upload for firmware;
+ * reported once for the dashboard), 404 nothing uploaded (firmware) or an EPA,
+ * 409 only while the disks are formatted, 500 the task could not be created
+ * (OAS 3093-3111, 3175-3214, 3312-3346). Access as every `GET
+ * upgrade/*`: `system:upgrade` or `system:config`.
+ */
 export const SYSTEM_CHECK_FIRMWARE: OperationSpec = {
   name: 'system.checkFirmware',
   group: 'system',
@@ -281,7 +293,11 @@ export const SYSTEM_CHECK_DASHBOARD: OperationSpec = {
   path: '/api/system/upgrade/check_ui',
 };
 
-/** Install the verified firmware: the device reboots into its bootloader, no further HTTP traffic (OAS 3221-3226, 3250). */
+/**
+ * Install the verified firmware: 200 with `Connection: close`, then the
+ * bootloader installs it; every refusal is 409 (no checked image, an install
+ * in progress, the disk format), 406 is gone (OAS 3232-3243, 3258-3259).
+ */
 export const SYSTEM_INSTALL_FIRMWARE: OperationSpec = {
   name: 'system.installFirmware',
   group: 'system',
@@ -296,7 +312,11 @@ export const SYSTEM_INSTALL_FIRMWARE: OperationSpec = {
   restarts: true,
 };
 
-/** Activate the verified dashboard: answers normally, no restart (OAS 3353-3361). */
+/**
+ * Activate the verified dashboard: answers normally, no restart; 409 (disk
+ * format, install, check still running), 406 (no verified dashboard), 500
+ * (rename failed, old UI kept) (OAS 3355-3377).
+ */
 export const SYSTEM_INSTALL_DASHBOARD: OperationSpec = {
   name: 'system.activateDashboard',
   group: 'system',
@@ -310,7 +330,11 @@ export const SYSTEM_INSTALL_DASHBOARD: OperationSpec = {
   freshDevice: true,
 };
 
-/** Reboot into USB mode: the device leaves the network (OAS 3085-3089). */
+/**
+ * Reboot into the bootloader's USB mode, on every build: 200 with
+ * `Connection: close`, restart about 2 s later; the only refusal is 409
+ * (install or disk format), no 406 on 1.3.1 (OAS 3082-3136).
+ */
 export const SYSTEM_USB_MODE: OperationSpec = {
   name: 'system.rebootIntoUsbMode',
   group: 'system',
@@ -324,6 +348,10 @@ export const SYSTEM_USB_MODE: OperationSpec = {
   restarts: true,
 };
 
+/**
+ * Reboot: 409 (install or disk format) checked before the token; any of
+ * `system:config`, `system:upgrade`, `system:shutdown` (OAS 3869-3877).
+ */
 export const SYSTEM_REBOOT: OperationSpec = {
   name: 'system.reboot',
   group: 'system',
@@ -337,6 +365,11 @@ export const SYSTEM_REBOOT: OperationSpec = {
   freshDevice: true,
 };
 
+/**
+ * Shutdown: a token always, `system:shutdown` or `system:config`; 409 first
+ * (install or disk format); the device then needs a power cycle
+ * (OAS 3912-3925).
+ */
 export const SYSTEM_SHUTDOWN: OperationSpec = {
   name: 'system.shutdown',
   group: 'system',
@@ -595,8 +628,26 @@ export interface AttestationCertificate {
  */
 // implements: REQ-SYS-020
 export const MAX_FIRMWARE_BYTES = 3 * 1024 * 1024 - 1;
-/** Largest dashboard archive the device accepts, in bytes (16 MiB, OAS 107). */
+/** Largest dashboard archive the device accepts, in bytes (16 MiB inclusive, OAS 107, 3636). */
+// implements: REQ-SYS-023
 export const MAX_DASHBOARD_BYTES = 16 * 1024 * 1024;
+
+/**
+ * The device's deadline for the body of an upload of `bytes` bytes, in
+ * milliseconds: 15 s plus 1 s per 32 KB, after which it refuses the upload
+ * with 406 (OAS 53, 3513-3514, 3602) — about 114 s for the largest firmware
+ * image and 9 minutes for the largest dashboard archive. 32 KB is read as
+ * 32 000 bytes and the seconds are rounded up, so the value is never shorter
+ * than the device's. The upload calls add it to the client's time limit
+ * unless the call sets its own `timeoutMs`.
+ *
+ * @throws HemValidationError for a negative or non-integer size.
+ */
+// implements: REQ-SYS-020, REQ-SYS-023, REQ-NET-004
+export function uploadDeadlineMs(bytes: number): number {
+  if (!Number.isSafeInteger(bytes) || bytes < 0) invalid('bytes', 'must be a non-negative integer');
+  return 15_000 + Math.ceil(bytes / 32_000) * 1_000;
+}
 /** File names the device accepts for a firmware image; the later check looks for one of them. */
 export const FIRMWARE_FILENAMES = Object.freeze(['firmware.bin', 'firmware.hex'] as const);
 /** A firmware image file name. */
@@ -1787,9 +1838,16 @@ export interface SystemApi {
    * call raises as `HemUnsupportedError`. On a factory-fresh device the call
    * is sent without a token. Once the device's busy check has passed it
    * forgets a previously checked image, even when this upload then fails
-   * (OAS 3493-3508). The device allows the body 15 s plus 1 s per 32 KB of
-   * image (about 110 s for 3 MiB), otherwise 406 (OAS 3513-3514). Nothing
-   * is verified or installed by this call: continue with
+   * (OAS 3493-3508).
+   *
+   * **Time limit.** The device allows the body 15 s plus 1 s per 32 KB of
+   * image (about 110 s for 3 MiB), otherwise 406 (OAS 3513-3514). Without
+   * its own `timeoutMs` this call's time limit is the client's `timeoutMs`
+   * plus {@link uploadDeadlineMs} of the image size, so it never gives up
+   * before the device would; a `timeoutMs` in the options replaces it and
+   * should be at least that sum for a large image.
+   *
+   * Nothing is verified or installed by this call: continue with
    * {@link SystemApi.checkFirmware}.
    *
    * Device call: `POST /api/system/upgrade/upload_fw`.
@@ -1798,11 +1856,15 @@ export interface SystemApi {
    *   storage, or when the device refused the request as malformed; the
    *   message names both, the `HemBadRequestError` is the `cause`.
    * @throws HemDeviceStateError (409) while a firmware check runs, a software
-   *   install is in progress or the disks are being formatted.
+   *   install is in progress or the disks are being formatted; the previous
+   *   state is kept.
    * @throws HemOperationFailedError (406) when the body ended early or did not
    *   arrive within the device's deadline.
    * @throws HemPayloadTooLargeError (413) when the device refused the size.
-   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   * @throws HemDeviceError (500) when the device could not store the file
+   *   (disk full, card error).
+   * @remarks Token scope: `system:upgrade` (the device also accepts
+   * `system:config`, OAS 3487-3491). Introduced in M3.
    */
   uploadFirmware(image: BodySource, options?: FirmwareUploadOptions): Promise<void>;
 
@@ -1810,11 +1872,18 @@ export interface SystemApi {
    * Upload a signed dashboard archive (`webroot.tar`) to the device's
    * staging area, as bytes, a `Blob` or a stream of bytes; the same
    * mechanics as {@link SystemApi.uploadFirmware}, with the file name
-   * `webroot.tar` and a limit of 16 MiB. Validation happens later, in
+   * `webroot.tar` and a size of 1 byte to 16 MiB inclusive
+   * (`MAX_DASHBOARD_BYTES`); an empty or larger archive is refused before
+   * sending (OAS 107, 3636). Validation happens later, in
    * {@link SystemApi.checkDashboard}. Exists only on mass-storage hardware
    * (a PPA build): an EPA answers every upload with 400 (OAS 107, 3485),
    * raised as `HemUnsupportedError`. On a factory-fresh device the call is
-   * sent without a token.
+   * sent without a token. The upload does not change the state of the
+   * dashboard check, but while a running check holds the archive open the
+   * device answers 500: let {@link SystemApi.checkDashboard} finish before
+   * uploading again (OAS 3609-3612). The time limit is derived from the
+   * archive size as for the firmware upload: the device's body deadline is
+   * about 9 minutes for 16 MiB (OAS 3601-3602).
    *
    * Device call: `POST /api/system/upgrade/upload_ui`.
    *
@@ -1823,9 +1892,13 @@ export interface SystemApi {
    *   message names both, the `HemBadRequestError` is the `cause`.
    * @throws HemDeviceStateError (409) while a software install is in progress
    *   or the disks are being formatted.
-   * @throws HemOperationFailedError (406) when the body ended early.
+   * @throws HemOperationFailedError (406) when the body ended early or did not
+   *   arrive within the device's deadline.
    * @throws HemPayloadTooLargeError (413) when the device refused the size.
-   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   * @throws HemDeviceError (500) while a running dashboard check holds the
+   *   archive open, or when the device could not store the file.
+   * @remarks Token scope: `system:upgrade` (the device also accepts
+   * `system:config`, OAS 3598-3600). Introduced in M3.
    */
   uploadDashboard(archive: BodySource, options?: CallOptions): Promise<void>;
 
@@ -1840,75 +1913,117 @@ export interface SystemApi {
    * factory-fresh device the call is sent without a token. Nothing is
    * installed by this call: continue with {@link SystemApi.installFirmware}.
    *
+   * What firmware 1.3.1 checks (OAS 3155-3173): the image's Ed25519
+   * signature against the publisher key of the running firmware, a footer
+   * with the same application address, length and footer version, and an
+   * application version not lower than the running one — **no downgrade**
+   * (the same version passes); a `firmware.hex` must also be strict Intel
+   * HEX (at most 57 data bytes per record, no blank or comment line, an
+   * end-of-file record). A failed check is repeated on every call until the
+   * next upload (`verified: false` each time, OAS 3184).
+   *
    * Device call: `GET /api/system/upgrade/check_fw`, repeated.
    *
    * @throws HemUnsupportedError (404) when no image is staged (nothing uploaded, or the last upload failed, OAS 3175-3188) — or the hardware has no mass storage; the two cannot be told apart.
-   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   * @throws HemDeviceStateError (409) while the disks are being formatted; an install in progress does not block the check (OAS 3154-3156, 3208-3209).
+   * @throws HemDeviceError (500) when the device could not create the check task; the image stays and calling again retries (OAS 3213-3214).
+   * @remarks Token scope: `system:upgrade` (the device also accepts
+   * `system:config`, OAS 3100-3102). Introduced in M3.
    */
   checkFirmware(options?: UpgradeCheckOptions): Promise<UpgradeCheckResult>;
 
   /**
    * Verify and unpack the staged dashboard archive, as
    * {@link SystemApi.checkFirmware} does for firmware: 201 started, 202
-   * running, 200 ready to activate, 406 failed. Exists only on
-   * mass-storage hardware; on a factory-fresh device the call is sent
-   * without a token. Continue with {@link SystemApi.activateDashboard}.
+   * running, 200 ready to activate, 406 failed. The finished result is
+   * reported once, then the device's task is idle again; this call stops
+   * at it (OAS 3312-3320). Exists only on mass-storage hardware; on a
+   * factory-fresh device the call is sent without a token. Continue with
+   * {@link SystemApi.activateDashboard}.
+   *
+   * What firmware 1.3.1 checks (OAS 3285-3310): the archive must be signed
+   * by one of the **three pinned Encedo web-UI publisher keys** (only an
+   * Encedo-signed dashboard passes), every tar header must be terminated,
+   * the archive must unpack at least one file, and the manifest must list
+   * every unpacked file with its SHA-256. A check without an uploaded
+   * archive starts as well and ends as failed (`verified: false`).
    *
    * Device call: `GET /api/system/upgrade/check_ui`, repeated.
    *
-   * @throws HemDeviceStateError (409) when the device's task is in an unexpected state.
-   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   * @throws HemUnsupportedError (404) on hardware without mass storage.
+   * @throws HemDeviceStateError (409) while the disks are being formatted (OAS 3341-3342).
+   * @throws HemDeviceError (500) when the device could not create the check task; calling again starts a new check (OAS 3345-3346).
+   * @remarks Token scope: `system:upgrade` (the device also accepts
+   * `system:config`, OAS 3100-3102). Introduced in M3.
    */
   checkDashboard(options?: UpgradeCheckOptions): Promise<UpgradeCheckResult>;
 
   /**
    * Install the verified firmware image: the device answers 200, closes the
-   * connection and reboots into its bootloader to flash the image; no
-   * further HTTP traffic follows and the step cannot be undone. A
+   * connection and about 2 seconds later restarts into its bootloader,
+   * which installs the image; no further HTTP traffic follows and the step
+   * cannot be undone (OAS 3239-3243). Afterwards `system.status()` reports
+   * `fwUpgrade: true` until the next reboot (OAS 10109-10112). A
    * connection that drops after the request was sent is reported as
    * success with `acknowledged: false`. Every cached token is dropped; the
-   * credential is kept. This is a call of its own: neither
-   * {@link SystemApi.uploadFirmware} nor {@link SystemApi.checkFirmware}
-   * installs anything. Exists only on mass-storage hardware; on a
-   * factory-fresh device the call is sent without a token.
+   * credential is kept, and the next call logs in again (with the clock
+   * recovery when the restart left the clock unset). This is a call of its
+   * own: neither {@link SystemApi.uploadFirmware} nor
+   * {@link SystemApi.checkFirmware} installs anything. Exists only on
+   * mass-storage hardware; on a factory-fresh device the call is sent
+   * without a token.
    *
    * Device call: `GET /api/system/upgrade/install_fw`.
    *
-   * @throws HemOperationFailedError (406) when no verified image is staged.
-   * @throws HemDeviceStateError (409) when another install is in progress.
-   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   * @throws HemDeviceStateError (409) for every refusal of firmware 1.3.1
+   *   (OAS 3232-3237, 3258-3259): no successfully checked image (nothing
+   *   uploaded, not checked, the check still running or failed), a software
+   *   install already in progress, or the disks being formatted.
+   * @remarks Token scope: `system:upgrade` (the device also accepts
+   * `system:config`, OAS 3100-3102). Introduced in M3.
    */
   installFirmware(options?: CallOptions): Promise<RestartResult>;
 
   /**
    * Activate the verified dashboard archive. Unlike a firmware install the
-   * device answers normally and does not restart. Exists only on
-   * mass-storage hardware; on a factory-fresh device the call is sent
-   * without a token.
+   * device answers normally and does not restart; the cached tokens stay
+   * (OAS 3355-3361). The device checks only that a passed
+   * {@link SystemApi.checkDashboard} left the unpacked dashboard in place.
+   * Exists only on mass-storage hardware; on a factory-fresh device the
+   * call is sent without a token.
    *
    * Device call: `GET /api/system/upgrade/install_ui`.
    *
-   * @throws HemOperationFailedError (406) when no verified dashboard is staged.
-   * @throws HemDeviceStateError (409) when an install is in progress.
-   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   * @throws HemOperationFailedError (406) when no verified dashboard is
+   *   staged (no passed check).
+   * @throws HemDeviceStateError (409) while the disks are being formatted, a
+   *   software install is in progress, or the dashboard check is still
+   *   running (OAS 3370-3372).
+   * @throws HemDeviceError (500) when renaming the new dashboard into place
+   *   failed; the previous one is kept (OAS 3371-3372, 3399).
+   * @remarks Token scope: `system:upgrade` (the device also accepts
+   * `system:config`, OAS 3100-3102). Introduced in M3.
    */
   activateDashboard(options?: CallOptions): Promise<void>;
 
   /**
-   * Reboot the device into its USB mode, after which it no longer answers
-   * on the network: the reference calls the target USB mass-storage mode;
-   * the API documentation repository describes it as a serial mode for
-   * uploading firmware. What the device then presents over USB is recorded
-   * at M3B. A connection that drops after the request was sent is reported
-   * as success with `acknowledged: false`. Every cached token is dropped;
-   * the credential is kept. On a factory-fresh device the call is sent
-   * without a token.
+   * Restart the device into its bootloader's low-level USB mode, on every
+   * build (OAS 3088-3091); the API documentation repository describes it as a serial mode for
+   * uploading firmware. The device answers 200, closes the connection and
+   * restarts about 2 seconds later, after which it no longer answers on the
+   * network (OAS 3113-3117). What it then presents over USB is a physical
+   * check (M4B). A connection that drops after the request was sent is
+   * reported as success with `acknowledged: false`. Every cached token is
+   * dropped; the credential is kept. On a factory-fresh device the call is
+   * sent without a token.
    *
    * Device call: `GET /api/system/upgrade/usbmode`.
    *
-   * @throws HemOperationFailedError (406) when the device did not take the reboot branch.
-   * @throws HemDeviceStateError (409) when an install is in progress.
-   * @remarks Token scope: `system:upgrade`. Introduced in M3.
+   * @throws HemDeviceStateError (409) while a software install is in
+   *   progress or the disks are being formatted — the only refusal on
+   *   firmware 1.3.1 (OAS 3132-3133).
+   * @remarks Token scope: `system:upgrade` (the device also accepts
+   * `system:config`, OAS 3100-3102). Introduced in M3.
    */
   rebootIntoUsbMode(options?: CallOptions): Promise<RestartResult>;
 
@@ -1990,30 +2105,41 @@ export interface SystemApi {
    * Reboot the device. It answers 200, closes the connection and restarts
    * about two seconds later; a connection that drops after the request was
    * sent is reported as success with `acknowledged: false`, not as an
-   * error. The device clock is unset after the restart, so the next login
-   * needs a check-in (clock recovery does it). Every cached token is
-   * dropped; the credential is kept and the next call logs in again.
+   * error. Every token the device issued becomes invalid with the restart
+   * (a new per-boot session key, OAS 216-221, 3875-3876): every cached
+   * token is dropped, the credential is kept and the next call logs in
+   * again. When the restart leaves the device clock unset, that login needs
+   * a check-in, which the clock recovery runs. On firmware 1.3.1 an API
+   * reboot clears the bootloader's reset counter, so quick reboots in a row
+   * no longer leave the device in USB mode (OAS 3878-3885).
    *
    * On a factory-fresh device the call is sent without a token.
    *
    * Device call: `GET /api/system/reboot`.
    *
-   * @throws HemDeviceStateError (409) while a software install is in progress.
-   * @remarks Token scope: `system:config`. Introduced in M3.
+   * @throws HemDeviceStateError (409) while a software install is in
+   *   progress or the disks are being formatted; checked before the token
+   *   (OAS 3868-3870).
+   * @remarks Token scope: `system:config` (the device also accepts
+   * `system:upgrade` and `system:shutdown`, OAS 3870-3873). Introduced in M3.
    */
   reboot(options?: CallOptions): Promise<RestartResult>;
 
   /**
-   * Shut the device down. It stops its USB stack and web server and does
-   * not respond again until it is physically power-cycled. A connection
-   * that drops after the request was sent is reported as success with
-   * `acknowledged: false`. Every cached token is dropped; the credential is
-   * kept. Always needs a token, also on a factory-fresh device.
+   * Shut the device down. About two seconds after its 200 it stops its USB
+   * link and services; it is not powered off and does not respond again
+   * until it is power-cycled (OAS 3914-3917). A connection that drops after
+   * the request was sent is reported as success with `acknowledged: false`.
+   * Every cached token is dropped; the credential is kept. Always needs a
+   * token, also on a factory-fresh device (OAS 3921-3923).
    *
    * Device call: `GET /api/system/shutdown`.
    *
-   * @throws HemDeviceStateError (409) while a software install is in progress.
-   * @remarks Token scope: `system:shutdown`. Introduced in M3.
+   * @throws HemDeviceStateError (409) while a software install is in
+   *   progress or the disks are being formatted; checked before the token
+   *   (OAS 3920-3922).
+   * @remarks Token scope: `system:shutdown` (the device also accepts
+   * `system:config`, OAS 3923-3925). Introduced in M3.
    */
   shutdown(options?: CallOptions): Promise<RestartResult>;
 
@@ -2386,29 +2512,41 @@ export class SystemApiImpl implements SystemApi {
   // implements: REQ-SYS-023
   async uploadDashboard(archive: BodySource, options?: CallOptions): Promise<void> {
     const rawBody = await bodyBytes(archive, 'archive');
+    // 1 byte to 16 MiB inclusive (OAS 107, 3636): more is 413, an empty body 400.
     if (rawBody.byteLength > MAX_DASHBOARD_BYTES) invalid('archive', `must be at most ${MAX_DASHBOARD_BYTES} bytes`);
     if (rawBody.byteLength === 0) invalid('archive', 'must not be empty');
     await this.#upload(SYSTEM_UPLOAD_DASHBOARD, { rawBody, contentDisposition: 'attachment; filename="webroot.tar"' }, options);
   }
 
-  /** Send an upload whose name and size were checked; a 400 then most likely means an EPA build (OAS 107, 3485). */
-  // implements: REQ-API-011, REQ-SYS-020, REQ-SYS-023
-  async #upload(spec: OperationSpec, invocation: Invocation, options: CallOptions | undefined): Promise<void> {
+  /**
+   * Send an upload whose name and size were checked; a 400 then most likely
+   * means an EPA build (OAS 107, 3485). Without the caller's own `timeoutMs`
+   * the time limit is the client's plus the device's body deadline for this
+   * size (OAS 3513-3514), so a large image is not cut off before the device
+   * would refuse it.
+   */
+  // implements: REQ-API-011, REQ-SYS-020, REQ-SYS-023, REQ-NET-004
+  async #upload(spec: OperationSpec, invocation: Invocation & { readonly rawBody: Uint8Array }, options: CallOptions | undefined): Promise<void> {
+    const timeoutMs = options?.timeoutMs ?? Math.min(this.#context.transport.defaultTimeoutMs + uploadDeadlineMs(invocation.rawBody.byteLength), MAX_TIMER_MS);
     try {
-      await invoke(this.#context, spec, invocation, options);
+      await invoke(this.#context, spec, invocation, { signal: options?.signal, timeoutMs });
     } catch (error) {
       throw unsupportedUpload(spec, error);
     }
   }
 
-  // implements: REQ-SYS-021
+  // implements: REQ-SYS-021, REQ-API-011
   checkFirmware(options?: UpgradeCheckOptions): Promise<UpgradeCheckResult> {
     // 404 on a PPA: firmware state 0 — nothing uploaded, or the last upload failed or was refused (OAS 3175-3188, 3206).
+    // 406 is sticky until the next upload (OAS 3184); 409 is the disk format only and 500 a task that could not be
+    // created (OAS 3207-3214): both end the call as errors, and calling again retries.
     return this.#pollVerification(SYSTEM_CHECK_FIRMWARE, options, 'no firmware image is staged (nothing uploaded, or the last upload failed)');
   }
 
   // implements: REQ-SYS-024
   checkDashboard(options?: UpgradeCheckOptions): Promise<UpgradeCheckResult> {
+    // The finished result is reported once, then the task is idle again (OAS 3312-3320): the poll stops at it.
+    // A 404 is only the EPA build here (OAS 3278), so it gets no second reading.
     return this.#pollVerification(SYSTEM_CHECK_DASHBOARD, options);
   }
 
@@ -2437,17 +2575,18 @@ export class SystemApiImpl implements SystemApi {
     }
   }
 
-  // implements: REQ-SYS-022, REQ-API-012 — a dedicated call; upload and check never install.
+  // implements: REQ-SYS-022, REQ-API-012, REQ-API-013 — a dedicated call; upload and check never install. Every
+  // refusal is 409 on 1.3.1 (OAS 3258-3259), raised as HemDeviceStateError by the status mapping.
   installFirmware(options?: CallOptions): Promise<RestartResult> {
     return invokeRestart(this.#context, SYSTEM_INSTALL_FIRMWARE, {}, options);
   }
 
-  // implements: REQ-SYS-025
+  // implements: REQ-SYS-025 — 409, 406 and 500 by the status mapping (OAS 3370-3377); no restart, the tokens stay.
   async activateDashboard(options?: CallOptions): Promise<void> {
     await invoke(this.#context, SYSTEM_INSTALL_DASHBOARD, {}, options);
   }
 
-  // implements: REQ-SYS-026
+  // implements: REQ-SYS-026, REQ-API-013 — every build (OAS 3088-3091), so no mass-storage 404 reading.
   rebootIntoUsbMode(options?: CallOptions): Promise<RestartResult> {
     return invokeRestart(this.#context, SYSTEM_USB_MODE, {}, options);
   }
@@ -2480,12 +2619,12 @@ export class SystemApiImpl implements SystemApi {
     return { att: defined<EpaBootstrapAttResult>({ csr: readBase64(spec, a, 'csr'), match: optional(readBoolean, spec, a, 'match') } as EpaBootstrapAttResult) };
   }
 
-  // implements: REQ-SYS-029
+  // implements: REQ-SYS-029, REQ-API-013
   reboot(options?: CallOptions): Promise<RestartResult> {
     return invokeRestart(this.#context, SYSTEM_REBOOT, {}, options);
   }
 
-  // implements: REQ-SYS-028
+  // implements: REQ-SYS-028, REQ-API-013
   shutdown(options?: CallOptions): Promise<RestartResult> {
     return invokeRestart(this.#context, SYSTEM_SHUTDOWN, {}, options);
   }

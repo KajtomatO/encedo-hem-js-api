@@ -134,7 +134,7 @@ describe('system.checkDashboard', () => {
   });
 
   // verifies: REQ-SYS-024
-  it('maps a 409 (unexpected task state) to HemDeviceStateError', async () => {
+  it('maps a 409 (disk format in progress, OAS 3341-3342) to HemDeviceStateError', async () => {
     const fake = device().on('GET', UI, { status: 409 });
     await expect(loggedInClient(fake).system.checkDashboard()).rejects.toThrow(HemDeviceStateError);
   });
