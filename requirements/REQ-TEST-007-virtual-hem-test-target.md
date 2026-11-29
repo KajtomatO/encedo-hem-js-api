@@ -63,9 +63,9 @@ REQ-TEST-009). Approved: user decision 2026-11-29 (standing approval).
       at the pinned commit, own Compose project, fresh volumes), exports
       the root certificate to a git-ignored file, and brings it down again
       with its volumes removed; `tests/README.md` documents it. — STEP-M4A-060 (2026-11-29): `scripts/playground.sh up|down|reset|root|status` (pin checkout, Compose project `hem-js`, fresh volumes, `tmp/playground/caddy-root.crt`, `down -v`), documented in `tests/README.md`.
-- [x] The script refuses to start when the Compose model publishes a port
+- [ ] The script refuses to start when the Compose model publishes a port
       on any address other than `127.0.0.1` (unit test over the script's
-      check, or a run log in the step evidence). — STEP-M4A-060 (2026-11-29): `scripts/compose-ports-check.mjs` on `docker compose config` before build and start; vectors in `tests/unit/live-scripts.node.test.ts`. It admits 127.0.0.1 **and ::1**: on the dev host `test.localhost` resolves to ::1 only, so Caddy is published on both loopback addresses (port 18443) — a deviation from the text "127.0.0.1", on the STEP-M4A-290 review list.
+      check, or a run log in the step evidence). — Not ticked by STEP-M4A-060 (2026-11-29): `scripts/compose-ports-check.mjs` runs on `docker compose config` before build and start (vectors in `tests/unit/live-scripts.node.test.ts`), but it admits 127.0.0.1 **and ::1**: on the dev host `test.localhost` resolves to ::1 only, so Caddy is published on both loopback addresses, on port 18443 (`https://test.localhost:18443`). The code does not meet this text as written; the wording (loopback 127.0.0.1 and ::1, a dedicated port) awaits the user's decision on the STEP-M4A-290 review list.
 - [x] The script clears every `EHEM_*` variable it did not set before it
       starts a suite (unit test of the environment it builds). — STEP-M4A-060 (2026-11-29): `scripts/live-local.sh` removes every inherited `EHEM_*`, `VIRTUAL_*` and `NODE_EXTRA_CA_CERTS`; `tests/unit/live-scripts.node.test.ts` runs `--print-env` under a polluted environment and checks the exact variables of each step.
 - [x] A local run of the integration suite against a fresh module,

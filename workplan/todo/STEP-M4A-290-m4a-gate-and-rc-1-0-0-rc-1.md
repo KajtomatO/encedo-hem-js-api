@@ -81,9 +81,13 @@ cancelled: null
   host `test.localhost` resolves to `::1` only and Node does not fall back
   to IPv4), Compose project `hem-js`, app image `hem-js-playground:latest`
   (never re-tags the C SDK's image); the port check admits exactly those two
-  addresses. REQ-TEST-007 box 2 is ticked with that note although its text
-  (and REQ-BUILD-008's) says `127.0.0.1`; the REQ wording may be widened to
-  "loopback (127.0.0.1, ::1)".
+  addresses. REQ-TEST-007 box 2 is **not ticked**: its text, its statement
+  ("published on `127.0.0.1` only", "reached as `https://test.localhost`")
+  and REQ-BUILD-008's matching text (the job's port check, the `/etc/hosts`
+  line to `127.0.0.1`) say otherwise. Decide whether the wording becomes
+  "loopback only (127.0.0.1 and ::1), on a dedicated port
+  (`EHEM_PLAYGROUND_PORT`, default 18443)" (then box 2 can be ticked on the
+  existing evidence) or the harness goes back to `127.0.0.1` only.
 - STEP-M4A-060: the raw-ECDH live tests already assert the policy branch
   (Z with `raw_ecdh_enabled`, 403 without) so both legs are green; the
   device policy is read from the raw configuration reply until
@@ -92,10 +96,31 @@ cancelled: null
   (`itLater`, body kept): 150 (ECB, GCM ×2, agreed-key cipher), 110 (update
   ×2), 100 (duplicate import, second delete), 140 (P-256 DER), 120 (SECP
   derive target) — the list must be empty at this gate.
-- STEP-M4A-060: the trace scanner does not scan `scripts/` (ARCHITECTURE.md
-  §9 says the virtual-HEM tooling there is scanned); the `implements:` tags
-  in `scripts/` are not counted (their REQs have tags in `tests/support/`
-  too). Add `scripts` to the scanner, or drop the §9 sentence.
+- STEP-M4A-060: the trace scanner does not scan `scripts/`, although
+  REQUIREMENTS-MANAGEMENT.md §4.2 and ARCHITECTURE.md §9 say the
+  virtual-HEM tooling there is scanned; the `implements:` tags in
+  `scripts/` are not counted. For REQ-TEST-015 (`scripts/playground.sh`)
+  and REQ-BUILD-008 (`scripts/playground-init.mjs`, `scripts/live-local.sh`)
+  these are the only code tags, so TRACE.md shows them with no code (the
+  matrix is incomplete for them until this is fixed); REQ-TEST-007,
+  REQ-TEST-008, REQ-TEST-012 and REQ-TEST-014 also have tags elsewhere.
+  Add `scripts` to the scanner (as §4.2 requires) before the gate's
+  matrix, or drop the `scripts/` sentence of §4.2 and §9.
+- STEP-M4A-060: the global setup runs in each device project
+  (`integration`, `attended`, `disposable`) instead of once at the root,
+  because Vitest gives a root-level global setup an empty project name and
+  the disposable guard needs it; `DeviceSequencer` orders all device files
+  by path, `device-policy.test.ts` last in integration, the disposable
+  files in name order with shutdown last.
+- STEP-M4A-060: after the API shutdown the simulator's proxy answers the
+  next status with 502 (`HemDeviceError`) instead of no answer; the
+  disposable shutdown test accepts the 502 (or no reply) only when `fwv`
+  ends in `-sim` (difference-log row D-04); otherwise it expects
+  `HemUnreachableError` (no reply).
+- STEP-M4A-060: the init helper does not ask for `gen_csr`, so its `csr`
+  finding is "none"; the DER `csr` was shown only by STEP-M4A-050's hand
+  smoke test. The alternative is to provision with `gen_csr` in the helper
+  (and the CI job) and check the DER bytes on every leg.
 - STEP-M4A-060: one local live run contacts `api.encedo.com` about six
   times per leg (init check-in, re-init after the wipe, reboot recovery,
   the check-in tests, the login-session sync).
