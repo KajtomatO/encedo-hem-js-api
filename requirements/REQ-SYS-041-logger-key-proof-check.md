@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-041
 title: Local check of the audit-log key proof
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 512-513 labelled proof, 7999-8003 signed message, 12779-12807 `LoggerKeyReply`); https://github.com/KajtomatO/encedo-hem-c-api (its logger key verification, 2.0.0)

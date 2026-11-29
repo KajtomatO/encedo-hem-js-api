@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-011
 title: Audit-log download as raw content
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point §4; start_point M2.3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 442 format v2, 514-523 new audit entries, 8229-8336 operation, 8235-8237 current file, 8239-8261 line format, chain and keys, 8293-8303 build, route, access and reply headers, 8325-8333 statuses, 9078-9085 `LoggerFileId`); https://github.com/KajtomatO/encedo-hem-c-api

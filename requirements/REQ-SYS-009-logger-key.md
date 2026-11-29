@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-009
 title: Audit-log verification key
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point §4; start_point M2.3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 512-513 labelled proof, 7988-8045 operation, 7994-8003 key and signed message, 8004-8017 build, route, access and key derivation, 8042 409, 12779-12807 `LoggerKeyReply`)

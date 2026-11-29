@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-040
 title: Audit-log key proof over a caller challenge
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound — logger key nonce named); ref/api/hem-api-1.3.1.yaml (OAS 401-402 new route, 8047-8085 operation, 8051-8062 signed message, echo and access, 8075 400, 9050-9062 `LoggerKeyNonce`, 12790-12798 `nonce`); https://github.com/KajtomatO/encedo-hem-c-api (its logger key challenge, 2.0.0)
