@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-012
 title: Change device configuration
-status: needs-reverify
+status: verified
 priority: must
 revision: 4
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 2155-2556 operation, 2163-2168 busy 409 and no FLS check, 2230-2245 mode 2 access, check order and validators, 2257-2268 save rule, 2495-2536 406 / 409 bodies, 10538-10669 `SystemConfigUpdateRequest`, 10671-10690 `SystemConfigUpdateReply`)

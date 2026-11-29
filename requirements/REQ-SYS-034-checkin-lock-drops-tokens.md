@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-034
 title: Token cache emptied after a lock check-in
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound); ref/api/hem-api-1.3.1.yaml (OAS 216-221 per-boot session key, 1914-1922 action `L`, 10295-10303 `status`)

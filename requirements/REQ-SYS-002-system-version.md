@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-002
 title: Hardware and firmware version
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point §3; start_point G19; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 1622-1698 operation, 1632-1637 access and token effect, 1644-1647 bootloader fields and release CIDs, 10137-10190 `SystemVersionReply`, 10149-10151 `fwk`, 10156-10162 `fwc`, 10174-10177 `blc`)

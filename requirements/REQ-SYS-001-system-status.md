@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-001
 title: Device status
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point §3; user decision 2026-11-29 (standing approval; firmware 1.3.x only); ref/api/hem-api-1.3.1.yaml (OAS 1544-1621 operation, 1554-1557 access, 1564-1568 conditional fields and `hostname`, 10008-10135 `SystemStatusReply`, 10011 required list, 10049-10062 `storage`, 10073-10093 `fls_state`, 10094-10103 `logger`, 10104-10108 `cc_mode`, 10113-10121 `defrag`, 10122-10135 `keystore`, 357 503)

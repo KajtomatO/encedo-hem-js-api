@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-003
 title: Single health operation
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point M1.5; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 1554-1557 status access, 357 503 soft brick, 10073-10093 `fls_state`, 10113-10121 `defrag`, 10122-10135 `keystore`)

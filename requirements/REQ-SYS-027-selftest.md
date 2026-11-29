@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-027
 title: Run the self-test suite
-status: needs-reverify
+status: verified
 priority: must
 revision: 4
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 1699-1799 operation, 1704-1718 what runs and `kat_busy`, 1720-1734 access, check order and concurrency, 1780-1791 403 / 409, 10191-10246 `SystemSelftestReply`, 10194 required list); https://github.com/KajtomatO/encedo-hem-c-api

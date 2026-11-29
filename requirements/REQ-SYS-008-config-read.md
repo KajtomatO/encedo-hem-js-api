@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-008
 title: Read device configuration
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval; breaking changes allowed in 1.0.0 with migration notes); ref/api/hem-api-1.3.1.yaml (OAS 2038-2154 operation, 2048-2052 access, 2054-2058 check order and `nonce`, 2059-2063 builds and `devid` removed, 10322-10420 `SystemConfigReply`, 10325 required list, 10333-10339 `instanceid`, 10373-10377 `policy`, 10412-10420 `spk` / `nonce`, 437)

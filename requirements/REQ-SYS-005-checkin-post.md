@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-005
 title: Check-in step 2
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point M1.3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 1872-2037 operation, 1881-1884 access and busy 409, 1892-1895 trusted backend keys, 1896-1905 `jti` and the `trusted_backend` condition, 1907-1912 check order, 1914-1933 actions, 1935-1949 `newcrt`, 1951-1960 `iat`, 2030-2035 500, 10290-10320 `SystemCheckinReply`, 540-543 `newcrt` fixed)
