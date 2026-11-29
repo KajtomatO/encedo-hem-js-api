@@ -216,6 +216,11 @@ describe('body structure', () => {
     const after = (n: number): string => JSON.stringify({ a: '\\', b: new Array(n).fill(0) });
     expect(validateBodySize(after(124))).toBe(after(124));
     expect(validationError(() => validateBodySize(after(125))).message).toContain('129 structural JSON tokens');
+    // Escaped quotes followed by `,` and `:` inside caller text: `{"label":"\", : \", : …","b":[0,...]}` has
+    // `{ : , : [` and N - 1 commas; were `\"` taken as the end of the string, the text's commas and colons would count.
+    const quoted = (n: number): string => JSON.stringify({ label: '", : '.repeat(40), b: new Array(n).fill(0) });
+    expect(validateBodySize(quoted(124))).toBe(quoted(124));
+    expect(validationError(() => validateBodySize(quoted(125))).message).toContain('129 structural JSON tokens');
   });
 
   // verifies: REQ-API-005

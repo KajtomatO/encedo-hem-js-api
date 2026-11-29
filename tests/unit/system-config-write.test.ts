@@ -9,7 +9,8 @@ import { FakeFetch } from '../support/fake-fetch.js';
 const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
 const configDevice = (reply: Parameters<FakeFetch['on']>[2]): FakeFetch =>
   loginDevice().always('GET', '/api/system/status', { body: STATUS }).on('POST', '/api/system/config', reply);
-const KEY = `${'A'.repeat(24)}.${'B'.repeat(88)}`;
+/** A canonical bundle key: base64 of a 16-byte IV, `.`, base64 of a 64-byte ciphertext (OAS 10440-10447). */
+const KEY = `${'A'.repeat(21)}Q==.${'B'.repeat(84)}BA==`;
 
 describe('system.updateConfig', () => {
   // verifies: REQ-SYS-012, REQ-AUTH-005
@@ -184,12 +185,18 @@ describe('system.importTls', () => {
     expect(fake.requestsTo('POST', '/api/system/config')[0]?.url.href).toBe('http://192.168.7.1/api/system/config');
   });
 
-  // verifies: REQ-SYS-014, REQ-API-005
+  // verifies: REQ-SYS-014, REQ-API-005, REQ-API-018
   it.each([
     [{ crt: Uint8Array.from([1]), emp: Uint8Array.from([1]) }, 'material'],
     [{ crt: Uint8Array.from([1]), key: KEY }, 'material'],
     [{ crt: Uint8Array.from([1]), emp: Uint8Array.from([1]), key: 'short' }, 'key'],
     [{ crt: Uint8Array.from([1]), emp: Uint8Array.from([1]), key: `${'A'.repeat(113)}` }, 'key'],
+    [{ crt: Uint8Array.from([1]), emp: Uint8Array.from([1]), key: `${'A'.repeat(21)}R==${KEY.slice(24)}` }, 'key'],
+    [{ crt: Uint8Array.from([1]), emp: Uint8Array.from([1]), key: `${KEY.slice(0, 109)}BB==` }, 'key'],
+    [{ crt: Uint8Array.from([1]), emp: Uint8Array.from([1]), key: `${'A'.repeat(21)}Q==.${'-'.repeat(84)}BA==` }, 'key'],
+    [{ crt: Uint8Array.from([1]), emp: Uint8Array.from([1]), key: `${'A'.repeat(24)}.${'B'.repeat(84)}BA==` }, 'key'],
+    [{ crt: Uint8Array.from([1]), emp: Uint8Array.from([1]), key: `${'A'.repeat(21)}Q==.${'B'.repeat(40)}.${'B'.repeat(43)}BA==` }, 'key'],
+    [{ crt: Uint8Array.from([1]), emp: Uint8Array.from([1]), key: `${'A'.repeat(21)}Q===${'B'.repeat(84)}BA==` }, 'key'],
     [{ crt: Uint8Array.from([1]), emp: new Uint8Array(0), key: KEY }, 'emp'],
     [{ crt: 'PEM' }, 'crt'],
     [{ crt: Uint8Array.from([1]), gen_csr: true }, 'gen_csr'],

@@ -636,7 +636,11 @@ describe('plain HTTP', () => {
 // fields that carry text or an opaque token. Every string field a binding sends must be in
 // one of the two lists, so a new field has to be classified here.
 const BASE64_FIELDS = new Set(['msg', 'descr', 'pubkey', 'ctx', 'aad', 'iv', 'tag', 'mac', 'sign', 'epk', 'pid', 'ct', 'crt', 'emp', 'userkey', 'userkey_hmac', 'userkey_nonce']);
-const TEXT_FIELDS = new Set(['kid', 'ext_kid', 'label', 'type', 'mode', 'alg', 'scope', 'auth', 'init', 'authreply', 'reply', 'origin', 'user', 'email', 'genuine', 'key']);
+const TEXT_FIELDS = new Set(['kid', 'ext_kid', 'label', 'type', 'mode', 'alg', 'scope', 'auth', 'init', 'authreply', 'reply', 'origin', 'user', 'email', 'genuine']);
+/** Fields made of `.`-separated base64 segments, each strict: the TLS bundle's `"<IV>.<ciphertext>"` (OAS 10440-10447). */
+const DOTTED_BASE64_FIELDS = new Set(['key']);
+/** A canonical TLS bundle key: base64 of a 16-byte IV, `.`, base64 of a 64-byte ciphertext — 113 characters. */
+const TLS_KEY = `${'A'.repeat(21)}Q==.${'B'.repeat(84)}BA==`;
 /** Fields whose name is reused for text by one endpoint. */
 const TEXT_BY_PATH: Record<string, readonly string[]> = { '/api/auth/ext/request': ['ctx', 'note'] };
 /** Values relayed unchanged from the Encedo backend (REQ-API-018): the check-in reply and the TLS-recovery bundle. */
@@ -651,7 +655,7 @@ const OPTIONAL_FIELD_RUNS: ((client: HemClient) => Promise<unknown>)[] = [
   (c) => c.crypto.sign({ kid: KID, msg: Uint8Array.from([1, 2]), alg: 'Ed448', ctx: Uint8Array.from([0xff, 0xfe]) }),
   (c) => c.crypto.mldsaSign({ kid: KID, msg: Uint8Array.from([1]), ctx: Uint8Array.from([3]) }),
   (c) => c.crypto.wrap({ kid: KID, msg: new Uint8Array(16).fill(0xff), iv: new Uint8Array(8).fill(0xfb) }),
-  (c) => c.system.importTls({ emp: Uint8Array.from([1]), key: `${'k'.repeat(24)}.${'k'.repeat(88)}`, crt: Uint8Array.from([0xfb]) }),
+  (c) => c.system.importTls({ emp: Uint8Array.from([1]), key: TLS_KEY, crt: Uint8Array.from([0xfb]) }),
   (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: 'c', note: 'n' }),
 ];
 
@@ -675,6 +679,8 @@ function base64Problems(fake: FakeFetch): string[] {
       if (BASE64_FIELDS.has(name)) {
         const encoded = request.path === '/api/keymgmt/search' && name === 'descr' ? text.replace(/^\^|\$$/g, '') : text;
         if (strictBase64ToBytes(encoded) === undefined) problems.push(`${request.path} ${name}: not strict base64`);
+      } else if (DOTTED_BASE64_FIELDS.has(name)) {
+        if (text.split('.').some((segment) => strictBase64ToBytes(segment) === undefined)) problems.push(`${request.path} ${name}: a segment is not strict base64`);
       } else if (!TEXT_FIELDS.has(name)) problems.push(`${request.path} ${name}: field not classified`);
     }
   }
@@ -696,7 +702,7 @@ describe('base64 in request bodies', () => {
     for (const run of OPTIONAL_FIELD_RUNS) await run(client);
     expect(base64Problems(fake)).toEqual([]);
     const sent = new Set(fake.requests.flatMap((r) => (r.body !== undefined && r.headers['content-type'] === 'application/json' ? stringFields(r.json()).map(([name]) => name) : [])));
-    for (const name of ['descr', 'aad', 'ctx', 'iv', 'emp', 'crt', 'pubkey', 'msg', 'epk']) expect(sent, name).toContain(name);
+    for (const name of ['descr', 'aad', 'ctx', 'iv', 'emp', 'key', 'crt', 'pubkey', 'msg', 'epk']) expect(sent, name).toContain(name);
   });
 
   // verifies: REQ-API-018
@@ -804,7 +810,11 @@ const LIMITS: Limit[] = [
   { name: 'config dosProtectionMode: 0, not -1', parameter: 'dosProtectionMode', atLimit: (c) => c.system.updateConfig({ dosProtectionMode: 0 }), pastLimit: (c) => c.system.updateConfig({ dosProtectionMode: -1 }) },
   { name: 'config settings: one, not none', parameter: 'settings', atLimit: (c) => c.system.updateConfig({ ctx: 1 }), pastLimit: (c) => c.system.updateConfig({}) },
   { name: 'config settings: no wipeout', parameter: 'wipeout', atLimit: (c) => c.system.updateConfig({ ctx: 1 }), pastLimit: (c) => c.system.updateConfig({ wipeout: true } as never) },
-  { name: 'tls bundle key: 113 characters, not 112', parameter: 'key', atLimit: (c) => c.system.importTls({ emp: bytes(1), key: `${chars(24)}.${chars(88)}`, crt: bytes(1) }), pastLimit: (c) => c.system.importTls({ emp: bytes(1), key: `${chars(24)}.${chars(87)}`, crt: bytes(1) }) },
+  { name: 'tls bundle key: 113 characters, not 112', parameter: 'key', atLimit: (c) => c.system.importTls({ emp: bytes(1), key: TLS_KEY, crt: bytes(1) }), pastLimit: (c) => c.system.importTls({ emp: bytes(1), key: TLS_KEY.slice(0, 112), crt: bytes(1) }) },
+  { name: 'tls bundle key: canonical IV segment, not non-zero unused bits', parameter: 'key', atLimit: (c) => c.system.importTls({ emp: bytes(1), key: TLS_KEY, crt: bytes(1) }), pastLimit: (c) => c.system.importTls({ emp: bytes(1), key: `${'A'.repeat(21)}R==${TLS_KEY.slice(24)}`, crt: bytes(1) }) },
+  { name: 'tls bundle key: canonical ciphertext segment, not non-zero unused bits', parameter: 'key', atLimit: (c) => c.system.importTls({ emp: bytes(1), key: TLS_KEY, crt: bytes(1) }), pastLimit: (c) => c.system.importTls({ emp: bytes(1), key: `${TLS_KEY.slice(0, 109)}BB==`, crt: bytes(1) }) },
+  { name: 'tls bundle key: padding only at the end of a segment', parameter: 'key', atLimit: (c) => c.system.importTls({ emp: bytes(1), key: TLS_KEY, crt: bytes(1) }), pastLimit: (c) => c.system.importTls({ emp: bytes(1), key: `${'A'.repeat(20)}==AA${TLS_KEY.slice(24)}`, crt: bytes(1) }) },
+  { name: 'tls bundle key: 16-byte IV, not 18', parameter: 'key', atLimit: (c) => c.system.importTls({ emp: bytes(1), key: TLS_KEY, crt: bytes(1) }), pastLimit: (c) => c.system.importTls({ emp: bytes(1), key: `${'A'.repeat(24)}${TLS_KEY.slice(24)}`, crt: bytes(1) }) },
   { name: 'tls crt: 1 byte, not 0', parameter: 'crt', atLimit: (c) => c.system.importTls({ crt: bytes(1) }), pastLimit: (c) => c.system.importTls({ crt: bytes(0) }) },
   { name: 'attestation crt: 1 byte, not 0', parameter: 'crt', atLimit: (c) => c.system.writeAttestationCertificate({ genuine: 'g', crt: bytes(1) }), pastLimit: (c) => c.system.writeAttestationCertificate({ genuine: 'g', crt: bytes(0) }) },
   { name: 'attestation genuine: not empty', parameter: 'genuine', atLimit: (c) => c.system.writeAttestationCertificate({ genuine: 'g', crt: bytes(1) }), pastLimit: (c) => c.system.writeAttestationCertificate({ genuine: '', crt: bytes(1) }) },

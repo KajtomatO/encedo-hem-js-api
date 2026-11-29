@@ -6,7 +6,7 @@
  *
  * @packageDocumentation
  */
-import { bytesToBase64 } from '../codec/base64.js';
+import { bytesToBase64, strictBase64ToBytes } from '../codec/base64.js';
 import { validateText } from '../codec/validate.js';
 import { HemAbortError, HemError, HemOperationFailedError, HemProtocolError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
 import type { CheckinRelay } from '../relay/checkin.js';
@@ -513,7 +513,10 @@ export interface TlsCertificate {
 export interface TlsBundle {
   /** DER P-256 ephemeral public key the private key was encrypted with (`emp`). */
   emp: Uint8Array;
-  /** The encrypted private key, `"<base64 IV>.<base64 AES-256-CBC ciphertext>"`, exactly 113 characters (`key`). */
+  /**
+   * The encrypted private key, `"<base64 IV>.<base64 AES-256-CBC ciphertext>"`, exactly 113 characters (`key`):
+   * the 16-byte IV and the 64-byte ciphertext, each in canonical padded standard base64; any other form is refused.
+   */
   key: string;
   /** DER certificate (chain). */
   crt: Uint8Array;
@@ -582,6 +585,23 @@ function settingsBody(settings: unknown): Record<string, unknown> {
   return body;
 }
 
+/**
+ * The encrypted private key of a TLS bundle, forwarded as given: exactly
+ * 113 characters, the strict canonical base64 of the 16-byte IV, `.`, and
+ * the strict canonical base64 of the 64-byte ciphertext (OAS 362-366,
+ * 10440-10447).
+ */
+// implements: REQ-API-018, REQ-SYS-014
+function tlsBundleKey(key: unknown): string {
+  const parts = typeof key === 'string' && key.length === TLS_BUNDLE_KEY_LENGTH ? key.split('.') : [];
+  const iv = parts.length === 2 ? strictBase64ToBytes(parts[0] as string) : undefined;
+  const ciphertext = parts.length === 2 ? strictBase64ToBytes(parts[1] as string) : undefined;
+  if (iv?.length !== 16 || ciphertext?.length !== 64) {
+    invalid('key', `must be "<base64 16-byte IV>.<base64 64-byte ciphertext>" in canonical padded standard base64, exactly ${TLS_BUNDLE_KEY_LENGTH} characters`);
+  }
+  return key as string;
+}
+
 /** The wire `tls` object of a TLS import. */
 // implements: REQ-SYS-014
 function tlsBody(material: unknown): Record<string, string> {
@@ -593,11 +613,7 @@ function tlsBody(material: unknown): Record<string, string> {
   if (m['emp'] === undefined && m['key'] === undefined) return tls;
   if (m['emp'] === undefined || m['key'] === undefined) invalid('material', 'a bundle needs emp, key and crt together; a certificate alone needs only crt');
   tls['emp'] = bytesToBase64(requireBytes(m['emp'], 'emp'));
-  const key = m['key'];
-  if (typeof key !== 'string' || key.length !== TLS_BUNDLE_KEY_LENGTH || !/^[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/.test(key)) {
-    invalid('key', `must be "<base64 IV>.<base64 ciphertext>" of exactly ${TLS_BUNDLE_KEY_LENGTH} characters`);
-  }
-  tls['key'] = key;
+  tls['key'] = tlsBundleKey(m['key']);
   return tls;
 }
 
