@@ -3,7 +3,7 @@ id: REQ-SYS-013
 title: User passphrase change with proof of the current passphrase
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 490-496 change since 1.3.0, 2056-2058 config `nonce`, 2247-2255 user-key change, 10412-10420 `spk` / `nonce`, 10605-10639 `userkey`, `userkey_hmac`, `userkey_nonce`, 2232-2233 roles); https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/encedo/encedo-manager
 depends_on: ["REQ-SYS-008", "REQ-AUTH-003", "REQ-AUTH-010", "REQ-AUTH-011"]
 supersedes: null
@@ -54,23 +54,23 @@ decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
 - [x] The three fields are sent together and never individually.
-- [ ] After success the user-role session's credential is the new one and
+- [x] After success the user-role session's credential is the new one and
       the token cache is empty; a master-role session's credential is
-      unchanged.
-- [ ] A 400 (proof refused) raises `HemBadRequestError` and a 403 raises
+      unchanged. — STEP-M4A-090 (2026-11-29): `tests/unit/passphrase-change.test.ts` (a fake device checking the proof from its side: next login signs with the new key, cache empty; master role keeps its credential and tokens).
+- [x] A 400 (proof refused) raises `HemBadRequestError` and a 403 raises
       `HemForbiddenError`; the call never repeats a request with the same
-      nonce (unit test).
-- [ ] Unit: a fixed vector reproduces `userkey_hmac` for the user role (64-byte
+      nonce (unit test). — STEP-M4A-090 (2026-11-29): `tests/unit/passphrase-change.test.ts` (400 with one write, a retry reads a new nonce, a 401 on the write is raised and not repeated, 403, 409).
+- [x] Unit: a fixed vector reproduces `userkey_hmac` for the user role (64-byte
       key: new, then current) and for the master role (32-byte key);
       `userkey_nonce` is the read's nonce unchanged; both shared secrets are
-      zeroed after use.
-- [ ] The TSDoc states both proof forms, the single-use nonce, the 400 and
-      403 meanings and the role rule, citing [OAS] 2247-2255.
-- [ ] Live on the local virtual HEM, disposable module (rewritten from the
+      zeroed after use. — STEP-M4A-090 (2026-11-29): `tests/support/vectors.ts` (user-role vector computed with node:crypto alone), `tests/unit/passphrase-change.test.ts`, `tests/unit/wipe-passphrase.test.ts`.
+- [x] The TSDoc states both proof forms, the single-use nonce, the 400 and
+      403 meanings and the role rule, citing [OAS] 2247-2255. — STEP-M4A-090 (2026-11-29): `AuthApi.changePassphrase`, checked in the emitted declarations by `tests/unit/passphrase-change-docs.node.test.ts`.
+- [x] Live on the local virtual HEM, disposable module (rewritten from the
       open M3B box — user decision 2026-11-29: the virtual HEM settles
       it): a user session changes the passphrase, a login with the new one
       succeeds, and it is changed back; a session whose current key is no
       longer the device's gets 400; a master session sets a new user
-      passphrase.
+      passphrase. — STEP-M4A-090 (2026-11-29): run 20261129T075521Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs (`tests/disposable/25-passphrase-change.test.ts`); the simulator's 400 carries no body (difference-log row D-17).
 - [ ] (M4B) attended: the user passphrase of the physical unit is changed
       and changed back on 1.3.1.

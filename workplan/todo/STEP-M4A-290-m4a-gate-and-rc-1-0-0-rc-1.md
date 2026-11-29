@@ -175,6 +175,28 @@ cancelled: null
   stays uint32. REQ-SYS-012's statement needs the amended range (Claude
   does not change a REQ statement); the alternative is the REQ's range and
   a value that is silently stored wrong.
+- STEP-M4A-090: the proof form follows the `sub` of the session's
+  `system:config` token (the call logs in for it before the configuration
+  read): `U` → the 64-byte key (new, then the key the client logged in
+  with), `M` → the 32-byte recovery form; a token naming no role raises
+  `HemProtocolError` and an external-authenticator token
+  `HemUnsupportedError`, both before the read. A user-role token on a client
+  that holds no passphrase-derived key (e.g. only the provisioning token)
+  raises `HemUnsupportedError` before the read.
+- STEP-M4A-090: a master-role session keeps its credential **and its cached
+  tokens** after the change (REQ-SYS-013 names only the credential); the
+  alternative is to empty the cache for both roles.
+- STEP-M4A-090: "never repeats a request with the same nonce" is
+  implemented as no repeat at all after a 401 on the write (the session's
+  `withToken` gained a `repeat` flag, the operation a `singleUse` flag): the
+  dead token is dropped and the 401 raised with "call again". The
+  alternative is one automatic re-run of the whole call (new login, new
+  read, new nonce) after a 401.
+- STEP-M4A-090: a 200 `{"updated":false}` (the new key equals the current
+  one, nothing changed) resolves like `updated:true`; the library does not
+  check the nonce length (the device refuses a nonce that is not 32 bytes
+  with 400). `hmacSha256` now zeroes its copy of the key (login proofs
+  included); nothing to decide.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
