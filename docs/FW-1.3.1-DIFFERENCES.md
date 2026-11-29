@@ -58,6 +58,7 @@ documentation and not yet exercised by a test, with the step that will.
 | D-14 | `GET /api/system/config` HSTS and DoS-protection settings | 330, 423-424 | Factory defaults: HSTS off, DoS protection on with 2 s. | Observed: a module initialised by the harness reports `http_option_hsts` true and `http_option_dosprot_mode` 0. | none — the configuration read reports what the device sends (`tests/integration/config-logger.test.ts` logs it). | open |
 | D-15 | Factory wipe and plain HTTP | 452-463, 2228-2235 | After a factory wipe the device has no HTTPS until it is initialised again; over plain HTTP `status` reports `https: false`. | Expected (hem-playground README): `https: false` is reported over HTTP while Caddy keeps serving HTTPS. The harness publishes no plain-HTTP port. | none — the factory wipe test (STEP-M4A-220) records it. | open |
 | D-16 | `GET /api/system/version` `fwk` | 1628-1629, 10149-10151 | `fwk` is the firmware footer's X25519 application key, the same bytes as the check-in challenge's `aud`; not the Ed25519 publisher key that `blk` shows. | Observed (run of STEP-M4A-080, both legs): `fwk` equals `blk` and differs from the check-in `aud`. | recorded: `tests/integration/system.test.ts` — the comparison of `fwk`, `blk` and the decoded `aud` is logged, never asserted. | open |
+| D-17 | `POST /api/system/config` user-key change with a proof that does not check out | 2249-2261, 2464-2466, 10612-10618 | 400 with the body `{"updated":false}` when nothing else in the request changed; the key is not changed. | Observed (run of STEP-M4A-090, both legs): 400 with **no body**; the key is unchanged (the passphrase the other client set still logs in). | adapted: `tests/disposable/25-passphrase-change.test.ts` — the 400 (`HemBadRequestError`) and the unchanged key are asserted; the body is recorded and either `{"updated":false}` or none is accepted. The body is unit-tested in the passphrase-change unit tests. | open |
 
 ## Runs
 
@@ -111,3 +112,22 @@ files, 11 tests. The system replies against OAS 10008-10420:
 - **Self-test:** the 1.3.1 fields (D-07); two overlapping runs from two
   clients gave one result and one 409 `HemDeviceStateError`, as
   OAS 1728-1734 says.
+
+### Run of STEP-M4A-090 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T075521Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17`: both legs passed — integration
+17 files, 71 tests passed (10 todo of later steps), disposable 5 files, 14
+tests. The user passphrase change (`tests/disposable/25-passphrase-change.test.ts`,
+OAS 2247-2255, 10605-10639):
+
+- A user session changed the passphrase with the 64-byte-key proof (about
+  230 ms after the PBKDF2 derivation), its cache was empty afterwards, it
+  logged in with the new key; a new client with the new passphrase logged
+  in, the old passphrase was refused with 401; the change back was accepted.
+- A session whose current key was no longer the device's (another client had
+  changed it) got 400 `HemBadRequestError` with no body (D-17); the key the
+  other client set still logged in.
+- A master session set a new user passphrase with the 32-byte recovery proof
+  and kept its token; the user logged in with the new passphrase and not with
+  the old one; the master changed it back.

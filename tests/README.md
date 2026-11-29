@@ -189,6 +189,7 @@ passphrases are set. The baseline files:
 |---|---|
 | `10-wipe-reinit.test.ts` | classic wipe → not initialised → self-test and attestation without a token → login challenge before the check-in (D-03) and the init challenge's 403 → check-in → provisioning again with the personalisation and policy read before the wipe → user and master login → the same calls with a token → a second provisioning refused (409) |
 | `20-master-role.test.ts` | a master login reports the master role, reads the configuration and is refused a key list (403) |
+| `25-passphrase-change.test.ts` | user passphrase change forward and back (64-byte proof), a stale current key refused with 400 (D-17), the master recovery form (32-byte proof); the run's user passphrase is restored through the master role if a test failed |
 | `30-reboot.test.ts` | an API reboot, then a login through the clock recovery (one check-in) |
 | `90-shutdown.test.ts` | shutdown; the next status call finds no device (D-04) |
 
