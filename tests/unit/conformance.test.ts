@@ -2,7 +2,7 @@
 // so a new operation without an entry in the sample table fails the coverage check.
 import { describe, expect, it } from 'vitest';
 import { ALL_OPERATIONS } from '../../src/api/operations.js';
-import { strictBase64ToBytes } from '../../src/codec/base64.js';
+import { base64UrlToBytes, bytesToBase64Url, strictBase64ToBytes } from '../../src/codec/base64.js';
 import { type HemClient, type HemClientOptions, HemProtocolError, HemTlsRequiredError, HemUnauthenticatedError, HemValidationError } from '../../src/index.js';
 import { loggedInClient, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch, type RecordedRequest } from '../support/fake-fetch.js';
@@ -95,6 +95,14 @@ function randomReply(request: RecordedRequest): { body: Record<string, unknown> 
   return { body: { rnd: b64Of(new Uint8Array(n).fill(0x2a)) } };
 }
 
+/** `GET /api/logger/key/{nonce}`: the challenge echoed as standard base64 (OAS 8053-8057). */
+function loggerChallengeReply(request: RecordedRequest): { body: Record<string, unknown> } {
+  return { body: { key: 'AQ==', nonce: b64Of(base64UrlToBytes(request.path.slice('/api/logger/key/'.length))), nonce_signed: 'Aw==' } };
+}
+
+/** A 32-byte logger-key challenge and its unpadded base64url path segment (OAS 9050-9062). */
+const CHALLENGE = new Uint8Array(32).fill(0x2d);
+
 /** `POST /api/crypto/kdf`: `len` bytes of 0x2b (OAS 12409-12417). */
 function kdfReply(request: RecordedRequest): { body: Record<string, unknown> } {
   return { body: { okm: b64Of(new Uint8Array((request.json() as { len: number }).len).fill(0x2b)) } };
@@ -163,7 +171,8 @@ function device(): FakeFetch {
     .always('POST', '/api/crypto/pqc/mldsa/sign', { body: { alg: 'MLDSA65', sign: b64Of(MLDSA65_SIGNATURE) } })
     .always('POST', '/api/crypto/pqc/mldsa/verify', { body: { verified: true } })
     .always('GET', '/api/logger/key', { body: { key: 'AQ==', nonce: 'Ag==', nonce_signed: 'Aw==' } })
-    .always('GET', /^\/api\/logger\/list/, { body: { total: 2, id: ['0000a1b2'] } })
+    .always('GET', /^\/api\/logger\/key\/[A-Za-z0-9_-]+$/, loggerChallengeReply)
+    .always('GET', /^\/api\/logger\/list/, { body: { offset: 1, total: 2, listed: 1, oldest: '0000A1B1', newest: '0000a1b2', current: '0000A1B3', id: ['0000A1B2'] } })
     .always('GET', /^\/api\/storage\//, { status: 200 })
     .always('GET', '/api/logger/0000a1b2', { body: new TextEncoder().encode('a|b\n'), headers: { 'content-type': 'text/plain' } });
 }
@@ -179,6 +188,9 @@ interface Sample {
 }
 
 // One entry per operation description, keyed `<name> <path template>`.
+/** The fake listing as `logger.list` returns it: ids in lower case, the statistics kept (OAS 12809-12844). */
+const LOG_LIST = { offset: 1, total: 2, listed: 1, ids: ['0000a1b2'], oldest: '0000a1b1', newest: '0000a1b2', current: '0000a1b3' };
+
 const samples: Record<string, Sample> = {
   'auth.challenge /api/auth/token': { run: (c) => c.keys.list(), path: '/api/auth/token', body: undefined },
   'auth.login /api/auth/token': { run: (c) => c.keys.list(), path: '/api/auth/token', body: 'proof' },
@@ -499,8 +511,15 @@ const samples: Record<string, Sample> = {
     body: undefined,
     result: { key: Uint8Array.from([1]), nonce: Uint8Array.from([2]), nonceSigned: Uint8Array.from([3]) },
   },
-  'logger.list /api/logger/list': { run: (c) => c.logger.list(), path: '/api/logger/list', body: undefined, result: { total: 2, ids: ['0000a1b2'] } },
-  'logger.list /api/logger/list/{offset}': { run: (c) => c.logger.list({ offset: 1 }), path: '/api/logger/list/1', body: undefined, result: { total: 2, ids: ['0000a1b2'] } },
+  'logger.keyChallenge /api/logger/key/{nonce}': {
+    run: (c) => c.logger.keyChallenge(CHALLENGE),
+    path: `/api/logger/key/${bytesToBase64Url(CHALLENGE)}`,
+    body: undefined,
+    result: { key: Uint8Array.from([1]), nonce: CHALLENGE, nonceSigned: Uint8Array.from([3]) },
+  },
+  'logger.list /api/logger/list': { run: (c) => c.logger.list(), path: '/api/logger/list', body: undefined, result: LOG_LIST },
+  'logger.list /api/logger/list/{offset}': { run: (c) => c.logger.list({ offset: 1 }), path: '/api/logger/list/1', body: undefined, result: LOG_LIST },
+  'logger.list /api/logger/list/{offset}/{limit}': { run: (c) => c.logger.list({ offset: 1, limit: 1 }), path: '/api/logger/list/1/1', body: undefined, result: LOG_LIST },
   'logger.download /api/logger/{file}': {
     run: async (c) => {
       const file = await c.logger.download('0000A1B2');
@@ -513,6 +532,8 @@ const samples: Record<string, Sample> = {
   'storage.lock /api/storage/lock': { run: (c) => c.storage.lock(1), path: '/api/storage/lock', body: undefined, result: undefined },
   'storage.unlock /api/storage/unlock/ro': { run: (c) => c.storage.unlock(1, 'ro'), path: '/api/storage/unlock/ro', body: undefined, result: undefined },
   'storage.unlock /api/storage/unlock/rw': { run: (c) => c.storage.unlock(1, 'rw'), path: '/api/storage/unlock/rw', body: undefined, result: undefined },
+  'storage.unlock /api/storage/unlock (ro)': { run: (c) => c.storage.unlock(1, 'ro', { plainPath: true }), path: '/api/storage/unlock', body: undefined, result: undefined },
+  'storage.unlock /api/storage/unlock (rw)': { run: (c) => c.storage.unlock(1, 'rw', { plainPath: true }), path: '/api/storage/unlock', body: undefined, result: undefined },
   'crypto.verify /api/crypto/exdsa/verify': {
     run: (c) => c.crypto.verify({ kid: UPPER_KID, msg: Uint8Array.from([1]), sign: Uint8Array.from([13, 14]), alg: 'Ed25519' }),
     path: '/api/crypto/exdsa/verify',
@@ -589,6 +610,7 @@ const ARCHITECTURE_SCOPES: Record<string, string | readonly string[] | null> = {
   'crypto.otpGenerate': `keymgmt:use:${KID}`,
   'crypto.otpVerify': `keymgmt:use:${KID}`,
   'logger.key': 'logger:get',
+  'logger.keyChallenge': 'logger:get',
   'logger.list': 'logger:get',
   'logger.download': 'logger:get',
   'storage.lock': 'storage:disk1',
@@ -621,6 +643,7 @@ const FRESH_DEVICE_OPERATIONS = new Set([
 // (the read-write unlock) or a request variant (the HPKE recipient forms, OAS 7374-7386, 7507-7508).
 const SCOPES_BY_KEY: Record<string, string | readonly string[]> = {
   'storage.unlock /api/storage/unlock/rw': 'storage:disk1:rw',
+  'storage.unlock /api/storage/unlock (rw)': 'storage:disk1:rw',
   'crypto.hpkeSeal /api/crypto/hpke/seal (kid, ext_kid)': [`keymgmt:use:${KID}`, `keymgmt:use:${NEW_KID}`],
   'crypto.hpkeSeal /api/crypto/hpke/seal (pubkey)': 'keymgmt:list',
   'crypto.hpkeOpen /api/crypto/hpke/open (kid, ext_kid)': [`keymgmt:use:${KID}`, `keymgmt:use:${NEW_KID}`],
@@ -1098,6 +1121,13 @@ const LIMITS: Limit[] = [
   { name: 'dashboard archive: 16 MiB, not more', parameter: 'archive', atLimit: (c) => c.system.uploadDashboard(bytes(16 * 1024 * 1024)), pastLimit: (c) => c.system.uploadDashboard(bytes(16 * 1024 * 1024 + 1)) },
   { name: 'changePassphrase newPassphrase: not empty', parameter: 'newPassphrase', atLimit: (c) => c.auth.changePassphrase('p'), pastLimit: (c) => c.auth.changePassphrase('') },
   { name: 'log list offset: 0, not -1', parameter: 'offset', atLimit: (c) => c.logger.list({ offset: 0 }), pastLimit: (c) => c.logger.list({ offset: -1 }) },
+  // OAS 9064-9076: offset and limit at most 9 significant digits, limit at least 1.
+  { name: 'log list offset: 999999999, not 1000000000', parameter: 'offset', atLimit: (c) => c.logger.list({ offset: 999_999_999 }), pastLimit: (c) => c.logger.list({ offset: 1_000_000_000 }) },
+  { name: 'log list limit: 1, not 0', parameter: 'limit', atLimit: (c) => c.logger.list({ limit: 1 }), pastLimit: (c) => c.logger.list({ limit: 0 }) },
+  { name: 'log list limit: 999999999, not 1000000000', parameter: 'limit', atLimit: (c) => c.logger.list({ limit: 999_999_999 }), pastLimit: (c) => c.logger.list({ limit: 1_000_000_000 }) },
+  // OAS 9050-9062: a logger-key challenge of 32 to 64 bytes.
+  { name: 'logger key challenge: 32 bytes, not 31', parameter: 'challenge', atLimit: (c) => c.logger.keyChallenge(bytes(32)), pastLimit: (c) => c.logger.keyChallenge(bytes(31)) },
+  { name: 'logger key challenge: 64 bytes, not 65', parameter: 'challenge', atLimit: (c) => c.logger.keyChallenge(bytes(64)), pastLimit: (c) => c.logger.keyChallenge(bytes(65)) },
   { name: 'log file id: 8 hex characters, not 9', parameter: 'file', atLimit: (c) => c.logger.download('0000a1b2'), pastLimit: (c) => c.logger.download('0000a1b20') },
   { name: 'log file id: 8 hex characters, not 7', parameter: 'file', atLimit: (c) => c.logger.download('0000A1B2'), pastLimit: (c) => c.logger.download('0000a1b') },
   // OAS 263-268, 9199-9226: the 1.3.1 scope grammar (REQ-AUTH-028).
@@ -1139,6 +1169,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'authreply', 'body', 'code', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'counter', 'crt', 'ct', 'ctx', 'derivations', 'derivations[0].info', 'derivations[0].length', 'derivations[0].salt', 'descr', 'dosProtectionMode', 'email', 'enc', 'epk', 'extKid', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'info', 'iv', 'kem', 'key', 'kid', 'label', 'length', 'limit', 'mac', 'masterPassphrase', 'mode', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'period', 'pid', 'pubkey', 'reply', 'salt', 'scope', 'settings', 'sign', 'slot', 'tag', 'time', 'user', 'userPassphrase', 'window', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'authreply', 'body', 'challenge', 'code', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'counter', 'crt', 'ct', 'ctx', 'derivations', 'derivations[0].info', 'derivations[0].length', 'derivations[0].salt', 'descr', 'dosProtectionMode', 'email', 'enc', 'epk', 'extKid', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'info', 'iv', 'kem', 'key', 'kid', 'label', 'length', 'limit', 'mac', 'masterPassphrase', 'mode', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'period', 'pid', 'pubkey', 'reply', 'salt', 'scope', 'settings', 'sign', 'slot', 'tag', 'time', 'user', 'userPassphrase', 'window', 'wipeout']);
   });
 });

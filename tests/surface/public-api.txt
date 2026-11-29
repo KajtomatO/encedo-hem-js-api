@@ -525,6 +525,7 @@ KeysApi.list	list(params?:ListKeysParams,options?:CallOptions):Promise<KeyPage>
 KeysApi.listAll	listAll(options?:ListAllKeysOptions):Promise<KeyEntry[]>
 KeysApi.search	search(params:SearchKeysParams,options?:CallOptions):Promise<KeyPage>
 KeysApi.update	update(params:UpdateKeyParams,options?:CallOptions):Promise<void>
+LOGGER_KEY_PROOF_LABEL	export declare const LOGGER_KEY_PROOF_LABEL="encedo-logger-key:v1:"
 ListAllKeysOptions	export interface ListAllKeysOptions extends CallOptions
 ListAllKeysOptions.withPubkey	withPubkey?:boolean|undefined
 ListKeysParams	export interface ListKeysParams
@@ -532,6 +533,7 @@ ListKeysParams.count	count?:number|undefined
 ListKeysParams.offset	offset?:number|undefined
 ListKeysParams.withPubkey	withPubkey?:boolean|undefined
 ListLogsParams	export interface ListLogsParams
+ListLogsParams.limit	limit?:number|undefined
 ListLogsParams.offset	offset?:number|undefined
 LogFile	export interface LogFile
 LogFile.bytes	readonly bytes:Uint8Array
@@ -539,11 +541,17 @@ LogFile.contentType	readonly contentType?:string
 LogFile.id	readonly id:string
 LogFile.text	text():string
 LogFileList	export interface LogFileList
+LogFileList.current	readonly current?:string
 LogFileList.ids	readonly ids:readonly string[]
+LogFileList.listed	readonly listed:number
+LogFileList.newest	readonly newest?:string
+LogFileList.offset	readonly offset:number
+LogFileList.oldest	readonly oldest?:string
 LogFileList.total	readonly total:number
 LoggerApi	export interface LoggerApi
 LoggerApi.download	download(fileId:string,options?:CallOptions):Promise<LogFile>
 LoggerApi.key	key(options?:CallOptions):Promise<LoggerKey>
+LoggerApi.keyChallenge	keyChallenge(challenge:Uint8Array,options?:CallOptions):Promise<LoggerKey>
 LoggerApi.list	list(params?:ListLogsParams,options?:CallOptions):Promise<LogFileList>
 LoggerKey	export interface LoggerKey
 LoggerKey.key	readonly key:Uint8Array
@@ -747,7 +755,7 @@ SignatureAlgorithm	export type SignatureAlgorithm=(typeof SIGNATURE_ALGORITHMS)[
 StorageAccess	export type StorageAccess='ro'|'rw'
 StorageApi	export interface StorageApi
 StorageApi.lock	lock(slot:StorageSlot,options?:CallOptions):Promise<void>
-StorageApi.unlock	unlock(slot:StorageSlot,access:StorageAccess,options?:CallOptions):Promise<void>
+StorageApi.unlock	unlock(slot:StorageSlot,access:StorageAccess,options?:UnlockOptions):Promise<void>
 StorageMode	export type StorageMode=(typeof STORAGE_MODES)[number]
 StorageSlot	export type StorageSlot=0|1
 SystemApi	export interface SystemApi
@@ -829,6 +837,8 @@ TotpParams.kid	kid:string
 TotpParams.mode	mode:'TOTP'
 TotpParams.period	period?:number|undefined
 TotpParams.time	time?:number|undefined
+UnlockOptions	export interface UnlockOptions extends CallOptions
+UnlockOptions.plainPath	plainPath?:boolean|undefined
 UpdateKeyParams	export interface UpdateKeyParams
 UpdateKeyParams.descr	descr?:Uint8Array|undefined
 UpdateKeyParams.kid	kid:string
@@ -864,3 +874,4 @@ XwingEncapsParams	export interface XwingEncapsParams
 XwingEncapsParams.extKid	extKid:string
 XwingEncapsParams.kid	kid:string
 createNodeFetch	export declare function createNodeFetch(options?:NodeFetchOptions):FetchFunction
+verifyLoggerKeyProof	export declare function verifyLoggerKeyProof(reply:LoggerKey,expectedNonce?:Uint8Array):Promise<boolean>
