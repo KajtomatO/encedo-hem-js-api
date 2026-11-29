@@ -848,7 +848,7 @@ const LIMITS: Limit[] = [
 ];
 
 describe('documented limits', () => {
-  // verifies: REQ-API-005
+  // verifies: REQ-API-005, REQ-API-019, REQ-API-020, REQ-SYS-012
   it.each(LIMITS)('$name: the first value past the limit is refused with zero fetch calls, the boundary value is sent', async ({ parameter, atLimit, pastLimit }) => {
     const fake = device();
     const client = conformanceClient(fake);
