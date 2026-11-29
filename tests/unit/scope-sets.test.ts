@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { ANY_TOKEN, type OperationSpec, invoke } from '../../src/api/core.js';
 import { buildLoginProof, deriveLoginKey, type LoginKey } from '../../src/auth/ejwt.js';
 import { EPOCH_FLOOR_SECONDS, showsDrift } from '../../src/auth/recovery.js';
+import { Session, type TokenSource } from '../../src/auth/session.js';
 import { contextOf } from '../../src/client.js';
 import {
   type ApprovalCheck,
@@ -44,6 +45,41 @@ const device = (): FakeFetch =>
     .always('GET', '/api/auth/token', { body: vectorChallenge })
     .always('POST', '/api/auth/token', issueToken())
     .always('GET', /^\/api\/test\//, { body: {} });
+
+/**
+ * A fake device whose tokens die when `now()` reboots it: the test operation
+ * accepts only tokens issued since the last reboot and answers 401 otherwise.
+ */
+const rebootingDevice = (): { fake: FakeFetch; now: () => void; readonly refused: number } => {
+  let boot = 0;
+  let refused = 0;
+  const live = new Set<string>();
+  const fake = new FakeFetch()
+    .always('GET', '/api/auth/token', { body: vectorChallenge })
+    .always('POST', '/api/auth/token', (request) => {
+      const proof = claimsOf((request.json() as { auth: string }).auth);
+      // A boot claim keeps tokens of different boots distinct, as the per-boot session key does.
+      const token = fakeToken({ sub: 'U', scope: proof['scope'], exp: proof['exp'], iat: proof['iat'], boot });
+      live.add(token);
+      return { body: { token } };
+    })
+    .always('GET', /^\/api\/test\//, (request) => {
+      const bearer = (request.headers['authorization'] ?? '').replace(/^Bearer /, '');
+      if (live.has(bearer)) return { body: {} };
+      refused += 1;
+      return { status: 401 };
+    });
+  return {
+    fake,
+    now: () => {
+      boot += 1;
+      live.clear();
+    },
+    get refused() {
+      return refused;
+    },
+  };
+};
 
 let clock = v.iat * 1000;
 const newClient = (fake: FakeFetch, extra: Partial<HemClientOptions> = {}): HemClient =>
@@ -191,6 +227,61 @@ describe('a 401 on a set token', () => {
   });
 });
 
+describe('a 401 after a reboot', () => {
+  /** A Session over a fake source; `send` accepts only tokens issued since the last `reboot()`. */
+  const rebootSession = () => {
+    let boot = 0;
+    let serial = 0;
+    const live = new Set<string>();
+    const acquired: (readonly string[])[] = [];
+    const exp = (): number => Math.floor(clock / 1000) + 3600;
+    const source: TokenSource = {
+      acquire: (scopes) => {
+        acquired.push(scopes);
+        serial += 1;
+        const token = fakeToken({ sub: 'U', scope: scopes.length === 1 ? scopes[0] : scopes, exp: exp(), boot, serial });
+        live.add(token);
+        return Promise.resolve({ token });
+      },
+      discard: () => undefined,
+    };
+    const session = new Session(source, () => clock);
+    const send = (bearer: string): Promise<string> =>
+      live.has(bearer) ? Promise.resolve(bearer) : Promise.reject(new HemUnauthenticatedError('stale token', { status: 401 }));
+    const reboot = (): void => {
+      boot += 1;
+      live.clear();
+    };
+    /** Cache a token obtained outside the session (a redeemed approval). */
+    const store = (scope: string): void => {
+      const token = fakeToken({ sub: 'U', scope, exp: exp(), boot, stored: true });
+      live.add(token);
+      session.store(scope, { token });
+    };
+    return { session, send, reboot, acquired, store };
+  };
+
+  // verifies: REQ-AUTH-008
+  it('withToken obtains a new token for the rejected set, not an older cached set that also covers it', async () => {
+    const t = rebootSession();
+    await t.session.login(['keymgmt:list', 'keymgmt:gen']);
+    t.store('keymgmt:list');
+    t.reboot();
+    await expect(t.session.withToken('keymgmt:list', {}, t.send)).resolves.toBeTypeOf('string');
+    expect(t.acquired).toEqual([['keymgmt:list', 'keymgmt:gen'], ['keymgmt:list']]);
+  });
+
+  // verifies: REQ-AUTH-008, REQ-AUTH-030
+  it('withAnyToken with two dead cached tokens makes exactly one new acquisition and succeeds', async () => {
+    const t = rebootSession();
+    await t.session.login('keymgmt:search');
+    await t.session.login(`keymgmt:use:${KID_A}`);
+    t.reboot();
+    await expect(t.session.withAnyToken({}, t.send)).resolves.toBeTypeOf('string');
+    expect(t.acquired).toEqual([['keymgmt:search'], [`keymgmt:use:${KID_A}`], [`keymgmt:use:${KID_A}`]]);
+  });
+});
+
 describe('operations that accept any valid token', () => {
   // verifies: REQ-AUTH-030, REQ-SYS-037
   it('send a cached token of another scope and perform no login', async () => {
@@ -222,16 +313,29 @@ describe('operations that accept any valid token', () => {
     expect(bearers(fake)).toEqual(['keymgmt:list', 'keymgmt:list']);
   });
 
-  // verifies: REQ-AUTH-030
-  it('a 401 on the reused token drops it and the call is repeated once with the next token of the rule', async () => {
+  // verifies: REQ-AUTH-030, REQ-AUTH-008
+  it('a 401 on the reused token drops it, obtains a new token for its set and repeats the call once', async () => {
     const fake = device().on('GET', /^\/api\/test\//, { status: 401 }, { body: {} });
     const client = newClient(fake);
     await client.auth.login('keymgmt:search');
     await client.auth.login(`keymgmt:use:${KID_A}`);
     await call(client, ANY_TOKEN);
-    expect(bearers(fake)).toEqual([`keymgmt:use:${KID_A}`, 'keymgmt:search']);
-    expect(contextOf(client).tokens.has(`keymgmt:use:${KID_A}`)).toBe(false);
-    expect(logins(fake)).toHaveLength(2);
+    // The other cached token is not tried: it is from the same boot as the rejected one.
+    expect(bearers(fake)).toEqual([`keymgmt:use:${KID_A}`, `keymgmt:use:${KID_A}`]);
+    expect(logins(fake)).toEqual(['keymgmt:search', `keymgmt:use:${KID_A}`, `keymgmt:use:${KID_A}`]);
+  });
+
+  // verifies: REQ-AUTH-030, REQ-AUTH-008
+  it('after a reboot that killed two cached tokens one new acquisition serves the any-token call', async () => {
+    const reboot = rebootingDevice();
+    const client = newClient(reboot.fake);
+    await call(client, 'keymgmt:list');
+    await call(client, `keymgmt:use:${KID_A}`);
+    reboot.now();
+    await call(client, ANY_TOKEN);
+    expect(logins(reboot.fake)).toEqual(['keymgmt:list', `keymgmt:use:${KID_A}`, `keymgmt:use:${KID_A}`]);
+    expect(bearers(reboot.fake).slice(2)).toEqual([`keymgmt:use:${KID_A}`, `keymgmt:use:${KID_A}`]);
+    expect(reboot.refused).toBe(1);
   });
 
   // verifies: REQ-AUTH-030

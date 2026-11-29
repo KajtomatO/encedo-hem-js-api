@@ -250,7 +250,7 @@ export class Session implements TokenProvider {
       if (!is401(error)) throw error;
       // Tokens die when the device reboots; the 401 is how the client finds out. The set comes back with one login.
       this.#drop(entry);
-      entry = await this.#token(entry.scopes, options);
+      entry = await this.#renew(entry.scopes, options);
       try {
         return await this.#send(entry, send);
       } catch (retryError) {
@@ -264,8 +264,8 @@ export class Session implements TokenProvider {
   /**
    * Run `send` with any valid token: the most recently obtained usable one,
    * else a token for {@link ANY_TOKEN_LOGIN_SCOPE} through the normal
-   * acquisition. After a 401 that entry is dropped and the call repeated
-   * once under the same rule.
+   * acquisition. After a 401 that entry is dropped, a new token for its
+   * set is obtained (never another cached one) and the call repeated once.
    */
   // implements: REQ-AUTH-030, REQ-SYS-037
   async withAnyToken<T>(options: CallOptions, send: (bearer: string) => Promise<T>): Promise<T> {
@@ -275,7 +275,7 @@ export class Session implements TokenProvider {
     } catch (error) {
       if (!is401(error)) throw error;
       this.#drop(entry);
-      entry = await this.#anyToken(options);
+      entry = await this.#renew(entry.scopes, options);
       try {
         return await this.#send(entry, send);
       } catch (retryError) {
@@ -304,6 +304,19 @@ export class Session implements TokenProvider {
     if (this.#loggedOut) {
       throw new HemUnauthenticatedError('Logged out: the credential and all tokens were discarded', { operation: 'auth.login' });
     }
+  }
+
+  /**
+   * A new token for `values` after the device rejected one. No cached entry
+   * is used: a 401 on an unexpired token means the per-boot session key
+   * changed (reboot or remote lock, OAS 216-221), so every token cached
+   * before it is just as dead. An acquisition in flight is joined.
+   */
+  // implements: REQ-AUTH-008, REQ-AUTH-030
+  #renew(values: readonly string[], options: CallOptions): Promise<CacheEntry> {
+    this.#ensureLoggedIn();
+    if (!this.#source) throw new HemUnsupportedError('This client has no credentials for authenticated operations');
+    return waitFor(this.#shared(values, options), options.signal);
   }
 
   /** A usable entry covering `values`: a cached one unless within the renewal margin, else one acquisition. */
