@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 import { bytesToBase64 } from '../codec/base64.js';
-import { validateDescription, validateKid, validateLabel } from '../codec/validate.js';
+import { MAX_DESCRIPTION_BYTES, validateDescription, validateKid, validateLabel, validateOptionalBytes } from '../codec/validate.js';
 import { HemDeviceError, HemOperationFailedError, HemProtocolError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import {
@@ -167,7 +167,7 @@ export type DescriptionMatch = 'prefix' | 'suffix' | 'contains';
 
 /** Parameters of {@link KeysApi.search}. */
 export interface SearchKeysParams {
-  /** Bytes to look for, 1 to 64. */
+  /** Bytes to look for, 1 to 128 (OAS 11431-11434). */
   descr: Uint8Array;
   /** Where the bytes must appear in the description; default `contains`. */
   match?: DescriptionMatch | undefined;
@@ -248,13 +248,13 @@ function readPage(spec: OperationSpec, r: ResponseObject): KeyPage {
 
 /** Parameters of {@link KeysApi.create}. */
 export interface CreateKeyParams {
-  /** 1 to 32 printable ASCII characters. */
+  /** 1 to 64 printable ASCII characters. */
   label: string;
   /** Key type; `SHA*` types are HMAC keys. */
   type: KeyType;
   /** Usage of a `SECP*` key: `ECDH`, `ExDSA`, or `ECDH,ExDSA`; `ECDH` when omitted. Not sent for other types. */
   mode?: KeyMode | undefined;
-  /** Binary description, at most 64 bytes; searchable with `keys.search`. */
+  /** Binary description, 1 to 128 bytes; searchable with `keys.search`. Omit for none; an empty value is refused. */
   descr?: Uint8Array | undefined;
 }
 
@@ -262,15 +262,15 @@ export interface CreateKeyParams {
 export interface UpdateKeyParams {
   /** Key id, 32 hexadecimal characters. */
   kid: string;
-  /** New label, 1 to 32 printable ASCII characters; always required. */
+  /** New label, 1 to 64 printable ASCII characters; always required. */
   label: string;
-  /** New description, at most 64 bytes. An empty array clears the description. */
+  /** New description, at most 128 bytes. An empty array clears the description. */
   descr: Uint8Array;
 }
 
 /** Parameters of {@link KeysApi.import}. */
 export interface ImportKeyParams {
-  /** 1 to 32 printable ASCII characters. */
+  /** 1 to 64 printable ASCII characters. */
   label: string;
   /** The public key: compressed X9.63 for `SECP*` types, raw bytes for the others. */
   pubkey: Uint8Array;
@@ -278,7 +278,7 @@ export interface ImportKeyParams {
   type: ImportableKeyType;
   /** Usage of a `SECP*` key: `ECDH`, `ExDSA`, or `ECDH,ExDSA`; `ECDH` when omitted. Not sent for other types. */
   mode?: KeyMode | undefined;
-  /** Binary description, at most 64 bytes. */
+  /** Binary description, 1 to 128 bytes. Omit for none; an empty value is refused. */
   descr?: Uint8Array | undefined;
 }
 
@@ -286,7 +286,7 @@ export interface ImportKeyParams {
 export interface DeriveKeyParams {
   /** Stored private key capable of ECDH; the source of the derivation. */
   kid: string;
-  /** Label of the new key, 1 to 32 printable ASCII characters. */
+  /** Label of the new key, 1 to 64 printable ASCII characters. */
   label: string;
   /** Type of the new key: any creatable type except the post-quantum ones. */
   type: DerivableKeyType;
@@ -294,7 +294,7 @@ export interface DeriveKeyParams {
   peer: KeyPeer;
   /** Usage of a `SECP*` target: `ECDH`, `ExDSA`, or `ECDH,ExDSA`; `ECDH` when omitted. Not sent for other types. */
   mode?: KeyMode | undefined;
-  /** Binary description of the new key, at most 64 bytes. */
+  /** Binary description of the new key, 1 to 128 bytes. Omit for none; an empty value is refused. */
   descr?: Uint8Array | undefined;
 }
 
@@ -477,7 +477,8 @@ export class KeysApiImpl implements KeysApi {
     const body: Record<string, unknown> = { label, type: params.type };
     const mode = keyMode(params.type, params.mode);
     if (mode !== undefined) body['mode'] = mode;
-    if (params.descr !== undefined) body['descr'] = bytesToBase64(validateDescription(params.descr));
+    const descr = validateOptionalBytes(params.descr, 'descr', MAX_DESCRIPTION_BYTES);
+    if (descr !== undefined) body['descr'] = bytesToBase64(descr);
     const r = await invoke(this.#context, KEY_CREATE, { body }, options);
     return readKid(KEY_CREATE, r);
   }
@@ -527,7 +528,8 @@ export class KeysApiImpl implements KeysApi {
     const body: Record<string, unknown> = { label, pubkey: bytesToBase64(pubkey), type: params.type };
     const mode = keyMode(params.type, params.mode);
     if (mode !== undefined) body['mode'] = mode;
-    if (params.descr !== undefined) body['descr'] = bytesToBase64(validateDescription(params.descr));
+    const descr = validateOptionalBytes(params.descr, 'descr', MAX_DESCRIPTION_BYTES);
+    if (descr !== undefined) body['descr'] = bytesToBase64(descr);
     try {
       return readKid(KEY_IMPORT, await invoke(this.#context, KEY_IMPORT, { body }, options));
     } catch (error) {
@@ -548,7 +550,8 @@ export class KeysApiImpl implements KeysApi {
     const body: Record<string, unknown> = { kid, label, type: params.type, ...peerFields(params.peer) };
     const mode = keyMode(params.type, params.mode);
     if (mode !== undefined) body['mode'] = mode;
-    if (params.descr !== undefined) body['descr'] = bytesToBase64(validateDescription(params.descr));
+    const descr = validateOptionalBytes(params.descr, 'descr', MAX_DESCRIPTION_BYTES);
+    if (descr !== undefined) body['descr'] = bytesToBase64(descr);
     const derived = readKid(KEY_DERIVE, await invoke(this.#context, KEY_DERIVE, { body }, options));
     // Firmware 1.2.2 echoes the source key id for an unrecognised type without creating a key (ARCHITECTURE.md §6 quirk 4).
     if (derived === kid) {

@@ -7,6 +7,7 @@
  * @packageDocumentation
  */
 import { bytesToBase64 } from '../codec/base64.js';
+import { validateText } from '../codec/validate.js';
 import { HemAbortError, HemError, HemOperationFailedError, HemProtocolError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
 import type { CheckinRelay } from '../relay/checkin.js';
 import { type TlsRecoveryRelay, isTlsBundleObject } from '../relay/tls-recovery.js';
@@ -332,11 +333,11 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
  * rotation, TLS import, CSR) have their own calls and are refused here.
  */
 export interface ConfigUpdate {
-  /** Owner's user label, 1 to 32 characters (`user`). */
+  /** Owner's user label, 1 to 63 printable ASCII characters (`user`). */
   user?: string | undefined;
-  /** Owner's e-mail address. */
+  /** Owner's e-mail address, 1 to 63 printable ASCII characters (no format check). */
   email?: string | undefined;
-  /** Browser origin allow-list (`origin`), for example `*` or `https://app.example.com`. */
+  /** Browser origin allow-list (`origin`), 1 to 127 printable ASCII characters, for example `*` or `https://app.example.com`. */
   origin?: string | undefined;
   /** Trusted-time option (`trusted_ts`). */
   trustedTime?: boolean | undefined;
@@ -528,9 +529,10 @@ export interface TlsImportResult {
 export const TLS_BUNDLE_KEY_LENGTH = 113;
 
 const SETTING_FIELDS: Readonly<Record<keyof ConfigUpdate, { wire: string; check: (value: unknown, parameter: string) => void }>> = {
-  user: { wire: 'user', check: (v, p) => requireText(v, p, 1, 32) },
-  email: { wire: 'email', check: requireString },
-  origin: { wire: 'origin', check: requireString },
+  // implements: REQ-SYS-012, REQ-API-020 — 1..63 / 1..63 / 1..127 printable ASCII (OAS 10561-10577): a byte is a character.
+  user: { wire: 'user', check: (v, p) => validateText(v, p, { min: 1, max: 63, printable: true }) },
+  email: { wire: 'email', check: (v, p) => validateText(v, p, { min: 1, max: 63, printable: true }) },
+  origin: { wire: 'origin', check: (v, p) => validateText(v, p, { min: 1, max: 127, printable: true }) },
   trustedTime: { wire: 'trusted_ts', check: requireBoolean },
   trustedBackend: { wire: 'trusted_backend', check: requireBoolean },
   allowKeysearch: { wire: 'allow_keysearch', check: requireBoolean },
@@ -544,16 +546,6 @@ const SETTING_FIELDS: Readonly<Record<keyof ConfigUpdate, { wire: string; check:
 
 function invalid(parameter: string, problem: string): never {
   throw new HemValidationError(`Invalid ${parameter}: ${problem}`, { parameter });
-}
-
-function requireString(value: unknown, parameter: string): void {
-  if (typeof value !== 'string') invalid(parameter, 'must be a string');
-}
-
-function requireText(value: unknown, parameter: string, min: number, max: number): void {
-  requireString(value, parameter);
-  const length = (value as string).length;
-  if (length < min || length > max) invalid(parameter, `must be ${min} to ${max} characters long`);
 }
 
 function requireBoolean(value: unknown, parameter: string): void {

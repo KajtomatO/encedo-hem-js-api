@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 import { redact, type TokenProvider } from '../api/core.js';
-import { base64ToBytes } from '../codec/base64.js';
+import { base64UrlToBytes } from '../codec/base64.js';
 import { utf8Decode } from '../codec/utf8.js';
 import { HemAbortError, HemError, HemUnauthenticatedError, HemUnsupportedError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
@@ -56,7 +56,7 @@ function decodeClaims(token: string): Record<string, unknown> | undefined {
   const payload = token.split('.')[1];
   if (payload === undefined) return undefined;
   try {
-    const claims: unknown = JSON.parse(utf8Decode(base64ToBytes(payload)));
+    const claims: unknown = JSON.parse(utf8Decode(base64UrlToBytes(payload)));
     return typeof claims === 'object' && claims !== null && !Array.isArray(claims) ? (claims as Record<string, unknown>) : undefined;
   } catch {
     return undefined;

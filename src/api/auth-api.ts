@@ -13,6 +13,7 @@ import type { ClockRecovery } from '../auth/recovery.js';
 import type { ApprovalRelay } from '../relay/approval.js';
 import type { Role, Session, SessionInfo } from '../auth/session.js';
 import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
+import { validateBase64, validateText } from '../codec/validate.js';
 import { HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { AUTH_EXT_INIT, AUTH_EXT_MAC, AUTH_EXT_REQUEST, AUTH_EXT_VALIDATE, AUTH_INIT, AUTH_INIT_CHALLENGE, AUTH_USERKEY_ROTATE, redeemReply } from './auth.js';
@@ -181,15 +182,20 @@ function validate32(value: unknown, parameter: string): string {
   return bytesToBase64(value);
 }
 
+/** Largest approval-request context, in bytes of UTF-8 (OAS 1318-1323, 9855-9863). */
+const MAX_REQUEST_CTX_BYTES = 64;
+/** Largest approval note, in bytes of UTF-8 (OAS 1324-1326, 9864-9872). */
+const MAX_REQUEST_NOTE_BYTES = 128;
+
 /** Parameters of {@link AuthApi.requestApproval}. */
 export interface ApprovalRequestParams {
-  /** Key provided by the approval relay, base64 of 32 bytes. */
+  /** Key provided by the approval relay: canonical padded standard base64 of 32 bytes (forwarded as given, so a URL-safe or unpadded form is refused). */
   epk: string;
   /** Scope to ask the paired apps to approve, at most 1023 characters. */
   scope: string;
-  /** Context copied into the request, 1 to 64 characters. */
+  /** Context copied into the request, 1 to 64 bytes as UTF-8. */
   ctx?: string | undefined;
-  /** Note shown to the approver, 1 to 128 characters. */
+  /** Note shown to the approver, 1 to 128 bytes as UTF-8. */
   note?: string | undefined;
 }
 
@@ -540,18 +546,12 @@ export class AuthApiImpl implements AuthApi {
 
   // implements: REQ-AUTH-014
   async requestApproval(params: ApprovalRequestParams, options: CallOptions = {}): Promise<ApprovalRequest> {
-    let epkBytes: Uint8Array | undefined;
-    try {
-      epkBytes = base64ToBytes(String(params?.epk));
-    } catch {
-      epkBytes = undefined;
-    }
-    if (typeof params?.epk !== 'string' || epkBytes?.length !== 32) {
-      throw new HemValidationError('Invalid epk: must be base64 of 32 bytes', { parameter: 'epk' });
-    }
-    const body: Record<string, unknown> = { epk: params.epk, scope: checkLength(params.scope, 'scope', 1, 1023) };
-    if (params.ctx !== undefined) body['ctx'] = checkLength(params.ctx, 'ctx', 1, 64);
-    if (params.note !== undefined) body['note'] = checkLength(params.note, 'note', 1, 128);
+    // implements: REQ-API-018 — the relay's key is forwarded as given, so it must already be strict base64 (OAS 362-366, 9848-9852).
+    const epk = validateBase64(params?.epk, 'epk', { bytes: 32 });
+    const body: Record<string, unknown> = { epk, scope: checkLength(params.scope, 'scope', 1, 1023) };
+    // implements: REQ-API-020 — ctx and note are limited in UTF-8 bytes (OAS 1318-1326).
+    if (params.ctx !== undefined) body['ctx'] = validateText(params.ctx, 'ctx', { min: 1, max: MAX_REQUEST_CTX_BYTES });
+    if (params.note !== undefined) body['note'] = validateText(params.note, 'note', { min: 1, max: MAX_REQUEST_NOTE_BYTES });
     const spec = AUTH_EXT_REQUEST;
     const r = await this.#recovery.once(
       () => invoke(this.#context, spec, { body }, options),

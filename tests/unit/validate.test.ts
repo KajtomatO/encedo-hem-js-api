@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_DESCRIPTION_BYTES,
+  MAX_JSON_DEPTH,
+  MAX_JSON_TOKENS,
+  MAX_LABEL_LENGTH,
+  validateBase64,
   validateBodySize,
   validateDescription,
   validateKid,
   validateLabel,
   validateMessage,
+  validateOptionalBytes,
+  validateText,
 } from '../../src/codec/validate.js';
 import { HemValidationError } from '../../src/errors.js';
 
@@ -44,16 +51,19 @@ describe('key id', () => {
 
 describe('label', () => {
   // verifies: REQ-API-005
-  it('accepts 1 to 32 printable ASCII characters, unchanged', () => {
+  it('accepts 1 to 64 printable ASCII characters, unchanged (OAS 11397-11404)', () => {
+    expect(MAX_LABEL_LENGTH).toBe(64);
     expect(validateLabel('a')).toBe('a');
-    const longest = ' !"#$%&\'()*+,-./0123456789:;<=>?'.slice(0, 32);
-    expect(longest).toHaveLength(32);
+    const printable = Array.from({ length: 0x7f - 0x20 }, (_, i) => String.fromCharCode(0x20 + i)).join('');
+    const longest = printable.slice(0, 64);
+    expect(longest).toHaveLength(64);
     expect(validateLabel(longest)).toBe(longest);
+    expect(validateLabel(printable.slice(31))).toBe(printable.slice(31));
     expect(validateLabel('~ root key ~')).toBe('~ root key ~');
   });
 
   // verifies: REQ-API-005
-  it.each(['', 'x'.repeat(33), 'tab\there', 'line\nbreak', 'zażółć', 'del\x7f', 7])('rejects %j naming the parameter', (label) => {
+  it.each(['', 'x'.repeat(65), 'tab\there', 'line\nbreak', 'zażółć', 'del\x7f', 7])('rejects %j naming the parameter', (label) => {
     const error = validationError(() => validateLabel(label));
     expect(error.parameter).toBe('label');
   });
@@ -61,11 +71,13 @@ describe('label', () => {
 
 describe('description', () => {
   // verifies: REQ-API-005
-  it('accepts up to 64 bytes, unchanged, and rejects 65', () => {
-    const exact = bytes(64);
+  it('accepts up to 128 bytes, unchanged, and rejects 129 (OAS 11406-11415)', () => {
+    expect(MAX_DESCRIPTION_BYTES).toBe(128);
+    const exact = bytes(128);
     expect(validateDescription(exact)).toBe(exact);
+    // Empty is the key update's removal (OAS 478-480); optional descriptions use validateOptionalBytes.
     expect(validateDescription(new Uint8Array())).toEqual(new Uint8Array());
-    expect(validationError(() => validateDescription(bytes(65))).parameter).toBe('descr');
+    expect(validationError(() => validateDescription(bytes(129))).parameter).toBe('descr');
   });
 
   // verifies: REQ-API-005
@@ -93,6 +105,81 @@ describe('message', () => {
   });
 });
 
+describe('text limited in bytes', () => {
+  // verifies: REQ-API-020
+  it('counts UTF-8 bytes, not UTF-16 code units: multi-byte characters at the limit pass, one byte more fails', () => {
+    expect(validateText('x'.repeat(64), 'ctx', { min: 1, max: 64 })).toHaveLength(64);
+    // Two-, three- and four-byte characters filling exactly 64 bytes.
+    for (const text of ['é'.repeat(32), '€'.repeat(21) + 'x', '😀'.repeat(16)]) {
+      expect(validateText(text, 'ctx', { min: 1, max: 64 })).toBe(text);
+      const error = validationError(() => validateText(`${text}x`, 'ctx', { min: 1, max: 64 }));
+      expect(error.parameter).toBe('ctx');
+      expect(error.message).toContain('65');
+    }
+    // 33 UTF-16 code units, 66 bytes: a .length check would let it through.
+    expect('😀'.repeat(16).length).toBe(32);
+    expect(validationError(() => validateText('é'.repeat(33), 'ctx', { min: 1, max: 64 })).message).toMatch(/bytes/);
+  });
+
+  // verifies: REQ-API-020
+  it('refuses the empty string and a non-string', () => {
+    expect(validationError(() => validateText('', 'note', { min: 1, max: 128 })).parameter).toBe('note');
+    expect(validationError(() => validateText(7, 'note', { min: 1, max: 128 })).parameter).toBe('note');
+  });
+
+  // verifies: REQ-API-020, REQ-SYS-012
+  it('with printable: only 0x20..0x7E, so a byte is a character', () => {
+    expect(validateText(' ~', 'user', { min: 1, max: 63, printable: true })).toBe(' ~');
+    expect(validateText('x'.repeat(63), 'user', { min: 1, max: 63, printable: true })).toHaveLength(63);
+    for (const bad of ['x'.repeat(64), '', 'é', 'a\tb', '\x7f']) {
+      expect(validationError(() => validateText(bad, 'user', { min: 1, max: 63, printable: true })).parameter).toBe('user');
+    }
+  });
+});
+
+describe('optional binary', () => {
+  // verifies: REQ-API-019
+  it('passes undefined through, refuses an empty array naming the parameter, and checks the maximum', () => {
+    expect(validateOptionalBytes(undefined, 'aad')).toBeUndefined();
+    const one = bytes(1);
+    expect(validateOptionalBytes(one, 'aad')).toBe(one);
+    const error = validationError(() => validateOptionalBytes(new Uint8Array(), 'aad'));
+    expect(error.parameter).toBe('aad');
+    expect(error.message).toMatch(/empty.*omit/);
+    expect(validateOptionalBytes(bytes(64), 'ctx', 64)).toHaveLength(64);
+    expect(validationError(() => validateOptionalBytes(bytes(65), 'ctx', 64)).parameter).toBe('ctx');
+    expect(validationError(() => validateOptionalBytes('AQ==', 'ctx')).parameter).toBe('ctx');
+    expect(validationError(() => validateOptionalBytes(null, 'ctx')).parameter).toBe('ctx');
+  });
+});
+
+describe('base64 forwarded to the device', () => {
+  const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(0xfb)));
+
+  // verifies: REQ-API-018
+  it('accepts canonical padded standard base64 unchanged, with the decoded length checked when given', () => {
+    expect(validateBase64(key, 'epk', { bytes: 32 })).toBe(key);
+    expect(validateBase64('Zg==', 'epk')).toBe('Zg==');
+    expect(validationError(() => validateBase64('Zg==', 'epk', { bytes: 32 })).message).toContain('32 bytes');
+  });
+
+  // verifies: REQ-API-018
+  it.each([
+    ['URL-safe alphabet', key.replace(/\+/g, '-').replace(/\//g, '_')],
+    ['missing padding', key.slice(0, -1)],
+    ['misplaced padding', `${key.slice(0, 4)}=${key.slice(5)}`],
+    ['non-zero unused bits', `${key.slice(0, -2)}t=`],
+    ['a line break', `${key.slice(0, 20)}\n${key.slice(20)}`],
+    ['a space', ` ${key.slice(1)}`],
+    ['the empty string', ''],
+    ['a non-string', 42],
+  ])('refuses %s naming the parameter', (_, value) => {
+    const error = validationError(() => validateBase64(value, 'epk', { bytes: 32 }));
+    expect(error.parameter).toBe('epk');
+    expect(error.message).not.toContain(String(value).slice(0, 12) || '\u0000');
+  });
+});
+
 describe('body size', () => {
   // verifies: REQ-API-005
   it('accepts a 7300-byte body and rejects 7301 bytes, counting UTF-8 bytes', () => {
@@ -104,6 +191,48 @@ describe('body size', () => {
     // 3650 two-byte characters are 7300 bytes; one more ASCII byte is over.
     expect(validateBodySize('é'.repeat(3650))).toHaveLength(3650);
     expect(validationError(() => validateBodySize(`${'é'.repeat(3650)}x`)).message).toContain('7301 bytes');
+  });
+});
+
+describe('body structure', () => {
+  // `{"a":[0,0,...]}` with n - 2 elements: `{`, `:`, `[` and n - 3 commas, n tokens.
+  const withTokens = (n: number): string => `{"a":[${new Array(n - 2).fill(0).join(',')}]}`;
+  const nested = (levels: number): string => '['.repeat(levels) + ']'.repeat(levels);
+
+  // verifies: REQ-API-005
+  it('accepts 128 structural tokens outside strings and refuses 129 (OAS 105)', () => {
+    expect(MAX_JSON_TOKENS).toBe(128);
+    expect(validateBodySize(withTokens(128))).toBe(withTokens(128));
+    const error = validationError(() => validateBodySize(withTokens(129)));
+    expect(error.parameter).toBe('body');
+    expect(error.message).toContain('129 structural JSON tokens');
+  });
+
+  // verifies: REQ-API-005
+  it('does not count structural characters inside strings, escaped quotes included', () => {
+    const text = JSON.stringify({ a: '{[,:]}'.repeat(200), b: 'say "hi", {x: [1,2]}' });
+    expect(validateBodySize(text)).toBe(text);
+    // An escaped backslash ends before the closing quote: `{"a":"\\","b":[0,...]}` has `{ : , : [` and N - 1 commas.
+    const after = (n: number): string => JSON.stringify({ a: '\\', b: new Array(n).fill(0) });
+    expect(validateBodySize(after(124))).toBe(after(124));
+    expect(validationError(() => validateBodySize(after(125))).message).toContain('129 structural JSON tokens');
+  });
+
+  // verifies: REQ-API-005
+  it('accepts 8 levels of nesting and refuses 9 (OAS 106)', () => {
+    expect(MAX_JSON_DEPTH).toBe(8);
+    expect(validateBodySize(nested(8))).toBe(nested(8));
+    expect(validateBodySize(JSON.stringify({ a: { b: { c: { d: { e: { f: { g: [1] } } } } } } }))).toBeTruthy();
+    const error = validationError(() => validateBodySize(nested(9)));
+    expect(error.parameter).toBe('body');
+    expect(error.message).toContain('9 levels');
+    expect(validationError(() => validateBodySize(JSON.stringify({ a: { b: { c: { d: { e: { f: { g: { h: [1] } } } } } } } }))).parameter).toBe('body');
+  });
+
+  // verifies: REQ-API-005
+  it('depth counts the deepest point, not the total of siblings', () => {
+    const siblings = `[${new Array(10).fill(nested(7)).join(',')}]`;
+    expect(validateBodySize(siblings)).toBe(siblings);
   });
 });
 

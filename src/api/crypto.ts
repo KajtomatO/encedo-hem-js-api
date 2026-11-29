@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 import { bytesToBase64 } from '../codec/base64.js';
-import { validateKid, validateMessage } from '../codec/validate.js';
+import { validateKid, validateMessage, validateOptionalBytes } from '../codec/validate.js';
 import { HemValidationError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { type BindingContext, type OperationSpec, invoke, optional, readBase64, readString } from './core.js';
@@ -187,7 +187,7 @@ export const MAX_HKDF_CONTEXT_BYTES = 64;
 export interface AgreedKeyParams {
   /** The peer public key; its presence selects the agreed-key mode. */
   peer?: KeyPeer | undefined;
-  /** HKDF context suffix, at most 64 bytes; cipher and wrap operations in the agreed-key mode only. */
+  /** HKDF context suffix, 1 to 64 bytes; cipher and wrap operations in the agreed-key mode only. Omit for none; an empty value is refused. */
   ctx?: Uint8Array | undefined;
 }
 
@@ -212,10 +212,8 @@ function addAgreedKey(body: Record<string, unknown>, params: AgreedKeyParams, hk
   Object.assign(body, peerFields(params.peer));
   if (params.ctx !== undefined) {
     if (!hkdf) throw new HemValidationError('Invalid ctx: HMAC has no HKDF context', { parameter: 'ctx' });
-    if (!(params.ctx instanceof Uint8Array) || params.ctx.length > MAX_HKDF_CONTEXT_BYTES) {
-      throw new HemValidationError(`Invalid ctx: must be at most ${MAX_HKDF_CONTEXT_BYTES} bytes`, { parameter: 'ctx' });
-    }
-    body['ctx'] = bytesToBase64(params.ctx);
+    // implements: REQ-API-019 — a present but empty HKDF context is 400 (OAS 11662-11670).
+    body['ctx'] = bytesToBase64(validateOptionalBytes(params.ctx, 'ctx', MAX_HKDF_CONTEXT_BYTES) as Uint8Array);
   }
   return true;
 }
@@ -269,7 +267,7 @@ export interface MldsaSignParams {
   kid: string;
   /** Message, 1 to 2048 bytes. */
   msg: Uint8Array;
-  /** Context, at most 255 bytes; the same context must be given at verification. */
+  /** Context, 1 to 255 bytes; the same context must be given at verification. Omit for none; an empty value is refused. */
   ctx?: Uint8Array | undefined;
 }
 
@@ -289,12 +287,10 @@ export interface MldsaVerifyParams extends MldsaSignParams {
 
 const MLKEM_CIPHERTEXT_SIZES: readonly number[] = Object.values(MLKEM_CIPHERTEXT_BYTES);
 
+// implements: REQ-API-019 — a present but empty ML-DSA context is 400 (OAS 12726-12732).
 function addPqcContext(body: Record<string, unknown>, ctx: unknown): void {
-  if (ctx === undefined) return;
-  if (!(ctx instanceof Uint8Array) || ctx.length > MAX_CONTEXT_BYTES) {
-    throw new HemValidationError(`Invalid ctx: must be at most ${MAX_CONTEXT_BYTES} bytes`, { parameter: 'ctx' });
-  }
-  body['ctx'] = bytesToBase64(ctx);
+  const bytes = validateOptionalBytes(ctx, 'ctx', MAX_CONTEXT_BYTES);
+  if (bytes !== undefined) body['ctx'] = bytesToBase64(bytes);
 }
 
 /** AES block size; also the IV, nonce and GCM tag size the device uses. */
@@ -391,7 +387,7 @@ export interface EcdhParams {
 export interface WrapParams {
   /** The peer public key; its presence selects the agreed-key mode (see {@link AgreedKeyParams}). */
   peer?: KeyPeer | undefined;
-  /** HKDF context suffix, at most 64 bytes; agreed-key mode only. */
+  /** HKDF context suffix, 1 to 64 bytes; agreed-key mode only. Omit for none; an empty value is refused. */
   ctx?: Uint8Array | undefined;
   /** Stored AES key used as the key-encryption key. In the agreed-key mode, the stored ECDH private key. */
   kid: string;
@@ -427,7 +423,7 @@ export interface SignParams {
   msg: Uint8Array;
   /** Algorithm; it must match the key's curve. */
   alg: SignatureAlgorithm;
-  /** Context, at most 255 bytes; only with `Ed25519ph`, `Ed25519ctx`, `Ed448` and `Ed448ph`. */
+  /** Context, 1 to 255 bytes; only with `Ed25519ph`, `Ed25519ctx`, `Ed448` and `Ed448ph`. Omit for none; an empty value is refused. */
   ctx?: Uint8Array | undefined;
 }
 
@@ -441,7 +437,7 @@ export interface VerifyParams extends SignParams {
 export interface EncryptParams {
   /** The peer public key; its presence selects the agreed-key mode (see {@link AgreedKeyParams}). */
   peer?: KeyPeer | undefined;
-  /** HKDF context suffix, at most 64 bytes; agreed-key mode only. */
+  /** HKDF context suffix, 1 to 64 bytes; agreed-key mode only. Omit for none; an empty value is refused. */
   ctx?: Uint8Array | undefined;
   /** Stored AES key whose size matches `alg`. In the agreed-key mode, the stored ECDH private key. */
   kid: string;
@@ -449,7 +445,7 @@ export interface EncryptParams {
   msg: Uint8Array;
   /** Key size and mode. */
   alg: CipherAlgorithm;
-  /** Additional authenticated data; GCM only. */
+  /** Additional authenticated data; GCM only. Omit for none; an empty value is refused. */
   aad?: Uint8Array | undefined;
 }
 
@@ -466,7 +462,7 @@ export interface EncryptResult {
 export interface DecryptParams {
   /** The peer public key; its presence selects the agreed-key mode (see {@link AgreedKeyParams}). */
   peer?: KeyPeer | undefined;
-  /** HKDF context suffix, at most 64 bytes; agreed-key mode only. */
+  /** HKDF context suffix, 1 to 64 bytes; agreed-key mode only. Omit for none; an empty value is refused. */
   ctx?: Uint8Array | undefined;
   /** Stored AES key whose size matches `alg`. In the agreed-key mode, the stored ECDH private key. */
   kid: string;
@@ -478,7 +474,7 @@ export interface DecryptParams {
   iv?: Uint8Array | undefined;
   /** The 16-byte authentication tag returned by encryption; required for GCM. */
   tag?: Uint8Array | undefined;
-  /** The additional authenticated data given to encryption; GCM only. */
+  /** The additional authenticated data given to encryption; GCM only. Omit for none; an empty value is refused. */
   aad?: Uint8Array | undefined;
 }
 
@@ -495,8 +491,8 @@ function requireExactBytes(value: unknown, parameter: string, length: number): U
 function addAad(body: Record<string, unknown>, aad: unknown, mode: CipherMode): void {
   if (aad === undefined) return;
   if (mode !== 'GCM') throw new HemValidationError('Invalid aad: additional authenticated data applies to GCM only', { parameter: 'aad' });
-  if (!(aad instanceof Uint8Array)) throw new HemValidationError('Invalid aad: must be a Uint8Array', { parameter: 'aad' });
-  body['aad'] = bytesToBase64(aad);
+  // implements: REQ-API-019 — a present but empty aad is 400 (OAS 12045-12051).
+  body['aad'] = bytesToBase64(validateOptionalBytes(aad, 'aad') as Uint8Array);
 }
 
 function signBody(params: SignParams): { kid: string; body: Record<string, unknown> } {
@@ -507,13 +503,12 @@ function signBody(params: SignParams): { kid: string; body: Record<string, unkno
   }
   const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg), alg: params.alg };
   if (params.ctx !== undefined) {
-    if (!(params.ctx instanceof Uint8Array) || params.ctx.length > MAX_CONTEXT_BYTES) {
-      throw new HemValidationError(`Invalid ctx: must be at most ${MAX_CONTEXT_BYTES} bytes`, { parameter: 'ctx' });
-    }
+    // implements: REQ-API-019 — a present but empty RFC 8032 context is 400 (OAS 11928-11935).
+    const ctx = validateOptionalBytes(params.ctx, 'ctx', MAX_CONTEXT_BYTES) as Uint8Array;
     if (!CONTEXT_ALGORITHMS.includes(params.alg)) {
       throw new HemValidationError(`Invalid ctx: ${params.alg} takes no context; use ${CONTEXT_ALGORITHMS.join(', ')}`, { parameter: 'ctx' });
     }
-    body['ctx'] = bytesToBase64(params.ctx);
+    body['ctx'] = bytesToBase64(ctx);
   }
   return { kid, body };
 }

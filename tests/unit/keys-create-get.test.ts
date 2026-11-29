@@ -60,16 +60,17 @@ describe('keys.create', () => {
     expect(operationRequests(fake)[0]?.json()).toEqual({ label: 'k', type: 'SECP521R1', mode: 'ExDSA' });
   });
 
-  // verifies: REQ-KEY-001, REQ-API-005
+  // verifies: REQ-KEY-001, REQ-API-005, REQ-API-019
   it.each([
     [{ label: 'k', type: 'AES512' }, 'type'],
     [{ label: 'k', type: 'aes256' }, 'type'],
     [{ label: 'k', type: 'SECP256R1', mode: 'ExDSA,ECDH' }, 'mode'],
     [{ label: 'k', type: 'SECP256R1', mode: 'ecdh' }, 'mode'],
     [{ label: '', type: 'AES256' }, 'label'],
-    [{ label: 'x'.repeat(33), type: 'AES256' }, 'label'],
+    [{ label: 'x'.repeat(65), type: 'AES256' }, 'label'],
     [{ label: 'naïve', type: 'AES256' }, 'label'],
-    [{ label: 'k', type: 'AES256', descr: new Uint8Array(65) }, 'descr'],
+    [{ label: 'k', type: 'AES256', descr: new Uint8Array(129) }, 'descr'],
+    [{ label: 'k', type: 'AES256', descr: new Uint8Array(0) }, 'descr'],
   ])('rejects %j with HemValidationError naming %s, without any request', async (params, parameter) => {
     const fake = loginDevice();
     const error = await loggedInClient(fake).keys.create(params as { label: string; type: KeyType }).catch((e: unknown) => e);
@@ -79,10 +80,19 @@ describe('keys.create', () => {
   });
 
   // verifies: REQ-API-005
-  it('accepts a 32-character label and a 64-byte description', async () => {
+  it('accepts a 64-character label and a 128-byte description', async () => {
     const fake = loginDevice().on('POST', '/api/keymgmt/create', { body: { kid: KID } });
-    await loggedInClient(fake).keys.create({ label: 'L'.repeat(32), type: 'AES256', descr: new Uint8Array(64) });
+    await loggedInClient(fake).keys.create({ label: 'L'.repeat(64), type: 'AES256', descr: new Uint8Array(128) });
     expect(operationRequests(fake)).toHaveLength(1);
+  });
+
+  // verifies: REQ-API-019
+  it('refuses an empty description naming it, with no request: omitting it is the way to say none', async () => {
+    const fake = loginDevice();
+    const error = await loggedInClient(fake).keys.create({ label: 'k', type: 'AES256', descr: new Uint8Array(0) }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).message).toMatch(/descr.*empty.*omit/);
+    expect(fake.requests).toHaveLength(0);
   });
 
   it('rejects a reply without a valid key id', async () => {

@@ -4,7 +4,7 @@
  *
  * @packageDocumentation
  */
-import { base64ToBytes } from '../codec/base64.js';
+import { base64UrlToBytes } from '../codec/base64.js';
 import { utf8Decode } from '../codec/utf8.js';
 import {
   HemAbortError,
@@ -40,9 +40,9 @@ export interface PendingApproval {
 
 /** Context and note shown to the approver. */
 export interface ApprovalDetails {
-  /** Context copied into the request, 1 to 64 characters. */
+  /** Context copied into the request, 1 to 64 bytes as UTF-8. */
   ctx?: string | undefined;
-  /** Note shown to the approver, 1 to 128 characters. */
+  /** Note shown to the approver, 1 to 128 bytes as UTF-8. */
   note?: string | undefined;
 }
 
@@ -69,7 +69,7 @@ export function jwtIat(jwt: string): number | undefined {
   const payload = jwt.split('.')[1];
   if (payload === undefined || payload === '') return undefined;
   try {
-    const claims = JSON.parse(utf8Decode(base64ToBytes(payload))) as { iat?: unknown };
+    const claims = JSON.parse(utf8Decode(base64UrlToBytes(payload))) as { iat?: unknown };
     return typeof claims.iat === 'number' && Number.isFinite(claims.iat) ? claims.iat : undefined;
   } catch {
     return undefined;

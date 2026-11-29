@@ -2,6 +2,7 @@
 // so a new operation without an entry in the sample table fails the coverage check.
 import { describe, expect, it } from 'vitest';
 import { ALL_OPERATIONS } from '../../src/api/operations.js';
+import { strictBase64ToBytes } from '../../src/codec/base64.js';
 import { type HemClient, type HemClientOptions, HemProtocolError, HemTlsRequiredError, HemUnauthenticatedError, HemValidationError } from '../../src/index.js';
 import { loggedInClient, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch, type RecordedRequest } from '../support/fake-fetch.js';
@@ -22,6 +23,8 @@ const CONFIG_RESULT = {
   spk: new Uint8Array(32).fill(1), nonce: Uint8Array.from([4]),
 };
 const EPK = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
+/** Base64 of 32 bytes using `+` and `/`, so the URL-safe form differs. */
+const EPK_SPECIAL = btoa(String.fromCharCode(...new Uint8Array(32).fill(0xfb)));
 const APP_TOKEN = fakeToken({ sub: 'YXBw', exp: v.iat + 900 });
 const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0 };
 /** The cloud bundle the fake TLS-recovery relay returns; it must reach the device verbatim. */
@@ -629,6 +632,85 @@ describe('plain HTTP', () => {
   });
 });
 
+// Request-body fields that carry base64 (strict on firmware 1.3.1, OAS 362-366), and the
+// fields that carry text or an opaque token. Every string field a binding sends must be in
+// one of the two lists, so a new field has to be classified here.
+const BASE64_FIELDS = new Set(['msg', 'descr', 'pubkey', 'ctx', 'aad', 'iv', 'tag', 'mac', 'sign', 'epk', 'pid', 'ct', 'crt', 'emp', 'userkey', 'userkey_hmac', 'userkey_nonce']);
+const TEXT_FIELDS = new Set(['kid', 'ext_kid', 'label', 'type', 'mode', 'alg', 'scope', 'auth', 'init', 'authreply', 'reply', 'origin', 'user', 'email', 'genuine', 'key']);
+/** Fields whose name is reused for text by one endpoint. */
+const TEXT_BY_PATH: Record<string, readonly string[]> = { '/api/auth/ext/request': ['ctx', 'note'] };
+/** Values relayed unchanged from the Encedo backend (REQ-API-018): the check-in reply and the TLS-recovery bundle. */
+const RELAYED = new Set(['system.postCheckin /api/system/checkin', 'system.recoverTls /api/system/config']);
+
+/** Extra calls that put the optional base64 fields into the bodies. */
+const OPTIONAL_FIELD_RUNS: ((client: HemClient) => Promise<unknown>)[] = [
+  (c) => c.keys.create({ label: 'k', type: 'AES256', descr: Uint8Array.from([1, 2, 3, 4, 5]) }),
+  (c) => c.keys.import({ label: 'k', pubkey: Uint8Array.from([2, 3]), type: 'ED25519', descr: Uint8Array.from([0xfb, 0xff]) }),
+  (c) => c.keys.search({ descr: Uint8Array.from([0xfb]), match: 'suffix' }),
+  (c) => c.crypto.encrypt({ kid: KID, msg: Uint8Array.from([0xff]), alg: 'AES256-GCM', aad: Uint8Array.from([0xfe]), peer: { pubkey: Uint8Array.from([0xfb, 0xef]) }, ctx: Uint8Array.from([1]) }),
+  (c) => c.crypto.sign({ kid: KID, msg: Uint8Array.from([1, 2]), alg: 'Ed448', ctx: Uint8Array.from([0xff, 0xfe]) }),
+  (c) => c.crypto.mldsaSign({ kid: KID, msg: Uint8Array.from([1]), ctx: Uint8Array.from([3]) }),
+  (c) => c.crypto.wrap({ kid: KID, msg: new Uint8Array(16).fill(0xff), iv: new Uint8Array(8).fill(0xfb) }),
+  (c) => c.system.importTls({ emp: Uint8Array.from([1]), key: `${'k'.repeat(24)}.${'k'.repeat(88)}`, crt: Uint8Array.from([0xfb]) }),
+  (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: 'c', note: 'n' }),
+];
+
+/** Every string field of a JSON body, with its name, recursing into objects. */
+function stringFields(value: unknown, out: [string, string][] = []): [string, string][] {
+  if (typeof value !== 'object' || value === null) return out;
+  for (const [name, field] of Object.entries(value)) {
+    if (typeof field === 'string') out.push([name, field]);
+    else stringFields(field, out);
+  }
+  return out;
+}
+
+/** The base64 fields of the recorded JSON bodies that the strict decoder refuses, and the unclassified fields. */
+function base64Problems(fake: FakeFetch): string[] {
+  const problems: string[] = [];
+  for (const request of fake.requests) {
+    if (request.body === undefined || request.headers['content-type'] !== 'application/json') continue;
+    for (const [name, text] of stringFields(request.json())) {
+      if (TEXT_BY_PATH[request.path]?.includes(name)) continue;
+      if (BASE64_FIELDS.has(name)) {
+        const encoded = request.path === '/api/keymgmt/search' && name === 'descr' ? text.replace(/^\^|\$$/g, '') : text;
+        if (strictBase64ToBytes(encoded) === undefined) problems.push(`${request.path} ${name}: not strict base64`);
+      } else if (!TEXT_FIELDS.has(name)) problems.push(`${request.path} ${name}: field not classified`);
+    }
+  }
+  return problems;
+}
+
+describe('base64 in request bodies', () => {
+  // verifies: REQ-API-018
+  it.each(operations.filter((o) => !RELAYED.has(o.key)))('$key sends only strict base64', async ({ key }) => {
+    const fake = device();
+    await (samples[key] as Sample).run(conformanceClient(fake));
+    expect(base64Problems(fake)).toEqual([]);
+  });
+
+  // verifies: REQ-API-018
+  it('the optional base64 fields are strict base64 too', async () => {
+    const fake = device();
+    const client = conformanceClient(fake);
+    for (const run of OPTIONAL_FIELD_RUNS) await run(client);
+    expect(base64Problems(fake)).toEqual([]);
+    const sent = new Set(fake.requests.flatMap((r) => (r.body !== undefined && r.headers['content-type'] === 'application/json' ? stringFields(r.json()).map(([name]) => name) : [])));
+    for (const name of ['descr', 'aad', 'ctx', 'iv', 'emp', 'crt', 'pubkey', 'msg', 'epk']) expect(sent, name).toContain(name);
+  });
+
+  // verifies: REQ-API-018
+  it('a relay epk in a non-canonical form never reaches the device', async () => {
+    for (const epk of [EPK.slice(0, -1), `${EPK.slice(0, -2)}F=`, EPK_SPECIAL.replace(/\+/g, '-').replace(/\//g, '_'), ` ${EPK.slice(1)}`]) {
+      const fake = device();
+      const error = await conformanceClient(fake).auth.requestApproval({ epk, scope: 'keymgmt:list' }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(HemValidationError);
+      expect((error as HemValidationError).parameter).toBe('epk');
+      expect(fake.requests).toHaveLength(0);
+    }
+  });
+});
+
 interface Limit {
   name: string;
   /** The parameter named by the validation error. */
@@ -652,17 +734,21 @@ const LIMITS: Limit[] = [
   { name: 'kid: hex only', parameter: 'kid', atLimit: (c) => c.crypto.hmac({ kid: KID, msg: bytes(1) }), pastLimit: (c) => c.crypto.hmac({ kid: `g${KID.slice(1)}`, msg: bytes(1) }) },
   { name: 'delete kid: 32 hex characters, not 33', parameter: 'kid', atLimit: (c) => c.keys.delete(KID), pastLimit: (c) => c.keys.delete(`${KID}0`) },
   { name: 'label: 1 character, not 0', parameter: 'label', atLimit: (c) => c.keys.create({ label: 'k', type: 'AES256' }), pastLimit: (c) => c.keys.create({ label: '', type: 'AES256' }) },
-  { name: 'label: 32 characters, not 33', parameter: 'label', atLimit: (c) => c.keys.create({ label: chars(32), type: 'AES256' }), pastLimit: (c) => c.keys.create({ label: chars(33), type: 'AES256' }) },
+  { name: 'label: 64 characters, not 65', parameter: 'label', atLimit: (c) => c.keys.create({ label: chars(64), type: 'AES256' }), pastLimit: (c) => c.keys.create({ label: chars(65), type: 'AES256' }) },
   { name: 'label: printable ASCII only', parameter: 'label', atLimit: (c) => c.keys.create({ label: ' ~', type: 'AES256' }), pastLimit: (c) => c.keys.create({ label: 'k\u0007', type: 'AES256' }) },
-  { name: 'descr on create: 64 bytes, not 65', parameter: 'descr', atLimit: (c) => c.keys.create({ label: 'k', type: 'AES256', descr: bytes(64) }), pastLimit: (c) => c.keys.create({ label: 'k', type: 'AES256', descr: bytes(65) }) },
-  { name: 'descr on update: 64 bytes, not 65', parameter: 'descr', atLimit: (c) => c.keys.update({ kid: KID, label: 'k', descr: bytes(64) }), pastLimit: (c) => c.keys.update({ kid: KID, label: 'k', descr: bytes(65) }) },
-  { name: 'label on update: 32 characters, not 33', parameter: 'label', atLimit: (c) => c.keys.update({ kid: KID, label: chars(32), descr: bytes(0) }), pastLimit: (c) => c.keys.update({ kid: KID, label: chars(33), descr: bytes(0) }) },
+  { name: 'descr on create: 128 bytes, not 129', parameter: 'descr', atLimit: (c) => c.keys.create({ label: 'k', type: 'AES256', descr: bytes(128) }), pastLimit: (c) => c.keys.create({ label: 'k', type: 'AES256', descr: bytes(129) }) },
+  { name: 'descr on create: 1 byte, not 0', parameter: 'descr', atLimit: (c) => c.keys.create({ label: 'k', type: 'AES256', descr: bytes(1) }), pastLimit: (c) => c.keys.create({ label: 'k', type: 'AES256', descr: bytes(0) }) },
+  { name: 'descr on update: 128 bytes, not 129', parameter: 'descr', atLimit: (c) => c.keys.update({ kid: KID, label: 'k', descr: bytes(128) }), pastLimit: (c) => c.keys.update({ kid: KID, label: 'k', descr: bytes(129) }) },
+  { name: 'label on update: 64 characters, not 65', parameter: 'label', atLimit: (c) => c.keys.update({ kid: KID, label: chars(64), descr: bytes(0) }), pastLimit: (c) => c.keys.update({ kid: KID, label: chars(65), descr: bytes(0) }) },
   { name: 'import pubkey: 1 byte, not 0', parameter: 'pubkey', atLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(1), type: 'ED25519' }), pastLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(0), type: 'ED25519' }) },
-  { name: 'import descr: 64 bytes, not 65', parameter: 'descr', atLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(1), type: 'ED25519', descr: bytes(64) }), pastLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(1), type: 'ED25519', descr: bytes(65) }) },
+  { name: 'import descr: 128 bytes, not 129', parameter: 'descr', atLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(1), type: 'ED25519', descr: bytes(128) }), pastLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(1), type: 'ED25519', descr: bytes(129) }) },
+  { name: 'import descr: 1 byte, not 0', parameter: 'descr', atLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(1), type: 'ED25519', descr: bytes(1) }), pastLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(1), type: 'ED25519', descr: bytes(0) }) },
+  { name: 'derive descr: 128 bytes, not 129', parameter: 'descr', atLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: KID }, descr: bytes(128) }), pastLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: KID }, descr: bytes(129) }) },
+  { name: 'derive descr: 1 byte, not 0', parameter: 'descr', atLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: KID }, descr: bytes(1) }), pastLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: KID }, descr: bytes(0) }) },
   { name: 'derive peer: one form, not both', parameter: 'peer', atLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: KID } }), pastLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: KID, pubkey: bytes(1) } as never }) },
   { name: 'derive peer pubkey: 1 byte, not 0', parameter: 'peer.pubkey', atLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { pubkey: bytes(1) } }), pastLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { pubkey: bytes(0) } }) },
   { name: 'derive peer extKid: 32 hex characters, not 33', parameter: 'peer.extKid', atLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: UPPER_KID } }), pastLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: `${KID}0` } }) },
-  { name: 'descr on search: 64 bytes, not 65', parameter: 'descr', atLimit: (c) => c.keys.search({ descr: bytes(64) }), pastLimit: (c) => c.keys.search({ descr: bytes(65) }) },
+  { name: 'descr on search: 128 bytes, not 129', parameter: 'descr', atLimit: (c) => c.keys.search({ descr: bytes(128) }), pastLimit: (c) => c.keys.search({ descr: bytes(129) }) },
   { name: 'search limit: 1, not 0', parameter: 'limit', atLimit: (c) => c.keys.search({ descr: bytes(1), limit: 1 }), pastLimit: (c) => c.keys.search({ descr: bytes(1), limit: 0 }) },
   { name: 'search limit: 15, not 16', parameter: 'limit', atLimit: (c) => c.keys.search({ descr: bytes(1), limit: 15 }), pastLimit: (c) => c.keys.search({ descr: bytes(1), limit: 16 }) },
   { name: 'search offset: 0, not -1', parameter: 'offset', atLimit: (c) => c.keys.search({ descr: bytes(1), offset: 0 }), pastLimit: (c) => c.keys.search({ descr: bytes(1), offset: -1 }) },
@@ -682,6 +768,8 @@ const LIMITS: Limit[] = [
   { name: 'hmacVerify mac: 1 byte, not 0', parameter: 'mac', atLimit: (c) => c.crypto.hmacVerify({ kid: KID, msg: bytes(1), mac: bytes(1) }), pastLimit: (c) => c.crypto.hmacVerify({ kid: KID, msg: bytes(1), mac: bytes(0) }) },
   { name: 'hmacVerify msg: 2048 bytes, not 2049', parameter: 'msg', atLimit: (c) => c.crypto.hmacVerify({ kid: KID, msg: bytes(2048), mac: bytes(1) }), pastLimit: (c) => c.crypto.hmacVerify({ kid: KID, msg: bytes(2049), mac: bytes(1) }) },
   { name: 'sign ctx: 255 bytes, not 256', parameter: 'ctx', atLimit: (c) => c.crypto.sign({ kid: KID, msg: bytes(1), alg: 'Ed448', ctx: bytes(255) }), pastLimit: (c) => c.crypto.sign({ kid: KID, msg: bytes(1), alg: 'Ed448', ctx: bytes(256) }) },
+  { name: 'sign ctx: 1 byte, not 0', parameter: 'ctx', atLimit: (c) => c.crypto.sign({ kid: KID, msg: bytes(1), alg: 'Ed448', ctx: bytes(1) }), pastLimit: (c) => c.crypto.sign({ kid: KID, msg: bytes(1), alg: 'Ed448', ctx: bytes(0) }) },
+  { name: 'verify ctx: 1 byte, not 0', parameter: 'ctx', atLimit: (c) => c.crypto.verify({ kid: KID, msg: bytes(1), sign: bytes(1), alg: 'Ed25519ctx', ctx: bytes(1) }), pastLimit: (c) => c.crypto.verify({ kid: KID, msg: bytes(1), sign: bytes(1), alg: 'Ed25519ctx', ctx: bytes(0) }) },
   { name: 'sign msg: 2048 bytes, not 2049', parameter: 'msg', atLimit: (c) => c.crypto.sign({ kid: KID, msg: bytes(2048), alg: 'Ed25519' }), pastLimit: (c) => c.crypto.sign({ kid: KID, msg: bytes(2049), alg: 'Ed25519' }) },
   { name: 'verify sign: 1 byte, not 0', parameter: 'sign', atLimit: (c) => c.crypto.verify({ kid: KID, msg: bytes(1), sign: bytes(1), alg: 'Ed25519' }), pastLimit: (c) => c.crypto.verify({ kid: KID, msg: bytes(1), sign: bytes(0), alg: 'Ed25519' }) },
   { name: 'verify ctx: 255 bytes, not 256', parameter: 'ctx', atLimit: (c) => c.crypto.verify({ kid: KID, msg: bytes(1), sign: bytes(1), alg: 'Ed25519ctx', ctx: bytes(255) }), pastLimit: (c) => c.crypto.verify({ kid: KID, msg: bytes(1), sign: bytes(1), alg: 'Ed25519ctx', ctx: bytes(256) }) },
@@ -691,14 +779,26 @@ const LIMITS: Limit[] = [
   { name: 'decrypt iv: 16 bytes, not 17', parameter: 'iv', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-CBC', iv: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-CBC', iv: bytes(17) }) },
   { name: 'decrypt tag: 16 bytes, not 15', parameter: 'tag', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(15) }) },
   { name: 'decrypt msg: 1 byte, not 0', parameter: 'msg', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(0), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(16) }) },
+  { name: 'encrypt aad: 1 byte, not 0', parameter: 'aad', atLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', aad: bytes(1) }), pastLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', aad: bytes(0) }) },
+  { name: 'decrypt aad: 1 byte, not 0', parameter: 'aad', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(16), aad: bytes(1) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(16), aad: bytes(0) }) },
+  { name: 'agreed-key ctx: 1 byte, not 0', parameter: 'ctx', atLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(1), alg: 'AES256-CBC', peer: { extKid: NEW_KID }, ctx: bytes(1) }), pastLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(1), alg: 'AES256-CBC', peer: { extKid: NEW_KID }, ctx: bytes(0) }) },
   { name: 'agreed-key ctx: 64 bytes, not 65', parameter: 'ctx', atLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), peer: { extKid: NEW_KID }, ctx: bytes(64) }), pastLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), peer: { extKid: NEW_KID }, ctx: bytes(65) }) },
   { name: 'ecdh peer: one form, not both', parameter: 'peer', atLimit: (c) => c.crypto.ecdh({ kid: KID, peer: { pubkey: bytes(1) } }), pastLimit: (c) => c.crypto.ecdh({ kid: KID, peer: { extKid: NEW_KID, pubkey: bytes(1) } as never }) },
   { name: 'decaps ct: 768 bytes, not 767', parameter: 'ct', atLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(768) }), pastLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(767) }) },
   { name: 'decaps ct: 1568 bytes, not 1569', parameter: 'ct', atLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(1568) }), pastLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(1569) }) },
   { name: 'mldsaSign ctx: 255 bytes, not 256', parameter: 'ctx', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(1), ctx: bytes(255) }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(1), ctx: bytes(256) }) },
+  { name: 'mldsaSign ctx: 1 byte, not 0', parameter: 'ctx', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(1), ctx: bytes(1) }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(1), ctx: bytes(0) }) },
+  { name: 'mldsaVerify ctx: 1 byte, not 0', parameter: 'ctx', atLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(1), sign: bytes(1), ctx: bytes(1) }), pastLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(1), sign: bytes(1), ctx: bytes(0) }) },
   { name: 'mldsaVerify sign: 4627 bytes, not 4628', parameter: 'sign', atLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(1), sign: bytes(4627) }), pastLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(1), sign: bytes(4628) }) },
   { name: 'mldsaVerify body: 7300 bytes, not more', parameter: 'body', atLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(798), sign: bytes(4627) }), pastLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(2048), sign: bytes(4627) }) },
-  { name: 'config user: 32 characters, not 33', parameter: 'user', atLimit: (c) => c.system.updateConfig({ user: chars(32) }), pastLimit: (c) => c.system.updateConfig({ user: chars(33) }) },
+  { name: 'config user: 63 characters, not 64', parameter: 'user', atLimit: (c) => c.system.updateConfig({ user: chars(63) }), pastLimit: (c) => c.system.updateConfig({ user: chars(64) }) },
+  { name: 'config user: printable ASCII only', parameter: 'user', atLimit: (c) => c.system.updateConfig({ user: ' ~' }), pastLimit: (c) => c.system.updateConfig({ user: 'zażółć' }) },
+  { name: 'config email: 63 characters, not 64', parameter: 'email', atLimit: (c) => c.system.updateConfig({ email: chars(63) }), pastLimit: (c) => c.system.updateConfig({ email: chars(64) }) },
+  { name: 'config email: 1 character, not 0', parameter: 'email', atLimit: (c) => c.system.updateConfig({ email: 'e' }), pastLimit: (c) => c.system.updateConfig({ email: '' }) },
+  { name: 'config email: printable ASCII only', parameter: 'email', atLimit: (c) => c.system.updateConfig({ email: 'a@b' }), pastLimit: (c) => c.system.updateConfig({ email: 'a@b\n' }) },
+  { name: 'config origin: 127 characters, not 128', parameter: 'origin', atLimit: (c) => c.system.updateConfig({ origin: chars(127) }), pastLimit: (c) => c.system.updateConfig({ origin: chars(128) }) },
+  { name: 'config origin: 1 character, not 0', parameter: 'origin', atLimit: (c) => c.system.updateConfig({ origin: '*' }), pastLimit: (c) => c.system.updateConfig({ origin: '' }) },
+  { name: 'config origin: printable ASCII only', parameter: 'origin', atLimit: (c) => c.system.updateConfig({ origin: '*.example.com' }), pastLimit: (c) => c.system.updateConfig({ origin: '*\t' }) },
   { name: 'config user: 1 character, not 0', parameter: 'user', atLimit: (c) => c.system.updateConfig({ user: 'u' }), pastLimit: (c) => c.system.updateConfig({ user: '' }) },
   { name: 'config dosProtectionMode: 4, not 5', parameter: 'dosProtectionMode', atLimit: (c) => c.system.updateConfig({ dosProtectionMode: 4 }), pastLimit: (c) => c.system.updateConfig({ dosProtectionMode: 5 }) },
   { name: 'config dosProtectionMode: 0, not -1', parameter: 'dosProtectionMode', atLimit: (c) => c.system.updateConfig({ dosProtectionMode: 0 }), pastLimit: (c) => c.system.updateConfig({ dosProtectionMode: -1 }) },
@@ -730,11 +830,19 @@ const LIMITS: Limit[] = [
   { name: 'log file id: 8 hex characters, not 7', parameter: 'file', atLimit: (c) => c.logger.download('0000A1B2'), pastLimit: (c) => c.logger.download('0000a1b') },
   { name: 'approval scope: 1023 characters, not 1024', parameter: 'scope', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: chars(1023) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: chars(1024) }) },
   { name: 'approval scope: 1 character, not 0', parameter: 'scope', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: '' }) },
-  { name: 'approval ctx: 64 characters, not 65', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: chars(64) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: chars(65) }) },
+  { name: 'approval ctx: 64 bytes, not 65', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: chars(64) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: chars(65) }) },
+  // 32 two-byte characters are 64 bytes; one more ASCII character is 65 bytes in 33 characters.
+  { name: 'approval ctx: 64 bytes of UTF-8, not 65', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: 'é'.repeat(32) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: `${'é'.repeat(32)}x` }) },
+  { name: 'approval ctx: 4-byte characters counted as 4', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: '😀'.repeat(16) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: `${'😀'.repeat(16)}x` }) },
   { name: 'approval ctx: 1 character, not 0', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: 'c' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: '' }) },
-  { name: 'approval note: 128 characters, not 129', parameter: 'note', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: chars(128) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: chars(129) }) },
+  { name: 'approval note: 128 bytes, not 129', parameter: 'note', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: chars(128) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: chars(129) }) },
+  { name: 'approval note: 128 bytes of UTF-8, not 129', parameter: 'note', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: '€'.repeat(42) + 'xx' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: '€'.repeat(43) }) },
   { name: 'approval note: 1 character, not 0', parameter: 'note', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: 'n' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: '' }) },
   { name: 'approval epk: base64 of 32 bytes', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k' }), pastLimit: (c) => c.auth.requestApproval({ epk: 'AQEB', scope: 'k' }) },
+  { name: 'approval epk: padded, not unpadded', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK.slice(0, -1), scope: 'k' }) },
+  { name: 'approval epk: standard, not URL-safe alphabet', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK_SPECIAL, scope: 'k' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK_SPECIAL.replace(/\+/g, '-').replace(/\//g, '_'), scope: 'k' }) },
+  { name: 'approval epk: canonical, unused bits zero', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k' }), pastLimit: (c) => c.auth.requestApproval({ epk: `${EPK.slice(0, -2)}F=`, scope: 'k' }) },
+  { name: 'approval epk: no whitespace', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k' }), pastLimit: (c) => c.auth.requestApproval({ epk: `${EPK.slice(0, 20)}\n${EPK.slice(20)}`, scope: 'k' }) },
   { name: 'redeem authreply: not empty', parameter: 'authreply', atLimit: (c) => c.auth.redeemApproval({ authreply: 'r', scope: 'k' }), pastLimit: (c) => c.auth.redeemApproval({ authreply: '', scope: 'k' }) },
   { name: 'redeem scope: 1023 characters, not 1024', parameter: 'scope', atLimit: (c) => c.auth.redeemApproval({ authreply: 'r', scope: chars(1023) }), pastLimit: (c) => c.auth.redeemApproval({ authreply: 'r', scope: chars(1024) }) },
 ];
@@ -758,6 +866,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['access', 'archive', 'authreply', 'body', 'config.ctx', 'config.user', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'epk', 'file', 'filename', 'genuine', 'image', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'newPassphrase', 'note', 'offset', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['aad', 'access', 'archive', 'authreply', 'body', 'config.ctx', 'config.user', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'email', 'epk', 'file', 'filename', 'genuine', 'image', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
   });
 });

@@ -85,6 +85,35 @@ describe('begin', () => {
   });
 });
 
+describe('relay key', () => {
+  // A relay whose key is not in the strict form the device demands (OAS 362-366, 9848-9852).
+  class OddKeyRelay extends MemoryRelay {
+    constructor(private readonly key: string) {
+      super([{ status: 'pending' }]);
+    }
+    override getKey(): Promise<string> {
+      this.log.push('getKey');
+      return Promise.resolve(this.key);
+    }
+  }
+
+  // verifies: REQ-API-018, REQ-AUTH-014
+  it.each([
+    ['unpadded', EPK.slice(0, -1)],
+    ['URL-safe', btoa(String.fromCharCode(...new Uint8Array(32).fill(0xfb))).replace(/\+/g, '-').replace(/\//g, '_')],
+    ['non-canonical', `${EPK.slice(0, -2)}F=`],
+    ['with a line break', `${EPK.slice(0, 22)}\n${EPK.slice(22)}`],
+  ])('a %s relay key is refused before ext/request and nothing is submitted', async (_, key) => {
+    const fake = device();
+    const relay = new OddKeyRelay(key);
+    const error = await newClient(fake, relay).auth.beginApproval('keymgmt:list').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('epk');
+    expect(fake.requests).toHaveLength(0);
+    expect(relay.log).toEqual(['getKey']);
+  });
+});
+
 describe('outcomes', () => {
   // verifies: REQ-AUTH-018, REQ-AUTH-016
   it('approved: completes with an in-memory relay, caches the token under the scope and resolves', async () => {

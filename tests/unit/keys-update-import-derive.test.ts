@@ -42,7 +42,7 @@ describe('keys.update', () => {
   it.each([
     [{ kid: KID, label: 'k' }, 'descr'],
     [{ kid: KID, label: 'k', descr: 'text' }, 'descr'],
-    [{ kid: KID, label: 'k', descr: new Uint8Array(65) }, 'descr'],
+    [{ kid: KID, label: 'k', descr: new Uint8Array(129) }, 'descr'],
     [{ kid: KID, label: '', descr: new Uint8Array(0) }, 'label'],
     [{ kid: KID, descr: new Uint8Array(0) }, 'label'],
     [{ kid: 'nope', label: 'k', descr: new Uint8Array(0) }, 'kid'],
@@ -96,7 +96,7 @@ describe('keys.import', () => {
     expect([...IMPORTABLE_KEY_TYPES].sort()).toEqual(KEY_TYPES.filter((type) => !symmetric.includes(type)).sort());
   });
 
-  // verifies: REQ-KEY-008, REQ-API-005
+  // verifies: REQ-KEY-008, REQ-API-005, REQ-API-019
   it.each([
     [{ label: 'k', pubkey: PUBKEY, type: 'AES256' }, 'type'],
     [{ label: 'k', pubkey: PUBKEY, type: 'SHA2-256' }, 'type'],
@@ -104,8 +104,9 @@ describe('keys.import', () => {
     [{ label: 'k', pubkey: new Uint8Array(0), type: 'ED25519' }, 'pubkey'],
     [{ label: 'k', pubkey: 'AQID', type: 'ED25519' }, 'pubkey'],
     [{ label: 'k', pubkey: PUBKEY, type: 'SECP256R1', mode: 'ExDSA,ECDH' }, 'mode'],
-    [{ label: 'x'.repeat(33), pubkey: PUBKEY, type: 'ED25519' }, 'label'],
-    [{ label: 'k', pubkey: PUBKEY, type: 'ED25519', descr: new Uint8Array(65) }, 'descr'],
+    [{ label: 'x'.repeat(65), pubkey: PUBKEY, type: 'ED25519' }, 'label'],
+    [{ label: 'k', pubkey: PUBKEY, type: 'ED25519', descr: new Uint8Array(129) }, 'descr'],
+    [{ label: 'k', pubkey: PUBKEY, type: 'ED25519', descr: new Uint8Array(0) }, 'descr'],
   ])('refuses %j naming %s without any request', async (params, parameter) => {
     const fake = loginDevice();
     const error = await loggedInClient(fake).keys.import(params as unknown as ImportKeyParams).catch((e: unknown) => e);
@@ -171,7 +172,7 @@ describe('keys.derive', () => {
     expect([...DERIVABLE_KEY_TYPES]).toEqual(KEY_TYPES.filter((type) => !type.startsWith('MLKEM') && !type.startsWith('MLDSA')));
   });
 
-  // verifies: REQ-KEY-009, REQ-API-005
+  // verifies: REQ-KEY-009, REQ-API-005, REQ-API-019
   it.each([
     [{ kid: KID, label: 'k', type: 'AES256', peer: { extKid: PEER_KID, pubkey: PUBKEY } }, 'peer'],
     [{ kid: KID, label: 'k', type: 'AES256', peer: {} }, 'peer'],
@@ -184,6 +185,8 @@ describe('keys.derive', () => {
     [{ kid: KID, label: 'k', type: 'AES256', peer: { extKid: PEER_KID }, mode: 'ecdh' }, 'mode'],
     [{ kid: 'x', label: 'k', type: 'AES256', peer: { extKid: PEER_KID } }, 'kid'],
     [{ kid: KID, label: '', type: 'AES256', peer: { extKid: PEER_KID } }, 'label'],
+    [{ kid: KID, label: 'k', type: 'AES256', peer: { extKid: PEER_KID }, descr: new Uint8Array(0) }, 'descr'],
+    [{ kid: KID, label: 'k', type: 'AES256', peer: { extKid: PEER_KID }, descr: new Uint8Array(129) }, 'descr'],
   ])('refuses %j naming %s without any request', async (params, parameter) => {
     const fake = loginDevice();
     const error = await loggedInClient(fake).keys.derive(params as unknown as DeriveKeyParams).catch((e: unknown) => e);

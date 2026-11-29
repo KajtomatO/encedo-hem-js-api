@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { base64ToBytes, bytesToBase64, bytesToBase64Url, bytesToHex, hexToBytes } from '../../src/codec/base64.js';
+import { base64ToBytes, base64UrlToBytes, bytesToBase64, bytesToBase64Url, bytesToHex, hexToBytes, strictBase64ToBytes } from '../../src/codec/base64.js';
 import { utf8Decode, utf8Encode, utf8Length } from '../../src/codec/utf8.js';
 import { HemProtocolError } from '../../src/errors.js';
 
@@ -55,6 +55,68 @@ describe('base64', () => {
   });
 });
 
+describe('strict base64 (the device input form, OAS 362-366)', () => {
+  // verifies: REQ-API-018
+  it.each(rfc4648.filter(([input]) => input !== ''))('decodes %j from its canonical form %j', (input, expected) => {
+    expect(strictBase64ToBytes(expected)).toEqual(ascii(input));
+  });
+
+  // verifies: REQ-API-018
+  it('accepts every canonical encoding: all 256 single-byte values, and every length up to 256', () => {
+    for (let b = 0; b < 256; b += 1) {
+      const single = Uint8Array.from([b]);
+      expect(strictBase64ToBytes(bytesToBase64(single)), String(b)).toEqual(single);
+    }
+    for (let length = 1; length <= 256; length += 1) {
+      const bytes = allBytes.slice(256 - length);
+      expect(strictBase64ToBytes(bytesToBase64(bytes))).toEqual(bytes);
+    }
+  });
+
+  // verifies: REQ-API-018
+  it('refuses each single-byte value with a non-zero unused bit, `Zh==` included', () => {
+    expect(strictBase64ToBytes('Zh==')).toBeUndefined();
+    expect(base64ToBytes('Zh==')).toEqual(ascii('f'));
+    for (let b = 0; b < 256; b += 1) {
+      const canonical = bytesToBase64(Uint8Array.from([b]));
+      // The second character carries 2 data bits and 4 unused bits; set each unused bit in turn.
+      const index = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.indexOf(canonical.charAt(1));
+      for (const bit of [1, 2, 4, 8]) {
+        const text = `${canonical.charAt(0)}${'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.charAt(index | bit)}==`;
+        expect(strictBase64ToBytes(text), text).toBeUndefined();
+      }
+    }
+    // Two bytes: one character with 2 unused bits.
+    expect(strictBase64ToBytes('Zm8=')).toEqual(ascii('fo'));
+    expect(strictBase64ToBytes('Zm9=')).toBeUndefined();
+    expect(strictBase64ToBytes('Zm+=')).toBeUndefined();
+  });
+
+  // verifies: REQ-API-018
+  it.each([
+    ['the URL-safe alphabet', '-_-__g=='],
+    ['a URL-safe character mixed in', '+/+/_g=='],
+    ['missing padding (two bytes)', 'Zm8'],
+    ['missing padding (one byte)', 'Zg'],
+    ['missing padding (whole groups)', '+/+//g'],
+    ['misplaced padding', 'Zg==Zg=='],
+    ['padding inside a group', 'Z=g='],
+    ['three padding characters', 'Z==='],
+    ['a bare padding group', '===='],
+    ['a space', 'Zm9v Zg=='],
+    ['a leading space', ' Zm9v'],
+    ['a line feed', 'Zm9v\nZg=='],
+    ['a CR LF', 'Zm9v\r\nZg=='],
+    ['a tab', 'Zm9v\tZg=='],
+    ['a trailing line feed', 'Zm9v\n'],
+    ['a non-ASCII character', '€AAA'],
+    ['the empty string (OAS 5343-5346)', ''],
+    ['a length that is not a multiple of 4', 'Zm9vY'],
+  ])('refuses %s', (_, text) => {
+    expect(strictBase64ToBytes(text)).toBeUndefined();
+  });
+});
+
 describe('base64url', () => {
   // verifies: REQ-API-004
   it('encodes without padding in the URL-safe alphabet and round-trips all byte values', () => {
@@ -67,6 +129,16 @@ describe('base64url', () => {
       const text = bytesToBase64Url(bytes);
       expect(text).toBe(reference(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
       expect(base64ToBytes(text)).toEqual(bytes);
+      expect(base64UrlToBytes(text)).toEqual(bytes);
+    }
+  });
+
+  // verifies: REQ-API-004
+  it('decodes JWT segments strictly: URL-safe alphabet, no padding, canonical', () => {
+    expect(base64UrlToBytes('-_-__g')).toEqual(Uint8Array.from([0xfb, 0xff, 0xbf, 0xfe]));
+    expect(base64UrlToBytes('')).toEqual(new Uint8Array());
+    for (const text of ['+/+//g', '-_-__g==', 'Zg==', 'Zh', 'Zm9', 'A', 'Zm 9v', 'Zm9v\n', '€AAA']) {
+      expect(() => base64UrlToBytes(text, 'token payload'), JSON.stringify(text)).toThrow(HemProtocolError);
     }
   });
 });

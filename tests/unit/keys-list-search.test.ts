@@ -143,7 +143,7 @@ describe('keys.search', () => {
 
   // verifies: REQ-KEY-003
   it.each([
-    [{ descr: new Uint8Array(65) }, 'descr'],
+    [{ descr: new Uint8Array(129) }, 'descr'],
     [{ descr: new Uint8Array(0) }, 'descr'],
     [{ descr: new Uint8Array(1), limit: 16 }, 'limit'],
     [{ descr: new Uint8Array(1), offset: -1 }, 'offset'],
@@ -157,9 +157,9 @@ describe('keys.search', () => {
   });
 
   // verifies: REQ-KEY-003
-  it('accepts a 64-byte needle', async () => {
+  it('accepts a 128-byte needle', async () => {
     const fake = loginDevice().on('POST', '/api/keymgmt/search', { body: envelope(0, 0, []) });
-    await loggedInClient(fake).keys.search({ descr: new Uint8Array(64) });
+    await loggedInClient(fake).keys.search({ descr: new Uint8Array(128) });
     expect(operationRequests(fake)).toHaveLength(1);
   });
 

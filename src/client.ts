@@ -117,9 +117,9 @@ export interface MobileApprovalOptions {
   timeoutMs?: number | undefined;
   /** Interval between checks for the outcome, in milliseconds; default 5 000. */
   intervalMs?: number | undefined;
-  /** Note shown to the approver, 1 to 128 characters. */
+  /** Note shown to the approver, 1 to 128 bytes as UTF-8. */
   note?: string | undefined;
-  /** Context copied into each request, 1 to 64 characters. */
+  /** Context copied into each request, 1 to 64 bytes as UTF-8. */
   ctx?: string | undefined;
 }
 
