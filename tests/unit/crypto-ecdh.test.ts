@@ -1,15 +1,26 @@
 // ECDH shared secret, and the ECDH-agreed key mode of HMAC, cipher and wrap (M2;
-// the firmware 1.3.1 HKDF inputs hkdf_ctx / hkdf_salt, M4).
+// the firmware 1.3.1 HKDF inputs hkdf_ctx / hkdf_salt, the raw-secret 403 and
+// ECDH followed by HKDF on the device, M4).
 import { describe, expect, it } from 'vitest';
 import {
+  ECDH_HKDF_ALGORITHMS,
+  type EcdhHkdfParams,
   type EcdhParams,
   HASH_ALGORITHMS,
+  HemBadRequestError,
   type HemClient,
+  HemDeviceStateError,
+  HemForbiddenError,
+  HemNotFoundError,
   HemOperationFailedError,
+  HemProtocolError,
   HemTlsRequiredError,
   HemValidationError,
+  MAX_ECDH_HKDF_DERIVATIONS,
   MAX_HKDF_CONTEXT_BYTES,
+  MAX_HKDF_OUTPUT_BYTES,
   MAX_HKDF_SALT_BYTES,
+  MIN_HKDF_OUTPUT_BYTES,
 } from '../../src/index.js';
 import { aesKwUnwrap, agreedKey, agreedKeyLabel, gcmDecrypt } from '../support/agreed-key.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
@@ -71,9 +82,70 @@ describe('crypto.ecdh', () => {
   });
 
   // verifies: REQ-OPS-010
-  it('raises HemOperationFailedError for 406 (missing peer key or derive failure)', async () => {
-    const fake = loginDevice().on('POST', '/api/crypto/ecdh', { status: 406 });
-    await expect(loggedInClient(fake).crypto.ecdh({ kid: KID, peer: { extKid: PEER_KID } })).rejects.toThrow(HemOperationFailedError);
+  it.each([
+    [400, HemBadRequestError],
+    [404, HemNotFoundError],
+    [406, HemOperationFailedError],
+    [409, HemDeviceStateError],
+  ] as const)('raises the class of a %d (400 key or peer, 404 kid or any ext_kid lookup, 406 computation; OAS 6685-6715)', async (status, ErrorClass) => {
+    const fake = loginDevice().on('POST', '/api/crypto/ecdh', { status });
+    await expect(loggedInClient(fake).crypto.ecdh({ kid: KID, peer: { extKid: PEER_KID } })).rejects.toThrow(ErrorClass);
+  });
+
+  // verifies: REQ-OPS-010
+  it('a 403 to a raw request (no alg) is HemForbiddenError naming the raw_ecdh_enabled policy and the ECDH_RAW key mode (OAS 6590-6599, 6699-6703)', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/ecdh', { status: 403 });
+    const error = await loggedInClient(fake).crypto.ecdh({ kid: KID, peer: { pubkey: PUBKEY } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemForbiddenError);
+    const e = error as HemForbiddenError;
+    expect(e.status).toBe(403);
+    expect(e.operation).toBe('crypto.ecdh');
+    expect(e.message).toContain('raw_ecdh_enabled');
+    expect(e.message).toContain('ECDH_RAW');
+    expect(e.message).toContain('crypto.ecdhHkdf');
+  });
+
+  // verifies: REQ-OPS-010
+  it('a 403 to a request with alg is a plain HemForbiddenError: the raw-secret rule does not apply to a digest', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/ecdh', { status: 403 });
+    const error = await loggedInClient(fake).crypto.ecdh({ kid: KID, peer: { pubkey: PUBKEY }, alg: 'SHA2-256' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemForbiddenError);
+    expect((error as Error).message).not.toContain('raw_ecdh_enabled');
+  });
+
+  // verifies: REQ-OPS-010, REQ-API-005
+  it.each([...ECDH_HKDF_ALGORITHMS, 'HKDF-SHA3-256', 'SHA1', 'sha2-256', '', 42])('refuses alg %j with no request (the HKDF names belong to crypto.ecdhHkdf)', async (alg) => {
+    const fake = loginDevice();
+    const error = await loggedInClient(fake)
+      .crypto.ecdh({ kid: KID, peer: { extKid: PEER_KID }, alg: alg as never })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('alg');
+    if (typeof alg === 'string' && alg.startsWith('HKDF-')) expect((error as Error).message).toContain('crypto.ecdhHkdf');
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-OPS-010, REQ-API-005
+  it('sends a raw peer key of 70 bytes and refuses one of 71 bytes with no request (OAS 11650-11660)', async () => {
+    const fake = loginDevice().always('POST', '/api/crypto/ecdh', { body: { ecdh: 'AQ==' } });
+    const client = loggedInClient(fake);
+    await client.crypto.ecdh({ kid: KID, peer: { pubkey: bytes(70, 2) } });
+    const error = await client.crypto.ecdh({ kid: KID, peer: { pubkey: bytes(71, 2) } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('peer.pubkey');
+    expect(operationRequests(fake)).toHaveLength(1);
+  });
+
+  // verifies: REQ-OPS-010
+  it.each([
+    ['P-256', 32],
+    ['P-384', 48],
+    ['P-521', 66],
+    ['X448', 56],
+  ])('returns a full-length %s raw secret (%d bytes) as the device sends it (OAS 12352-12356)', async (_curve, length) => {
+    const secret = bytes(length, 7);
+    const fake = loginDevice().on('POST', '/api/crypto/ecdh', { body: { ecdh: b64(secret) } });
+    expect(await loggedInClient(fake).crypto.ecdh({ kid: KID, peer: { extKid: PEER_KID } })).toEqual(secret);
   });
 
   // verifies: REQ-NET-003
@@ -341,5 +413,242 @@ describe('the agreed-key derivation, reproduced locally with Web Crypto', () => 
     const kek = await agreedKey(FIXTURE.secret, 'AES256', { hkdfCtx: unb64(body['hkdf_ctx'] as string) });
     expect(kek).toEqual(FIXTURE.kek);
     expect(await aesKwUnwrap(kek, wrapped)).toEqual(FIXTURE.dataKey);
+  });
+});
+
+describe('secret replies of crypto.ecdh and crypto.ecdhHkdf', () => {
+  const SECRET = enc('EHEMTEST ecdh shared secret value');
+  const SECRET_B64 = b64(SECRET);
+  const secretFree = (error: unknown): void => {
+    expect(error).toBeInstanceOf(HemProtocolError);
+    const e = error as HemProtocolError;
+    const texts = [e.message, JSON.stringify(e), JSON.stringify(Object.entries(e)), String(e.stack), JSON.stringify(e.body ?? null), String(e.bodyText ?? ''), String(e.cause ?? '')];
+    for (const text of texts) {
+      expect(text).not.toContain(SECRET_B64);
+      expect(text).not.toContain('EHEMTEST ecdh shared secret value');
+    }
+    expect(e.body).toBeUndefined();
+    expect(e.bodyText).toBeUndefined();
+    expect(e.cause).toBeUndefined();
+  };
+  const runs = [
+    { name: 'ecdh', run: (fake: FakeFetch) => loggedInClient(fake).crypto.ecdh({ kid: KID, peer: { extKid: PEER_KID } }) },
+    { name: 'ecdhHkdf', run: (fake: FakeFetch) => loggedInClient(fake).crypto.ecdhHkdf({ kid: KID, peer: { extKid: PEER_KID }, alg: 'HKDF-SHA2-256', derivations: [{ length: SECRET.length }] }) },
+  ];
+
+  // verifies: REQ-API-009
+  it.each(runs)('$name: a 200 reply without the required field carries none of the secret into the error', async ({ run }) => {
+    const fake = loginDevice().on('POST', '/api/crypto/ecdh', { body: { secret: SECRET_B64, outputs: [SECRET_B64] } });
+    secretFree(await run(fake).catch((e: unknown) => e));
+  });
+
+  // verifies: REQ-API-009
+  it.each(runs)('$name: a non-JSON 200 reply carries none of the secret into the error', async ({ run }) => {
+    const fake = loginDevice().on('POST', '/api/crypto/ecdh', { status: 200, body: `{"ecdh":"${SECRET_B64}", "hkdf":["${SECRET_B64}"]` });
+    secretFree(await run(fake).catch((e: unknown) => e));
+  });
+
+  // verifies: REQ-API-009, REQ-OPS-016
+  it.each([
+    ['carries ecdh beside hkdf', { hkdf: [SECRET_B64], ecdh: SECRET_B64 }],
+    ['has more outputs than derivations', { hkdf: [SECRET_B64, SECRET_B64] }],
+    ['has an output of another length', { hkdf: [b64(SECRET.subarray(1))] }],
+    ['has an output that is not base64', { hkdf: [`${SECRET_B64}*`] }],
+  ])('ecdhHkdf: a reply that %s carries none of the outputs into the error', async (_what, reply) => {
+    const fake = loginDevice().on('POST', '/api/crypto/ecdh', { body: reply });
+    secretFree(await runs[1]?.run(fake).catch((e: unknown) => e));
+  });
+});
+
+/** An ecdhHkdf device: one output per `hkdf_args` item, of its length (fill byte = item number), as OAS 12357-12362. */
+function hkdfDevice(): FakeFetch {
+  const defaults: Record<string, number> = { 'HKDF-SHA2-256': 32, 'HKDF-SHA2-384': 48, 'HKDF-SHA2-512': 64 };
+  return loginDevice().always('POST', '/api/crypto/ecdh', (request) => {
+    const body = request.json() as { alg: string; hkdf_args: { hkdf_len?: number }[] };
+    return { body: { hkdf: body.hkdf_args.map((item, i) => b64(bytes(item.hkdf_len ?? defaults[body.alg] ?? 0, i + 1))) } };
+  });
+}
+
+const HKDF_BASE = { kid: KID, peer: { extKid: PEER_KID }, alg: 'HKDF-SHA2-256' } as const;
+
+describe('crypto.ecdhHkdf', () => {
+  // verifies: REQ-OPS-016, REQ-AUTH-005
+  it('posts {kid, ext_kid, alg, hkdf_args} with scope keymgmt:use:<kid>, each item with only the fields given, and returns the outputs in item order', async () => {
+    const fake = hkdfDevice();
+    const salt = enc('EHEMTEST salt');
+    const info = enc('EHEMTEST info');
+    const outputs = await loggedInClient(fake).crypto.ecdhHkdf({
+      kid: KID.toUpperCase(),
+      peer: { extKid: PEER_KID.toUpperCase() },
+      alg: 'HKDF-SHA2-256',
+      derivations: [{ salt, info }, { length: 16 }, {}, { info, length: 128 }],
+    });
+    expect(loginScopes(fake)).toEqual([`keymgmt:use:${KID}`]);
+    const [request] = operationRequests(fake);
+    expect(request?.url.href).toBe('https://my.ence.do/api/crypto/ecdh');
+    expect(request?.json()).toEqual({
+      kid: KID,
+      ext_kid: PEER_KID,
+      alg: 'HKDF-SHA2-256',
+      hkdf_args: [{ hkdf_salt: b64(salt), hkdf_ctx: b64(info) }, { hkdf_len: 16 }, {}, { hkdf_ctx: b64(info), hkdf_len: 128 }],
+    });
+    // Never the single hkdf_* fields beside hkdf_args (OAS 12336-12346).
+    for (const field of ['hkdf_salt', 'hkdf_ctx', 'hkdf_len']) expect(request?.json()).not.toHaveProperty(field);
+    expect(outputs).toEqual([bytes(32, 1), bytes(16, 2), bytes(32, 3), bytes(128, 4)]);
+  });
+
+  // verifies: REQ-OPS-016
+  it('sends one derivation as a one-item hkdf_args, and a raw peer as pubkey', async () => {
+    const fake = hkdfDevice();
+    const outputs = await loggedInClient(fake).crypto.ecdhHkdf({ kid: KID, peer: { pubkey: PUBKEY }, alg: 'HKDF-SHA2-512', derivations: [{}] });
+    expect(operationRequests(fake)[0]?.json()).toEqual({ kid: KID, pubkey: 'Aqq7', alg: 'HKDF-SHA2-512', hkdf_args: [{}] });
+    expect(outputs).toEqual([bytes(64, 1)]);
+  });
+
+  // verifies: REQ-OPS-016
+  it.each([
+    ['HKDF-SHA2-256', 32],
+    ['HKDF-SHA2-384', 48],
+    ['HKDF-SHA2-512', 64],
+  ] as const)('%s: an output without a length is %d bytes (the hash length, OAS 12268-12274)', async (alg, length) => {
+    const fake = hkdfDevice();
+    const [output] = await loggedInClient(fake).crypto.ecdhHkdf({ ...HKDF_BASE, alg, derivations: [{}] });
+    expect(output).toHaveLength(length);
+  });
+
+  // verifies: REQ-OPS-016, REQ-API-005
+  it('eight derivations with the largest salt and info fit the body limits (7300 bytes, 128 tokens, 8 levels) and are sent', async () => {
+    const fake = hkdfDevice();
+    const full = { salt: bytes(MAX_HKDF_SALT_BYTES, 5), info: bytes(MAX_HKDF_CONTEXT_BYTES, 6), length: MAX_HKDF_OUTPUT_BYTES };
+    const outputs = await loggedInClient(fake).crypto.ecdhHkdf({ ...HKDF_BASE, peer: { pubkey: bytes(67, 2) }, derivations: Array.from({ length: MAX_ECDH_HKDF_DERIVATIONS }, () => full) });
+    expect(outputs).toHaveLength(8);
+    const text = operationRequests(fake)[0]?.text() ?? '';
+    expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(7300);
+    expect((operationRequests(fake)[0]?.json() as { hkdf_args: unknown[] }).hkdf_args).toHaveLength(8);
+  });
+
+  // verifies: REQ-OPS-016
+  it('the limits: 8 derivations, outputs of 16 to 128 bytes', () => {
+    expect(MAX_ECDH_HKDF_DERIVATIONS).toBe(8);
+    expect(MIN_HKDF_OUTPUT_BYTES).toBe(16);
+    expect(MAX_HKDF_OUTPUT_BYTES).toBe(128);
+    expect(ECDH_HKDF_ALGORITHMS).toEqual(['HKDF-SHA2-256', 'HKDF-SHA2-384', 'HKDF-SHA2-512']);
+  });
+
+  // verifies: REQ-OPS-016, REQ-API-005, REQ-API-019
+  it.each([
+    [{ ...HKDF_BASE, alg: 'SHA2-256' }, 'alg'],
+    [{ ...HKDF_BASE, alg: 'HKDF-SHA3-256' }, 'alg'],
+    [{ ...HKDF_BASE, alg: undefined }, 'alg'],
+    [{ ...HKDF_BASE, derivations: [] }, 'derivations'],
+    [{ ...HKDF_BASE, derivations: Array.from({ length: 9 }, () => ({})) }, 'derivations'],
+    [{ ...HKDF_BASE, derivations: undefined }, 'derivations'],
+    [{ ...HKDF_BASE, derivations: {} }, 'derivations'],
+    [{ ...HKDF_BASE, derivations: [null] }, 'derivations[0]'],
+    [{ ...HKDF_BASE, derivations: [{}, []] }, 'derivations[1]'],
+    [{ ...HKDF_BASE, derivations: [{}, 'x'] }, 'derivations[1]'],
+    [{ ...HKDF_BASE, derivations: [{ salt: bytes(0) }] }, 'derivations[0].salt'],
+    [{ ...HKDF_BASE, derivations: [{ salt: bytes(129) }] }, 'derivations[0].salt'],
+    [{ ...HKDF_BASE, derivations: [{ salt: 'salt' }] }, 'derivations[0].salt'],
+    [{ ...HKDF_BASE, derivations: [{ info: bytes(0) }] }, 'derivations[0].info'],
+    [{ ...HKDF_BASE, derivations: [{ info: bytes(129) }] }, 'derivations[0].info'],
+    [{ ...HKDF_BASE, derivations: [{}, { info: enc('encedo-') }] }, 'derivations[1].info'],
+    [{ ...HKDF_BASE, derivations: [{ info: enc('encedo-derive:v1:aes256') }] }, 'derivations[0].info'],
+    [{ ...HKDF_BASE, derivations: [{ length: 15 }] }, 'derivations[0].length'],
+    [{ ...HKDF_BASE, derivations: [{ length: 129 }] }, 'derivations[0].length'],
+    [{ ...HKDF_BASE, derivations: [{ length: 16.5 }] }, 'derivations[0].length'],
+    [{ ...HKDF_BASE, derivations: [{ length: '32' }] }, 'derivations[0].length'],
+    [{ ...HKDF_BASE, derivations: [{ length: Number.NaN }] }, 'derivations[0].length'],
+    [{ ...HKDF_BASE, peer: { extKid: PEER_KID, pubkey: PUBKEY }, derivations: [{}] }, 'peer'],
+    [{ ...HKDF_BASE, peer: {}, derivations: [{}] }, 'peer'],
+    [{ ...HKDF_BASE, peer: undefined, derivations: [{}] }, 'peer'],
+    [{ ...HKDF_BASE, peer: { pubkey: bytes(0) }, derivations: [{}] }, 'peer.pubkey'],
+    [{ ...HKDF_BASE, peer: { pubkey: bytes(71) }, derivations: [{}] }, 'peer.pubkey'],
+    [{ ...HKDF_BASE, kid: 'k', derivations: [{}] }, 'kid'],
+  ])('refuses %j naming %s with no request', async (params, parameter) => {
+    const fake = loginDevice();
+    const error = await loggedInClient(fake)
+      .crypto.ecdhHkdf(params as unknown as EcdhHkdfParams)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe(parameter);
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-OPS-016
+  it('sends an info of "encedo" (no dash) and a salt starting with "encedo-": only the info prefix "encedo-" is reserved (OAS 385-387)', async () => {
+    const fake = hkdfDevice();
+    await loggedInClient(fake).crypto.ecdhHkdf({ ...HKDF_BASE, derivations: [{ info: enc('encedo'), salt: enc('encedo-salt') }] });
+    expect((operationRequests(fake)[0]?.json() as { hkdf_args: unknown[] }).hkdf_args).toEqual([{ hkdf_ctx: b64(enc('encedo')), hkdf_salt: b64(enc('encedo-salt')) }]);
+  });
+
+  // verifies: REQ-OPS-016
+  it.each([
+    ['carries ecdh beside hkdf', { hkdf: [b64(bytes(32))], ecdh: b64(bytes(32)) }],
+    ['has no hkdf', { ecdh: b64(bytes(32)) }],
+    ['has an hkdf that is not an array', { hkdf: b64(bytes(32)) }],
+    ['has fewer outputs than derivations', { hkdf: [] }],
+    ['has more outputs than derivations', { hkdf: [b64(bytes(32)), b64(bytes(32))] }],
+    ['has an output of another length than the default', { hkdf: [b64(bytes(31))] }],
+    ['has an output that is not a string', { hkdf: [32] }],
+    ['has an output that is not base64', { hkdf: ['@@@@'] }],
+  ])('a reply that %s is HemProtocolError', async (_what, reply) => {
+    const fake = loginDevice().on('POST', '/api/crypto/ecdh', { body: reply });
+    const error = await loggedInClient(fake).crypto.ecdhHkdf({ ...HKDF_BASE, derivations: [{}] }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemProtocolError);
+    expect((error as HemProtocolError).operation).toBe('crypto.ecdhHkdf');
+  });
+
+  // verifies: REQ-OPS-016
+  it('an output of another length than the one requested is HemProtocolError', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/ecdh', { body: { hkdf: [b64(bytes(32)), b64(bytes(32))] } });
+    const error = await loggedInClient(fake).crypto.ecdhHkdf({ ...HKDF_BASE, derivations: [{}, { length: 40 }] }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemProtocolError);
+    expect((error as Error).message).toContain('output 1');
+  });
+
+  // verifies: REQ-OPS-016
+  it.each([
+    [400, HemBadRequestError],
+    [403, HemForbiddenError],
+    [404, HemNotFoundError],
+    [406, HemOperationFailedError],
+    [409, HemDeviceStateError],
+  ] as const)('raises the class of a %d (as crypto.ecdh; 406 also for a failed HKDF)', async (status, ErrorClass) => {
+    const fake = loginDevice().on('POST', '/api/crypto/ecdh', { status });
+    const error = await loggedInClient(fake).crypto.ecdhHkdf({ ...HKDF_BASE, derivations: [{}] }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ErrorClass);
+    // The raw-secret rule does not apply: the secret never leaves the device (OAS 6590-6599).
+    expect((error as Error).message).not.toContain('raw_ecdh_enabled');
+  });
+
+  // verifies: REQ-NET-003
+  it('is refused over plain HTTP before any request', async () => {
+    const fake = loginDevice();
+    await expect(loggedInClient(fake, { url: 'http://192.168.7.1' }).crypto.ecdhHkdf({ ...HKDF_BASE, derivations: [{}] })).rejects.toThrow(HemTlsRequiredError);
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  /**
+   * RFC 5869 Appendix A.1 (HKDF-SHA256): IKM 22 bytes of 0x0b, salt
+   * 0x00..0x0c, info 0xf0..0xf9, L 42. The device's HKDF is RFC 5869 with the
+   * ECDH secret as IKM (OAS 12304-12312); the fields the library sends,
+   * decoded, must give the vector's OKM under Web Crypto HKDF.
+   */
+  // verifies: REQ-OPS-016
+  it('the salt, info and length sent reproduce RFC 5869 A.1 with Web Crypto HKDF-SHA256', async () => {
+    const ikm = bytes(22, 0x0b);
+    const salt = Uint8Array.from({ length: 13 }, (_, i) => i);
+    const info = Uint8Array.from({ length: 10 }, (_, i) => 0xf0 + i);
+    const okm = hex('3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865');
+    const fake = loginDevice().on('POST', '/api/crypto/ecdh', { body: { hkdf: [b64(okm)] } });
+    const [output] = await loggedInClient(fake).crypto.ecdhHkdf({ ...HKDF_BASE, derivations: [{ salt, info, length: 42 }] });
+    const item = (operationRequests(fake)[0]?.json() as { hkdf_args: { hkdf_salt: string; hkdf_ctx: string; hkdf_len: number }[] }).hkdf_args[0];
+    const key = await crypto.subtle.importKey('raw', new Uint8Array(ikm), 'HKDF', false, ['deriveBits']);
+    const local = new Uint8Array(
+      await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(unb64(item?.hkdf_salt ?? '')), info: new Uint8Array(unb64(item?.hkdf_ctx ?? '')) }, key, (item?.hkdf_len ?? 0) * 8),
+    );
+    expect(local).toEqual(okm);
+    expect(output).toEqual(okm);
   });
 });

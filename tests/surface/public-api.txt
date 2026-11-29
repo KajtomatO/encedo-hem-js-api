@@ -97,6 +97,7 @@ CreatedKey.record	readonly record?:KeyDetails
 CryptoApi	export interface CryptoApi
 CryptoApi.decrypt	decrypt(params:DecryptParams,options?:CallOptions):Promise<Uint8Array>
 CryptoApi.ecdh	ecdh(params:EcdhParams,options?:CallOptions):Promise<Uint8Array>
+CryptoApi.ecdhHkdf	ecdhHkdf(params:EcdhHkdfParams,options?:CallOptions):Promise<Uint8Array[]>
 CryptoApi.encrypt	encrypt(params:EncryptParams,options?:CallOptions):Promise<EncryptResult>
 CryptoApi.hmac	hmac(params:HmacParams,options?:CallOptions):Promise<Uint8Array>
 CryptoApi.hmacVerify	hmacVerify(params:HmacVerifyParams,options?:CallOptions):Promise<boolean>
@@ -165,9 +166,16 @@ DeviceConfig.trustedTime	readonly trustedTime:boolean
 DeviceConfig.updatedAt	readonly updatedAt:number
 DeviceConfig.user	readonly user:string
 DevicePolicyName	export type DevicePolicyName=(typeof DEVICE_POLICY_NAMES)[number]
+ECDH_HKDF_ALGORITHMS	export declare const ECDH_HKDF_ALGORITHMS:readonly["HKDF-SHA2-256","HKDF-SHA2-384","HKDF-SHA2-512"]
 ENCEDO_CHECKIN_URL	export declare const ENCEDO_CHECKIN_URL="https://api.encedo.com/checkin"
 ENCEDO_NOTIFY_URL	export declare const ENCEDO_NOTIFY_URL="https://api.encedo.com/notify"
 ENCEDO_TLS_REGISTER_URL	export declare const ENCEDO_TLS_REGISTER_URL="https://api.encedo.com/domain/register/my"
+EcdhHkdfAlgorithm	export type EcdhHkdfAlgorithm=(typeof ECDH_HKDF_ALGORITHMS)[number]
+EcdhHkdfParams	export interface EcdhHkdfParams
+EcdhHkdfParams.alg	alg:EcdhHkdfAlgorithm
+EcdhHkdfParams.derivations	derivations:readonly HkdfDerivation[]
+EcdhHkdfParams.kid	kid:string
+EcdhHkdfParams.peer	peer:KeyPeer
 EcdhParams	export interface EcdhParams
 EcdhParams.alg	alg?:HashAlgorithm|undefined
 EcdhParams.kid	kid:string
@@ -349,6 +357,10 @@ HemValidationError	export declare class HemValidationError extends HemError
 HemValidationError.constructor	constructor(message:string,options?:HemErrorOptions&{parameter?:string;})
 HemValidationError.name	name:string
 HemValidationError.parameter	readonly parameter:string|undefined
+HkdfDerivation	export interface HkdfDerivation
+HkdfDerivation.info	info?:Uint8Array|undefined
+HkdfDerivation.length	length?:number|undefined
+HkdfDerivation.salt	salt?:Uint8Array|undefined
 HmacParams	export interface HmacParams
 HmacParams.alg	alg?:HashAlgorithm|undefined
 HmacParams.hkdfCtx	hkdfCtx?:undefined
@@ -462,13 +474,16 @@ LoggerProblem	export type LoggerProblem='open'|'write'|'rename'|'mqtt'|'queue'
 MAX_AAD_BYTES	export declare const MAX_AAD_BYTES=256
 MAX_CONTEXT_BYTES	export declare const MAX_CONTEXT_BYTES=255
 MAX_DASHBOARD_BYTES	export declare const MAX_DASHBOARD_BYTES:number
+MAX_ECDH_HKDF_DERIVATIONS	export declare const MAX_ECDH_HKDF_DERIVATIONS=8
 MAX_EXDSA_SIGNATURE_BYTES	export declare const MAX_EXDSA_SIGNATURE_BYTES=148
 MAX_FIRMWARE_BYTES	export declare const MAX_FIRMWARE_BYTES:number
 MAX_HKDF_CONTEXT_BYTES	export declare const MAX_HKDF_CONTEXT_BYTES=128
+MAX_HKDF_OUTPUT_BYTES	export declare const MAX_HKDF_OUTPUT_BYTES=128
 MAX_HKDF_SALT_BYTES	export declare const MAX_HKDF_SALT_BYTES=128
 MAX_LOG_IDS_PER_PAGE	export declare const MAX_LOG_IDS_PER_PAGE=128
 MAX_MAC_BYTES	export declare const MAX_MAC_BYTES=64
 MIN_FIRMWARE_VERSION	export declare const MIN_FIRMWARE_VERSION="1.3.0"
+MIN_HKDF_OUTPUT_BYTES	export declare const MIN_HKDF_OUTPUT_BYTES=16
 MLDSA_SIGNATURE_BYTES	export declare const MLDSA_SIGNATURE_BYTES:Readonly<{readonly MLDSA44:2420;readonly MLDSA65:3309;readonly MLDSA87:4627;}>
 MLKEM_CIPHERTEXT_BYTES	export declare const MLKEM_CIPHERTEXT_BYTES:Readonly<{readonly MLKEM512:768;readonly MLKEM768:1088;readonly MLKEM1024:1568;}>
 MLKEM_SHARED_SECRET_BYTES	export declare const MLKEM_SHARED_SECRET_BYTES=32

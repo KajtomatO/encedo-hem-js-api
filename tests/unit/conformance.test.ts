@@ -48,6 +48,17 @@ const PAGE_RESULT = { offset: 0, total: 1, listed: 1, deleted: 0, invalid: 0, ke
 const ED_PUB = new Uint8Array(32).fill(2);
 const ALLOWED_HEADERS = ['content-type', 'authorization', 'content-disposition'];
 
+/** The HKDF output length the device uses without `hkdf_len` (OAS 12268-12274). */
+const HKDF_DEFAULT_BYTES: Record<string, number> = { 'HKDF-SHA2-256': 32, 'HKDF-SHA2-384': 48, 'HKDF-SHA2-512': 64 };
+
+/** `POST /api/crypto/ecdh`: `{ecdh}`, or with `hkdf_args` one `hkdf` output per item, of its length (OAS 12348-12362). */
+function ecdhReply(request: RecordedRequest): { body: Record<string, unknown> } {
+  const body = request.json() as { alg?: string; hkdf_args?: { hkdf_len?: number }[] };
+  if (body.hkdf_args === undefined) return { body: { ecdh: 'ERI=' } };
+  const outputs = body.hkdf_args.map((item, i) => btoa(String.fromCharCode(...new Uint8Array(item.hkdf_len ?? HKDF_DEFAULT_BYTES[body.alg ?? ''] ?? 0).fill(i + 1))));
+  return { body: { hkdf: outputs } };
+}
+
 /** A fake device answering every M1 operation and every login. */
 function device(): FakeFetch {
   return new FakeFetch()
@@ -92,7 +103,7 @@ function device(): FakeFetch {
     .always('POST', '/api/crypto/exdsa/verify', { body: { verified: true } })
     .always('POST', '/api/crypto/cipher/encrypt', { body: { ciphertext: 'Dw==', iv: IV12, tag: IV16 } })
     .always('POST', '/api/crypto/cipher/decrypt', { body: { plaintext: 'EA==' } })
-    .always('POST', '/api/crypto/ecdh', { body: { ecdh: 'ERI=' } })
+    .always('POST', '/api/crypto/ecdh', ecdhReply)
     .always('POST', '/api/crypto/pqc/mlkem/encaps', { body: { alg: 'MLKEM768', ss: 'Ew==', ct: 'FA==' } })
     .always('POST', '/api/crypto/pqc/mlkem/decaps', { body: { alg: 'garbage', ss: 'Ew==' } })
     .always('POST', '/api/crypto/pqc/mldsa/sign', { body: { alg: 'MLDSA65', sign: 'FQ==' } })
@@ -336,6 +347,12 @@ const samples: Record<string, Sample> = {
     body: { kid: KID, ext_kid: NEW_KID },
     result: Uint8Array.from([17, 18]),
   },
+  'crypto.ecdhHkdf /api/crypto/ecdh': {
+    run: (c) => c.crypto.ecdhHkdf({ kid: UPPER_KID, peer: { extKid: NEW_KID.toUpperCase() }, alg: 'HKDF-SHA2-384', derivations: [{}, { length: 16 }] }),
+    path: '/api/crypto/ecdh',
+    body: { kid: KID, ext_kid: NEW_KID, alg: 'HKDF-SHA2-384', hkdf_args: [{}, { hkdf_len: 16 }] },
+    result: [new Uint8Array(48).fill(1), new Uint8Array(16).fill(2)],
+  },
   'crypto.mlkemEncaps /api/crypto/pqc/mlkem/encaps': {
     run: (c) => c.crypto.mlkemEncaps({ kid: UPPER_KID }),
     path: '/api/crypto/pqc/mlkem/encaps',
@@ -439,6 +456,7 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'crypto.encrypt': `keymgmt:use:${KID}`,
   'crypto.decrypt': `keymgmt:use:${KID}`,
   'crypto.ecdh': `keymgmt:use:${KID}`,
+  'crypto.ecdhHkdf': `keymgmt:use:${KID}`,
   'crypto.mlkemEncaps': `keymgmt:use:${KID}`,
   'crypto.mlkemDecaps': `keymgmt:use:${KID}`,
   'crypto.mldsaSign': `keymgmt:use:${KID}`,
@@ -664,6 +682,7 @@ const OPTIONAL_FIELD_RUNS: ((client: HemClient) => Promise<unknown>)[] = [
   (c) => c.keys.import({ label: 'k', pubkey: ED_PUB, type: 'ED25519', descr: Uint8Array.from([0xfb, 0xff]) }),
   (c) => c.keys.search({ descr: Uint8Array.from([0xfb]), match: 'suffix' }),
   (c) => c.crypto.encrypt({ kid: KID, msg: Uint8Array.from([0xff]), alg: 'AES256-GCM', aad: Uint8Array.from([0xfe]), peer: { pubkey: Uint8Array.from([0xfb, 0xef]) }, hkdfCtx: Uint8Array.from([0xff]), hkdfSalt: Uint8Array.from([0xfb]) }),
+  (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { pubkey: Uint8Array.from([0xfb, 0xef]) }, alg: 'HKDF-SHA2-256', derivations: [{ salt: Uint8Array.from([0xfb]), info: Uint8Array.from([0xff]), length: 16 }] }),
   (c) => c.crypto.sign({ kid: KID, msg: Uint8Array.from([1, 2]), alg: 'Ed448', ctx: Uint8Array.from([0xff, 0xfe]) }),
   (c) => c.crypto.mldsaSign({ kid: KID, msg: Uint8Array.from([1]), ctx: Uint8Array.from([3]) }),
   (c) => c.crypto.wrap({ kid: KID, msg: new Uint8Array(16).fill(0xff), iv: new Uint8Array(8).fill(0xfb) }),
@@ -821,6 +840,15 @@ const LIMITS: Limit[] = [
   { name: 'agreed-key hkdfCtx: "encedo" allowed, "encedo-" reserved', parameter: 'hkdfCtx', atLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(24), peer: { extKid: NEW_KID }, hkdfCtx: new TextEncoder().encode('encedo') }), pastLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(24), peer: { extKid: NEW_KID }, hkdfCtx: new TextEncoder().encode('encedo-') }) },
   { name: 'agreed-key hkdfSalt: 1 byte, not 0', parameter: 'hkdfSalt', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16), peer: { extKid: NEW_KID }, hkdfSalt: bytes(1) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16), peer: { extKid: NEW_KID }, hkdfSalt: bytes(0) }) },
   { name: 'agreed-key hkdfSalt: 128 bytes, not 129', parameter: 'hkdfSalt', atLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), peer: { extKid: NEW_KID }, hkdfSalt: bytes(128) }), pastLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), peer: { extKid: NEW_KID }, hkdfSalt: bytes(129) }) },
+  { name: 'ecdh pubkey: 70 bytes, not 71', parameter: 'peer.pubkey', atLimit: (c) => c.crypto.ecdh({ kid: KID, peer: { pubkey: bytes(70) }, alg: 'SHA2-256' }), pastLimit: (c) => c.crypto.ecdh({ kid: KID, peer: { pubkey: bytes(71) }, alg: 'SHA2-256' }) },
+  { name: 'ecdhHkdf derivations: 8, not 9', parameter: 'derivations', atLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: Array.from({ length: 8 }, () => ({})) }), pastLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: Array.from({ length: 9 }, () => ({})) }) },
+  { name: 'ecdhHkdf derivations: 1, not 0', parameter: 'derivations', atLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [{}] }), pastLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [] }) },
+  { name: 'ecdhHkdf length: 16, not 15', parameter: 'derivations[0].length', atLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-512', derivations: [{ length: 16 }] }), pastLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-512', derivations: [{ length: 15 }] }) },
+  { name: 'ecdhHkdf length: 128, not 129', parameter: 'derivations[0].length', atLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [{ length: 128 }] }), pastLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [{ length: 129 }] }) },
+  { name: 'ecdhHkdf info: 128 bytes, not 129', parameter: 'derivations[0].info', atLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [{ info: bytes(128) }] }), pastLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [{ info: bytes(129) }] }) },
+  { name: 'ecdhHkdf info: "encedo" allowed, "encedo-" reserved', parameter: 'derivations[0].info', atLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [{ info: new TextEncoder().encode('encedo') }] }), pastLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [{ info: new TextEncoder().encode('encedo-') }] }) },
+  { name: 'ecdhHkdf salt: 1 byte, not 0', parameter: 'derivations[0].salt', atLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [{ salt: bytes(1) }] }), pastLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [{ salt: bytes(0) }] }) },
+  { name: 'ecdhHkdf salt: 128 bytes, not 129', parameter: 'derivations[0].salt', atLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [{ salt: bytes(128) }] }), pastLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [{ salt: bytes(129) }] }) },
   { name: 'ecdh peer: one form, not both', parameter: 'peer', atLimit: (c) => c.crypto.ecdh({ kid: KID, peer: { pubkey: bytes(1) } }), pastLimit: (c) => c.crypto.ecdh({ kid: KID, peer: { extKid: NEW_KID, pubkey: bytes(1) } as never }) },
   { name: 'decaps ct: 768 bytes, not 767', parameter: 'ct', atLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(768) }), pastLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(767) }) },
   { name: 'decaps ct: 1568 bytes, not 1569', parameter: 'ct', atLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(1568) }), pastLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(1569) }) },
@@ -913,6 +941,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'authreply', 'body', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'email', 'epk', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'authreply', 'body', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'crt', 'ct', 'ctx', 'derivations', 'derivations[0].info', 'derivations[0].length', 'derivations[0].salt', 'descr', 'dosProtectionMode', 'email', 'epk', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
   });
 });

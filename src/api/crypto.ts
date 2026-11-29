@@ -3,15 +3,15 @@
  * (M1); HMAC verify, ECDSA/EdDSA sign and verify, AES encrypt and decrypt,
  * ECDH, the ECDH-agreed key mode of the symmetric operations, ML-KEM
  * encapsulation and decapsulation, ML-DSA sign and verify (M2);
- * ChaCha20-Poly1305 and the HKDF-SHA512 agreed-key derivation of firmware
- * 1.3.1 (M4). Every operation uses the exact per-key scope
+ * ChaCha20-Poly1305, the HKDF-SHA512 agreed-key derivation and ECDH
+ * followed by HKDF on the device, of firmware 1.3.1 (M4). Every operation uses the exact per-key scope
  * `keymgmt:use:<kid>` and needs an `https:` device URL.
  *
  * @packageDocumentation
  */
-import { bytesToBase64 } from '../codec/base64.js';
+import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
 import { MAX_CIPHERTEXT_BYTES, validateKid, validateMessage, validateOptionalBytes } from '../codec/validate.js';
-import { HemProtocolError, HemValidationError } from '../errors.js';
+import { HemForbiddenError, HemProtocolError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { type BindingContext, type OperationSpec, type ResponseObject, invoke, readBase64, readString } from './core.js';
 import { type KeyPeer, MAX_PEER_PUBKEY_BYTES, peerFields } from './peer.js';
@@ -111,6 +111,21 @@ export const CRYPTO_ECDH: OperationSpec = {
   scope: 'keymgmt:use:{kid}',
   tlsOnly: true,
   required: ['ecdh'],
+  // The reply is the shared secret or its digest (REQ-API-009): errors never carry the body.
+  sensitive: true,
+};
+
+/** `POST /api/crypto/ecdh` with an `HKDF-SHA2-*` `alg` and `hkdf_args`: the reply is `hkdf`, never `ecdh` (OAS 12348-12362). */
+export const CRYPTO_ECDH_HKDF: OperationSpec = {
+  name: 'crypto.ecdhHkdf',
+  group: 'crypto',
+  method: 'POST',
+  path: '/api/crypto/ecdh',
+  scope: 'keymgmt:use:{kid}',
+  tlsOnly: true,
+  required: ['hkdf'],
+  // The reply is the HKDF outputs, secret key material (REQ-API-009): errors never carry the body.
+  sensitive: true,
 };
 
 export const CRYPTO_MLKEM_ENCAPS: OperationSpec = {
@@ -162,6 +177,7 @@ export const CRYPTO_OPERATIONS: readonly OperationSpec[] = [
   CRYPTO_MLDSA_SIGN,
   CRYPTO_MLDSA_VERIFY,
   CRYPTO_ECDH,
+  CRYPTO_ECDH_HKDF,
   CRYPTO_HMAC,
   CRYPTO_WRAP,
   CRYPTO_UNWRAP,
@@ -178,13 +194,33 @@ export const HASH_ALGORITHMS = Object.freeze(['SHA2-256', 'SHA2-384', 'SHA2-512'
 /** A hash algorithm. */
 export type HashAlgorithm = (typeof HASH_ALGORITHMS)[number];
 
-/** Largest HKDF context (`hkdfCtx`) of the agreed-key mode, in bytes (OAS 11662-11670). */
+/** Largest HKDF context (`hkdfCtx`) of the agreed-key mode, and largest HKDF info of {@link CryptoApi.ecdhHkdf}, in bytes (OAS 11662-11670, 12261-12267). */
 export const MAX_HKDF_CONTEXT_BYTES = 128;
-/** Largest HKDF salt (`hkdfSalt`) of the agreed-key mode, in bytes (OAS 11672-11679). */
+/** Largest HKDF salt (`hkdfSalt`) of the agreed-key mode and of {@link CryptoApi.ecdhHkdf}, in bytes (OAS 11672-11679, 12254-12260). */
 export const MAX_HKDF_SALT_BYTES = 128;
 
 /** The reserved start of a caller's HKDF context, `encedo-` in ASCII: the device answers 400 (OAS 385-387). */
 const RESERVED_HKDF_PREFIX: readonly number[] = [0x65, 0x6e, 0x63, 0x65, 0x64, 0x6f, 0x2d];
+
+/**
+ * HKDF algorithms of {@link CryptoApi.ecdhHkdf}: HKDF (RFC 5869) with
+ * SHA-256, SHA-384 or SHA-512 and the ECDH secret as input key material
+ * (OAS 12295-12312).
+ */
+export const ECDH_HKDF_ALGORITHMS = Object.freeze(['HKDF-SHA2-256', 'HKDF-SHA2-384', 'HKDF-SHA2-512'] as const);
+
+/** An HKDF algorithm of {@link CryptoApi.ecdhHkdf}. */
+export type EcdhHkdfAlgorithm = (typeof ECDH_HKDF_ALGORITHMS)[number];
+
+/** Most derivations one {@link CryptoApi.ecdhHkdf} call takes (`hkdf_args`, OAS 12336-12346). */
+export const MAX_ECDH_HKDF_DERIVATIONS = 8;
+/** Shortest HKDF output of {@link CryptoApi.ecdhHkdf}, in bytes (`hkdf_len`, OAS 12268-12274). */
+export const MIN_HKDF_OUTPUT_BYTES = 16;
+/** Longest HKDF output of {@link CryptoApi.ecdhHkdf}, in bytes (`hkdf_len`, OAS 12268-12274). */
+export const MAX_HKDF_OUTPUT_BYTES = 128;
+
+/** The output length the device uses when a derivation gives none: the hash length (OAS 12268-12274). */
+const DEFAULT_HKDF_OUTPUT_BYTES: Readonly<Record<EcdhHkdfAlgorithm, number>> = { 'HKDF-SHA2-256': 32, 'HKDF-SHA2-384': 48, 'HKDF-SHA2-512': 64 };
 
 /**
  * The agreed-key mode of a symmetric operation (ARCHITECTURE.md §6): the
@@ -218,9 +254,100 @@ function validateHash(alg: unknown): HashAlgorithm {
   return alg as HashAlgorithm;
 }
 
+/** The `alg` of {@link CryptoApi.ecdh}: a hash name; an `HKDF-*` name belongs to {@link CryptoApi.ecdhHkdf}, which sends the HKDF inputs. */
+function validateEcdhDigest(alg: unknown): HashAlgorithm {
+  if (typeof alg === 'string' && alg.startsWith('HKDF-')) {
+    throw new HemValidationError('Invalid alg: crypto.ecdh takes a hash name; for HKDF output use crypto.ecdhHkdf', { parameter: 'alg' });
+  }
+  return validateHash(alg);
+}
+
+/** The `hkdf_args` items of {@link CryptoApi.ecdhHkdf} and the output length the reply must carry for each. */
+// implements: REQ-OPS-016
+function hkdfArgs(alg: EcdhHkdfAlgorithm, derivations: unknown): { items: Record<string, unknown>[]; lengths: number[] } {
+  if (!Array.isArray(derivations) || derivations.length === 0 || derivations.length > MAX_ECDH_HKDF_DERIVATIONS) {
+    throw new HemValidationError(`Invalid derivations: give 1 to ${MAX_ECDH_HKDF_DERIVATIONS} derivations`, { parameter: 'derivations' });
+  }
+  const items: Record<string, unknown>[] = [];
+  const lengths: number[] = [];
+  derivations.forEach((derivation: unknown, i) => {
+    const at = `derivations[${i}]`;
+    if (typeof derivation !== 'object' || derivation === null || Array.isArray(derivation)) {
+      throw new HemValidationError(`Invalid ${at}: must be an object with optional salt, info and length`, { parameter: at });
+    }
+    const { salt, info, length } = derivation as HkdfDerivation;
+    // Each item carries only the fields the caller gave: an absent salt is none, an absent info empty (OAS 12254-12267).
+    const item: Record<string, unknown> = {};
+    const saltField = hkdfSaltField(salt, `${at}.salt`);
+    if (saltField !== undefined) item['hkdf_salt'] = saltField;
+    const infoField = hkdfInfoField(info, `${at}.info`);
+    if (infoField !== undefined) item['hkdf_ctx'] = infoField;
+    if (length !== undefined) {
+      if (!Number.isInteger(length) || length < MIN_HKDF_OUTPUT_BYTES || length > MAX_HKDF_OUTPUT_BYTES) {
+        throw new HemValidationError(`Invalid ${at}.length: must be an integer from ${MIN_HKDF_OUTPUT_BYTES} to ${MAX_HKDF_OUTPUT_BYTES}`, { parameter: `${at}.length` });
+      }
+      item['hkdf_len'] = length;
+    }
+    items.push(item);
+    lengths.push(length ?? DEFAULT_HKDF_OUTPUT_BYTES[alg]);
+  });
+  return { items, lengths };
+}
+
+/**
+ * The `hkdf` array of an {@link CryptoApi.ecdhHkdf} reply: exactly one
+ * output per derivation, each of its length, and no `ecdh` beside it
+ * (OAS 12348-12362). The errors name the position only, never an output.
+ */
+// implements: REQ-OPS-016, REQ-API-009
+function readHkdfOutputs(r: ResponseObject, lengths: readonly number[]): Uint8Array[] {
+  const spec = CRYPTO_ECDH_HKDF;
+  const fail = (what: string): HemProtocolError => new HemProtocolError(`${spec.name}: ${what}`, { operation: spec.name });
+  if (r['ecdh'] !== undefined) throw fail('the reply carries "ecdh" beside "hkdf"; a reply to hkdf_args never carries the shared secret');
+  const outputs = r['hkdf'];
+  if (!Array.isArray(outputs)) throw fail('response field "hkdf" is not an array');
+  if (outputs.length !== lengths.length) throw fail(`response field "hkdf" holds ${outputs.length} outputs for ${lengths.length} derivations`);
+  return outputs.map((output: unknown, i) => {
+    let bytes: Uint8Array | undefined;
+    try {
+      bytes = typeof output === 'string' ? base64ToBytes(output) : undefined;
+    } catch {
+      bytes = undefined;
+    }
+    if (bytes === undefined) throw fail(`output ${i} of "hkdf" is not a base64 string`);
+    if (bytes.length !== lengths[i]) throw fail(`output ${i} of "hkdf" is ${bytes.length} bytes, not the ${lengths[i]} requested`);
+    return bytes;
+  });
+}
+
+/** The reading added to the 403 of a raw ECDH request (REQ-OPS-010). */
+const RAW_ECDH_403 =
+  'without alg the device returns the raw secret only with the device policy raw_ecdh_enabled or for a key created with mode ECDH_RAW (or ECDH_RAW,ExDSA); give alg, use crypto.ecdhHkdf or such a key (a token without the scope keymgmt:use:<kid> is the other reading)';
+
 /** Whether `bytes` starts with the reserved HKDF prefix `encedo-`. */
 function hasReservedHkdfPrefix(bytes: Uint8Array): boolean {
   return bytes.length >= RESERVED_HKDF_PREFIX.length && RESERVED_HKDF_PREFIX.every((byte, i) => bytes[i] === byte);
+}
+
+/**
+ * The wire form of an optional HKDF info (`hkdf_ctx`): 1 to 128 bytes, not
+ * starting with the ASCII bytes `encedo-`, which the device reserves for its
+ * own labels (400, OAS 385-387, 11662-11670, 12261-12267); `undefined` when
+ * absent. Shared by the agreed-key mode and {@link CryptoApi.ecdhHkdf}.
+ */
+// implements: REQ-API-019, REQ-OPS-015, REQ-OPS-016
+function hkdfInfoField(value: unknown, parameter: string): string | undefined {
+  const info = validateOptionalBytes(value, parameter, MAX_HKDF_CONTEXT_BYTES);
+  if (info === undefined) return undefined;
+  if (hasReservedHkdfPrefix(info)) throw new HemValidationError(`Invalid ${parameter}: an HKDF info starting with "encedo-" is reserved by the device`, { parameter });
+  return bytesToBase64(info);
+}
+
+/** The wire form of an optional HKDF salt (`hkdf_salt`): 1 to 128 bytes (OAS 11672-11679, 12254-12260); `undefined` when absent. */
+// implements: REQ-API-019, REQ-OPS-015, REQ-OPS-016
+function hkdfSaltField(value: unknown, parameter: string): string | undefined {
+  const salt = validateOptionalBytes(value, parameter, MAX_HKDF_SALT_BYTES);
+  return salt === undefined ? undefined : bytesToBase64(salt);
 }
 
 /**
@@ -246,13 +373,10 @@ function addAgreedKey(body: Record<string, unknown>, params: AgreedKeyParams, hk
   Object.assign(body, peerFields(params.peer, 'peer', { maxPubkeyBytes: MAX_PEER_PUBKEY_BYTES }));
   if (given !== undefined && !hkdf) throw new HemValidationError(`Invalid ${given}: HMAC uses the raw ECDH secret; it has no HKDF inputs`, { parameter: given });
   // implements: REQ-API-019 — a present but empty hkdf_ctx or hkdf_salt is 400 (OAS 11662-11679).
-  const ctx = validateOptionalBytes(params.hkdfCtx, 'hkdfCtx', MAX_HKDF_CONTEXT_BYTES);
-  if (ctx !== undefined) {
-    if (hasReservedHkdfPrefix(ctx)) throw new HemValidationError('Invalid hkdfCtx: a context starting with "encedo-" is reserved by the device', { parameter: 'hkdfCtx' });
-    body['hkdf_ctx'] = bytesToBase64(ctx);
-  }
-  const salt = validateOptionalBytes(params.hkdfSalt, 'hkdfSalt', MAX_HKDF_SALT_BYTES);
-  if (salt !== undefined) body['hkdf_salt'] = bytesToBase64(salt);
+  const ctx = hkdfInfoField(params.hkdfCtx, 'hkdfCtx');
+  if (ctx !== undefined) body['hkdf_ctx'] = ctx;
+  const salt = hkdfSaltField(params.hkdfSalt, 'hkdfSalt');
+  if (salt !== undefined) body['hkdf_salt'] = salt;
   return true;
 }
 
@@ -438,12 +562,49 @@ export interface HmacParams {
 
 /** Parameters of {@link CryptoApi.ecdh}. */
 export interface EcdhParams {
-  /** Stored ECDH-capable private key. */
+  /** Stored ECDH private key (`ECDH`, `ECDH_RAW` or an `ED25519` key with `ECDH`). */
   kid: string;
-  /** The peer public key: a stored key id or raw bytes. */
+  /** The peer public key: a stored key id, or raw bytes of at most 70 bytes in the length of the curve of `kid`. */
   peer: KeyPeer;
-  /** Digest to apply to the secret; without one the raw secret is returned. */
+  /**
+   * Digest to apply to the secret (one of {@link HASH_ALGORITHMS}). Without
+   * one the raw secret is returned, which the device allows only with the
+   * `raw_ecdh_enabled` policy or a key of mode `ECDH_RAW`. An `HKDF-*` name
+   * is refused: use {@link CryptoApi.ecdhHkdf}.
+   */
   alg?: HashAlgorithm | undefined;
+}
+
+/**
+ * One derivation of {@link CryptoApi.ecdhHkdf}: HKDF (RFC 5869) over the
+ * ECDH secret with this salt, info and output length. Every member is
+ * optional; an empty object derives with no salt, an empty info and the
+ * default length.
+ */
+export interface HkdfDerivation {
+  /** HKDF salt, 1 to 128 bytes, sent as `hkdf_salt`. Omit for none; an empty value is refused. */
+  salt?: Uint8Array | undefined;
+  /**
+   * HKDF info, 1 to 128 bytes, sent as `hkdf_ctx` and used as it is — the
+   * device adds no label of its own. It may not start with the ASCII bytes
+   * `encedo-`, which the device reserves (400). Omit for an empty info; an
+   * empty value is refused.
+   */
+  info?: Uint8Array | undefined;
+  /** Output length in bytes, an integer from 16 to 128, sent as `hkdf_len`. Omit for the hash length: 32, 48 or 64 bytes. */
+  length?: number | undefined;
+}
+
+/** Parameters of {@link CryptoApi.ecdhHkdf}. */
+export interface EcdhHkdfParams {
+  /** Stored ECDH private key (`ECDH`, `ECDH_RAW` or an `ED25519` key with `ECDH`). */
+  kid: string;
+  /** The peer public key, as for {@link CryptoApi.ecdh}. */
+  peer: KeyPeer;
+  /** The HKDF hash (one of {@link ECDH_HKDF_ALGORITHMS}). */
+  alg: EcdhHkdfAlgorithm;
+  /** 1 to 8 derivations from the one agreement; the outputs come back in this order. */
+  derivations: readonly HkdfDerivation[];
 }
 
 /** Parameters of {@link CryptoApi.wrap} and {@link CryptoApi.unwrap}. */
@@ -893,21 +1054,70 @@ export interface CryptoApi {
 
   /**
    * ECDH shared secret between a stored private key and a peer public key
-   * (a stored key id or raw bytes; a raw `SECP*` peer in compressed X9.63
-   * form). A `SECP*` private key or stored peer needs the `ECDH` mode,
-   * which `keys.create`, `keys.import` and `keys.derive` apply unless told
-   * otherwise. Without `alg` the
-   * device returns the raw secret, reported as 32 bytes even for larger
-   * curves (firmware 1.2.2 truncates it: verified for P-384 and Curve448);
-   * with `alg` it returns the digest of the secret (32, 48 or 64 bytes). A
-   * missing peer key, a key without the ECDH use or a failed derivation raises
-   * `HemOperationFailedError` (406).
+   * (a stored key id or raw bytes). Curves: P-256, P-384, P-521, secp256k1,
+   * X25519, X448, and an `ED25519` key with the `ECDH` mode, which the
+   * device converts to X25519 (OAS 6582-6588). A raw peer is at most 70
+   * bytes in the form of the curve of `kid`: compressed X9.63 for `SECP*`
+   * (33, 49 or 67 bytes), the little-endian u-coordinate for X25519 (32)
+   * and X448 (56) (OAS 11650-11660). A `SECP*` private key or stored peer
+   * needs the `ECDH` mode, which `keys.create`, `keys.import` and
+   * `keys.derive` apply unless told otherwise.
+   *
+   * With `alg` (a hash name) the device returns the digest of the full
+   * secret: 32, 48 or 64 bytes. Without `alg` it returns the raw secret at
+   * full length — 32 bytes for P-256, secp256k1 and X25519, 48 for P-384,
+   * 66 for P-521, 56 for X448 (OAS 12352-12356) — but only when it was
+   * provisioned with the policy `raw_ecdh_enabled` or `kid` has the
+   * `ECDH_RAW` flag (mode `ECDH_RAW` or `ECDH_RAW,ExDSA` at creation);
+   * otherwise it answers 403 after the agreement, the secret wiped
+   * (OAS 474-477, 6590-6599), raised as `HemForbiddenError` whose message
+   * names both remedies. A digest, or the outputs of
+   * {@link CryptoApi.ecdhHkdf}, need neither. Firmware 1.2.2 returned
+   * every raw secret, truncated to 32 bytes.
+   *
+   * Errors (OAS 6685-6715): `HemBadRequestError` (400) for a `kid` that is
+   * not an ECDH private key, a stored peer without `ECDH` or of another
+   * curve, a raw peer of the wrong length or not a valid point (also a
+   * low-order X25519 / X448 point); `HemNotFoundError` (404) for an unknown
+   * `kid` and every failed lookup of a stored peer; `HemForbiddenError`
+   * (403) also for a token without the scope; `HemOperationFailedError`
+   * (406) only when the computation fails; `HemDeviceStateError` (409) for a
+   * busy or uninitialised device. An `HKDF-*` `alg` is refused before
+   * sending: use {@link CryptoApi.ecdhHkdf}.
    *
    * Device call: `POST /api/crypto/ecdh`. HTTPS only.
    *
    * @remarks Token scope: `keymgmt:use:<kid>`. Introduced in M2.
    */
   ecdh(params: EcdhParams, options?: CallOptions): Promise<Uint8Array>;
+
+  /**
+   * ECDH followed by HKDF on the device: one agreement between a stored
+   * private key and a peer public key (as for {@link CryptoApi.ecdh}), then
+   * for each of 1 to 8 derivations the output of HKDF (RFC 5869) with the
+   * hash of `alg`, the secret as input key material, the derivation's salt
+   * (none when omitted), its info as it is (no label added; empty when
+   * omitted) and its length (16 to 128 bytes; 32, 48 or 64 by the hash when
+   * omitted) (OAS 12250-12274, 12304-12346). The outputs come back in the
+   * order of `derivations`; the secret itself never leaves the device, so
+   * neither the `raw_ecdh_enabled` policy nor an `ECDH_RAW` key is needed
+   * (OAS 6590-6599). Anyone holding the secret computes the same outputs
+   * with a standard HKDF.
+   *
+   * The request always carries the derivations as `hkdf_args`, also for
+   * one; the device validates all of them before it derives anything. The
+   * library checks the algorithm, the number of derivations, each salt and
+   * info (1 to 128 bytes, info not starting with `encedo-`) and each length
+   * before sending, and the reply after: exactly one output per derivation,
+   * each of its length, or `HemProtocolError` carrying none of them. The
+   * errors of the peer and the key are those of {@link CryptoApi.ecdh};
+   * `HemOperationFailedError` (406) also for a failed HKDF.
+   *
+   * Device call: `POST /api/crypto/ecdh` with `hkdf_args`. HTTPS only.
+   *
+   * @remarks Token scope: `keymgmt:use:<kid>`. Introduced in M4.
+   */
+  ecdhHkdf(params: EcdhHkdfParams, options?: CallOptions): Promise<Uint8Array[]>;
 
   /**
    * ML-KEM encapsulation against a stored ML-KEM key: returns a fresh
@@ -1071,10 +1281,32 @@ export class CryptoApiImpl implements CryptoApi {
   // implements: REQ-OPS-010
   async ecdh(params: EcdhParams, options?: CallOptions): Promise<Uint8Array> {
     const kid = validateKid(params?.kid);
-    const body: Record<string, unknown> = { kid, ...peerFields(params.peer) };
-    if (params.alg !== undefined) body['alg'] = validateHash(params.alg);
-    const r = await invoke(this.#context, CRYPTO_ECDH, { params: { kid }, body }, options);
+    // A raw peer key over 70 bytes is 400 before the operation (OAS 11650-11660).
+    const body: Record<string, unknown> = { kid, ...peerFields(params.peer, 'peer', { maxPubkeyBytes: MAX_PEER_PUBKEY_BYTES }) };
+    if (params.alg !== undefined) body['alg'] = validateEcdhDigest(params.alg);
+    let r: ResponseObject;
+    try {
+      r = await invoke(this.#context, CRYPTO_ECDH, { params: { kid }, body }, options);
+    } catch (error) {
+      // The 403 of a raw request is most likely the raw-secret rule, checked after the agreement (OAS 6590-6599, 6699-6703).
+      if (params.alg === undefined && error instanceof HemForbiddenError && error.status === 403) throw copyError(error, {}, `${error.message}: ${RAW_ECDH_403}`);
+      throw error;
+    }
     return readBase64(CRYPTO_ECDH, r, 'ecdh');
+  }
+
+  // implements: REQ-OPS-016
+  async ecdhHkdf(params: EcdhHkdfParams, options?: CallOptions): Promise<Uint8Array[]> {
+    const kid = validateKid(params?.kid);
+    const peer = peerFields(params.peer, 'peer', { maxPubkeyBytes: MAX_PEER_PUBKEY_BYTES });
+    if (!(ECDH_HKDF_ALGORITHMS as readonly string[]).includes(params.alg as string)) {
+      throw new HemValidationError(`Invalid alg: must be one of ${ECDH_HKDF_ALGORITHMS.join(', ')}`, { parameter: 'alg' });
+    }
+    const { items, lengths } = hkdfArgs(params.alg, params.derivations);
+    // Always hkdf_args, never the single hkdf_* fields: one wire form, one reply shape (OAS 12336-12346).
+    const body: Record<string, unknown> = { kid, ...peer, alg: params.alg, hkdf_args: items };
+    const r = await invoke(this.#context, CRYPTO_ECDH_HKDF, { params: { kid }, body }, options);
+    return readHkdfOutputs(r, lengths);
   }
 
   // implements: REQ-OPS-011

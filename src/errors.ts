@@ -125,7 +125,8 @@ export class HemUnauthenticatedError extends HemError {
  * The request is not permitted (HTTP 403): the token lacks the required
  * scope or role; an `/api/auth/*` endpoint that needs the clock was called
  * while it is not set; or a feature is gated by the device policy, such as
- * the raw ECDH secret without the `raw_ecdh_enabled` policy (OAS 345).
+ * the raw ECDH secret without the `raw_ecdh_enabled` policy and for a key
+ * without the `ECDH_RAW` flag (OAS 345, 474-477).
  *
  * @since M1
  */
