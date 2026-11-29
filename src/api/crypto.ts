@@ -670,8 +670,9 @@ export interface CryptoApi {
    *
    * `det: true` asks for deterministic ECDSA (RFC 6979): signing the same
    * message with the same key gives the same bytes; with `ECDSA` the digest
-   * must then be 32, 48 or 64 bytes. A context is sent only with the `ph`
-   * and `ctx` variants and is required by `Ed25519ctx`. These rules, the
+   * must then be 32, 48 or 64 bytes. A context is sent only with
+   * `Ed25519ph`, `Ed25519ctx`, `Ed448` and `Ed448ph`, and is required by
+   * `Ed25519ctx` (OAS 11933-11935). These rules, the
    * digest length and `det` with an EdDSA algorithm are checked before
    * sending (`HemValidationError`).
    *
