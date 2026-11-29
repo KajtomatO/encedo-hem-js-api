@@ -3,7 +3,7 @@ id: REQ-OPS-013
 title: ML-DSA signature
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 502, 7590-7703, 7596-7625, 7673-7694, 12703-12745); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-API-019", "REQ-NET-003"]
 supersedes: null
@@ -53,30 +53,30 @@ decision 2026-11-29 (standing approval).
       `keymgmt:use:<kid>`; the result contains the parameter-set name and
       the signature as bytes — `crypto.mldsaSign` → `{ alg, signature }`,
       STEP-M2A-050 (2026-10-27).
-- [ ] `MLDSA_MODES` lists the five modes and `mode` is in the body only when
+- [x] `MLDSA_MODES` lists the five modes and `mode` is in the body only when
       given; an unknown mode, a message that is not 32, 48 or 64 bytes in
       the matching `HashML-DSA-*` mode or not 64 bytes in `ML-DSA-mu`, or a
       context with `ML-DSA-mu` raises `HemValidationError` with zero `fetch`
-      calls.
-- [ ] An empty context or one longer than 255 bytes raises
+      calls — STEP-M4A-180 (2026-11-29): `tests/unit/crypto-pqc.test.ts`, `tests/unit/conformance.test.ts` (boundary vectors).
+- [x] An empty context or one longer than 255 bytes raises
       `HemValidationError` (rewritten 2026-11-29: 0.2.1 sent an empty
-      context, which 1.3.1 refuses).
-- [ ] A 400 raises `HemBadRequestError`, a 404 the not-found class, a 406
+      context, which 1.3.1 refuses) — STEP-M4A-180 (2026-11-29): `tests/unit/crypto-pqc.test.ts`, `tests/unit/conformance.test.ts`.
+- [x] A 400 raises `HemBadRequestError`, a 404 the not-found class, a 406
       `HemOperationFailedError` and a 409 `HemDeviceStateError`; a reply
       whose signature length does not match its `alg` raises
       `HemProtocolError`; the TSDoc states the 30 s lock and the timeout
-      advice.
+      advice — STEP-M4A-180 (2026-11-29): `tests/unit/crypto-pqc.test.ts`, `tests/unit/pqc-docs.node.test.ts`.
 - [x] (M2B) a signature is made on the test device with an `MLDSA65` key;
       its length is recorded — firmware 1.2.2 record, kept as history. Live
       2026-10-27 (STEP-M2B-050): 3309 bytes, `alg` `MLDSA65`; with a context
       also 3309 bytes, and that signature verifies only with the same
       context; key generation took 0.3 s.
-- [ ] Live on the local virtual HEM with an `MLDSA65` key: each of the five
+- [x] Live on the local virtual HEM with an `MLDSA65` key: each of the five
       modes signs (mu and the digests computed in the test with
       `node:crypto`), each signature is 3309 bytes and verifies through
       REQ-OPS-014 in its mode; the `ML-DSA-mu` signature also verifies as a
       pure signature of the message; a context changes the signature's
-      validity as in revision 3.
+      validity as in revision 3 — STEP-M4A-180 (2026-11-29): `tests/integration/pqc.test.ts`, run 20261129T142602Z, both policy legs, hem-playground f475f49f (five modes, 3309 B each, each verifies in its mode; mu also as pure; HashML-DSA-SHA256 not as pure; context only with the same context).
 - [ ] (M4B) on the physical 1.3.1 device a pure and a `HashML-DSA-SHA256`
       signature verify; two concurrent signatures either both succeed or
       one raises `HemDeviceStateError` (lock), and the outcome and timings

@@ -3,7 +3,7 @@ id: REQ-OPS-021
 title: X-Wing encapsulation
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 264-268, 7171-7254, 7232-7245, 12493-12515); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-AUTH-029", "REQ-API-002", "REQ-API-009", "REQ-NET-003"]
 supersedes: null
@@ -44,17 +44,17 @@ Statuses: 400 for field and key-type errors, 403 for a missing scope or role
 (REQ-API-009). Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The body is `{kid, ext_kid}`; the call obtains one token for the set
+- [x] The body is `{kid, ext_kid}`; the call obtains one token for the set
       {`keymgmt:use:<kid>`, `keymgmt:use:<ext_kid>`}, `kid` first; the
-      result is `{ alg, sharedSecret, ciphertext }` as bytes.
-- [ ] Equal key ids (compared case-insensitively) or a key id that is not
-      32 hex characters raise `HemValidationError` with zero `fetch` calls.
-- [ ] A reply whose `alg` is not `X-Wing`, whose secret is not 32 bytes or
+      result is `{ alg, sharedSecret, ciphertext }` as bytes — STEP-M4A-180 (2026-11-29): `tests/unit/crypto-pqc.test.ts` (the proof's and the bearer's `scope` claim is the two-value array), `tests/unit/conformance.test.ts`.
+- [x] Equal key ids (compared case-insensitively) or a key id that is not
+      32 hex characters raise `HemValidationError` with zero `fetch` calls — STEP-M4A-180 (2026-11-29): `tests/unit/crypto-pqc.test.ts`.
+- [x] A reply whose `alg` is not `X-Wing`, whose secret is not 32 bytes or
       whose ciphertext is not 1120 bytes raises `HemProtocolError` that
-      carries neither the secret nor its base64 text.
-- [ ] Live on the local virtual HEM, for a created `MLKEM768` key and a
+      carries neither the secret nor its base64 text — STEP-M4A-180 (2026-11-29): `tests/unit/crypto-pqc.test.ts`.
+- [x] Live on the local virtual HEM, for a created `MLKEM768` key and a
       created `CURVE25519` key of mode `ECDH`: encapsulation returns 32 and
       1120 bytes after one login for both scopes, and REQ-OPS-022 recovers
       the same secret; an `ED25519` key as `ext_kid` raises
-      `HemBadRequestError`.
+      `HemBadRequestError` — STEP-M4A-180 (2026-11-29): `tests/integration/pqc.test.ts`, run 20261129T142602Z, both policy legs, hem-playground f475f49f (one login, one bearer with the two-value scope; 32 / 1120 B; decaps the same secret; ED25519 ext_kid 400; HPKE-mode MLKEM768 encapsulates).
 - [ ] (M4B) the round trip with REQ-OPS-022 on the physical 1.3.1 device.

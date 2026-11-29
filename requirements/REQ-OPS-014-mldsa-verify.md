@@ -3,7 +3,7 @@ id: REQ-OPS-014
 title: Verify an ML-DSA signature
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; start_point G16; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 339, 502, 7705-7795, 7715-7734, 7773-7793, 12747-12777); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-004", "REQ-OPS-013", "REQ-AUTH-005", "REQ-API-005", "REQ-API-002"]
 supersedes: null
@@ -49,9 +49,9 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
       `HemValidationError` (an ML-DSA-87 signature leaves room for roughly
       800 message bytes) — 798 bytes fit, 2048 do not; the signature itself
       is capped at 4627 bytes.
-- [ ] The message of that refusal names the `HashML-DSA-*` and `ML-DSA-mu`
+- [x] The message of that refusal names the `HashML-DSA-*` and `ML-DSA-mu`
       modes; the `mode` and `ctx` rules of REQ-OPS-013 apply here with zero
-      `fetch` calls; the TSDoc states that imported public keys verify.
+      `fetch` calls; the TSDoc states that imported public keys verify — STEP-M4A-180 (2026-11-29): `tests/unit/crypto-pqc.test.ts`, `tests/unit/pqc-docs.node.test.ts`.
 - [x] (M2B) on the test device a good signature gives `true` — firmware
       1.2.2 record, kept as history. Live 2026-10-27 (STEP-M2B-050).
 - [x] (M2B) a bad signature is sent and what `fetch` reports in Node 24 is
@@ -61,11 +61,11 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
       0.3 s; the library's Node transport delivered it as `HemDeviceError`
       with status 795, and `crypto.mldsaVerify` returned `false` for the bad
       signature and for a wrong message. Browsers were not probed.
-- [ ] Live on the local virtual HEM, for `MLDSA44`, `MLDSA65` and `MLDSA87`
+- [x] Live on the local virtual HEM, for `MLDSA44`, `MLDSA65` and `MLDSA87`
       keys: a good signature gives `true`; a bad signature and a wrong
       message give `false`; a signature of another parameter set's size
       gives `false` [OAS] 7722-7728; an unknown KID raises the not-found
-      class.
+      class — STEP-M4A-180 (2026-11-29): `tests/integration/pqc.test.ts`, run 20261129T142602Z, both policy legs, hem-playground f475f49f (good true; bad, wrong message, another set's size false; unknown KID 404).
 - [ ] (M4B) on the physical 1.3.1 device a good signature gives `true` and a
       bad one 200 `verified: false` (quirk 3 fixed), recorded with the
       response status.

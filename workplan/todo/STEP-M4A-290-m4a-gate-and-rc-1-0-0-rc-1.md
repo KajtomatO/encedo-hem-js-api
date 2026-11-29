@@ -370,6 +370,33 @@ cancelled: null
   malformed verify reply for a sensitive spec, which affects only
   `otpVerify` (the other verify specs are not sensitive). REQ-API-009
   box 4 stays open for ML-KEM, X-Wing and HPKE (STEP-M4A-180 / -190).
+- STEP-M4A-180: `crypto.mlkemDecaps` returns `MlkemDecapsulation
+  { alg, sharedSecret }` (breaking, REQ-OPS-012's proposal), and
+  `crypto.xwingEncaps` / `crypto.xwingDecaps` reuse `MlkemEncapsulation` /
+  `MlkemDecapsulation` (`alg` `X-Wing`) instead of X-Wing types of their own
+  (as [C-SDK] reuses its ML-KEM result types); `alg` stays typed `string`.
+  The X-Wing parameters are `XwingEncapsParams { kid, extKid }` and
+  `XwingDecapsParams { kid, extKid, ct }` (`extKid` as in `KeyPeer`, sent as
+  `ext_kid`); equal ids refused naming `extKid`. New exports
+  `XWING_CIPHERTEXT_BYTES` (1120), `XWING_PUBLIC_KEY_BYTES` (1216),
+  `MLDSA_MODES`, `MldsaMode`; no helper that assembles `pk_M || pk_X`.
+- STEP-M4A-180: reply checks (REQ-OPS-011 / -012 / -013 / -021 / -022
+  proposals): encaps `alg` one of the three sets and the ciphertext its
+  size; decaps `alg` must be the set of the ciphertext size sent (the
+  1.2.2 scope string fails closed); ML-DSA sign `alg` one of the three and
+  the signature its size; every secret exactly 32 bytes; errors name the
+  field, never the value. The four KEM specs are `sensitive`.
+- STEP-M4A-180: ML-DSA (REQ-OPS-013 proposals): `mode` sent only when
+  given (an explicit `ML-DSA` is sent); an unknown or wrongly cased mode,
+  a `msg` not of the mode's exact length and a `ctx` with `ML-DSA-mu` are
+  refused before sending (the C SDK passes unknown names through). The
+  verify body-size refusal is now checked in `mldsaVerify` itself so its
+  message can name the `HashML-DSA-*` and `ML-DSA-mu` modes. The timeout
+  advice is documented (at least 65 s, as [C-SDK]); the default timeout
+  is not raised for ML-DSA calls.
+- STEP-M4A-180: REQ-AUTH-005 box 3 annotated for X-Wing but left open
+  until HPKE with `ext_kid` (STEP-M4A-190); REQ-API-009 box 4 now open only
+  for HPKE open; REQ-API-019 boxes 1 and 3 only for HPKE info / aad.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

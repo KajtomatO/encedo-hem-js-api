@@ -3,7 +3,7 @@ id: REQ-OPS-011
 title: ML-KEM encapsulation
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 439, 7006-7091, 7021-7025, 7069-7080, 12430-12468); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-002", "REQ-API-009", "REQ-NET-003"]
 supersedes: null
@@ -35,23 +35,23 @@ decision 2026-11-29 (standing approval).
       contains the parameter-set name, the shared secret and the ciphertext
       as bytes — `crypto.mlkemEncaps` → `{ alg, sharedSecret, ciphertext }`,
       STEP-M2A-050 (2026-10-27).
-- [ ] A 400 (not an ML-KEM key with a public part) raises
+- [x] A 400 (not an ML-KEM key with a public part) raises
       `HemBadRequestError`, a 404 the not-found class and a 406
       `HemOperationFailedError` (rewritten 2026-11-29 from the 1.2.2 rule
-      "406 for a missing or wrong key").
-- [ ] A reply whose `alg` is not `MLKEM512`, `MLKEM768` or `MLKEM1024`,
+      "406 for a missing or wrong key") — STEP-M4A-180 (2026-11-29): `tests/unit/crypto-pqc.test.ts` (also 409 `HemDeviceStateError`).
+- [x] A reply whose `alg` is not `MLKEM512`, `MLKEM768` or `MLKEM1024`,
       whose secret is not 32 bytes or whose ciphertext length does not match
       `alg` raises `HemProtocolError` that carries neither the secret nor
-      its base64 text.
-- [ ] The TSDoc states that imported public keys and `HPKE`-mode keys are
-      accepted.
+      its base64 text — STEP-M4A-180 (2026-11-29): `tests/unit/crypto-pqc.test.ts` (message, properties, JSON form, stack, no body or cause).
+- [x] The TSDoc states that imported public keys and `HPKE`-mode keys are
+      accepted — STEP-M4A-180 (2026-11-29): `tests/unit/pqc-docs.node.test.ts`.
 - [x] (M2B) encapsulation runs on the test device for an `MLKEM768` key; the
       lengths are recorded — firmware 1.2.2 record, kept as history. Live
       2026-10-27 (STEP-M2B-050): `alg` `MLKEM768`, secret 32 bytes,
       ciphertext 1088 bytes; key generation took 2.5 s.
-- [ ] Live on the local virtual HEM: encapsulation for created `MLKEM512`,
+- [x] Live on the local virtual HEM: encapsulation for created `MLKEM512`,
       `MLKEM768` and `MLKEM1024` keys gives 768, 1088 and 1568-byte
       ciphertexts with 32-byte secrets; an `MLDSA44` key raises
-      `HemBadRequestError`; an unknown KID the not-found class.
+      `HemBadRequestError`; an unknown KID the not-found class — STEP-M4A-180 (2026-11-29): `tests/integration/pqc.test.ts`, run 20261129T142602Z, both policy legs, hem-playground f475f49f (768 / 1088 / 1568 B, 32-B secrets; MLDSA44 400; unknown 404).
 - [ ] (M4B) encapsulation for an `MLKEM768` key on the physical 1.3.1
       device; the lengths and the key generation time are recorded.

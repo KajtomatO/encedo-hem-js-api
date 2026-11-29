@@ -3,7 +3,7 @@ id: REQ-OPS-012
 title: ML-KEM decapsulation
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §4; start_point G16; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 7093-7169, 7103-7111, 7145-7158, 12446-12491); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-002", "REQ-API-009", "REQ-NET-003"]
 supersedes: null
@@ -38,18 +38,18 @@ M2; revised in M4 for firmware 1.3.1 — re-approved: user decision
 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The body is `{kid, ct}`; the scope used is `keymgmt:use:<kid>`; the
+- [x] The body is `{kid, ct}`; the scope used is `keymgmt:use:<kid>`; the
       result is `{ alg, sharedSecret }` with a 32-byte secret (rewritten
-      2026-11-29: the 0.2.1 result was the bare secret).
+      2026-11-29: the 0.2.1 result was the bare secret) — STEP-M4A-180 (2026-11-29): `tests/unit/crypto-pqc.test.ts`, `tests/unit/conformance.test.ts`; migration note in docs/MIGRATION-1.0.md.
 - [x] A ciphertext whose length is none of 768, 1088 or 1568 bytes raises
       `HemValidationError`.
-- [ ] The reply's `alg` is required and must be `MLKEM512`, `MLKEM768` or
+- [x] The reply's `alg` is required and must be `MLKEM512`, `MLKEM768` or
       `MLKEM1024` and match the ciphertext length sent, and the secret must
       be 32 bytes; otherwise `HemProtocolError` that carries neither the
       secret nor its base64 text (rewritten 2026-11-29 from "the result has
-      no algorithm field").
-- [ ] The TSDoc states implicit rejection, the refused key kinds (400) and
-      that a valid length that is not the key's gives `HemBadRequestError`.
+      no algorithm field") — STEP-M4A-180 (2026-11-29): `tests/unit/crypto-pqc.test.ts` (no `alg`, the 1.2.2 scope string, another set, a 31-byte secret).
+- [x] The TSDoc states implicit rejection, the refused key kinds (400) and
+      that a valid length that is not the key's gives `HemBadRequestError` — STEP-M4A-180 (2026-11-29): `tests/unit/pqc-docs.node.test.ts`.
 - [x] (M2B) on the test device the secret from decapsulation equals the one
       from REQ-OPS-011; the content of the `alg` field is recorded —
       firmware 1.2.2 record, kept as history. Live 2026-10-27
@@ -57,11 +57,11 @@ M2; revised in M4 for firmware 1.3.1 — re-approved: user decision
       scope string `keymgmt:use:<kid>` (quirk 2 confirmed). A tampered
       ciphertext decapsulates without error to a different secret (implicit
       rejection, as FIPS 203 specifies).
-- [ ] Live on the local virtual HEM: for `MLKEM512`, `MLKEM768` and
+- [x] Live on the local virtual HEM: for `MLKEM512`, `MLKEM768` and
       `MLKEM1024` keys the secret from decapsulation equals REQ-OPS-011's
       and `alg` names the key's set; a 768-byte ciphertext on an `MLKEM768`
       key raises `HemBadRequestError`; a tampered ciphertext gives a
-      different secret without error.
+      different secret without error — STEP-M4A-180 (2026-11-29): `tests/integration/pqc.test.ts`, run 20261129T142602Z, both policy legs, hem-playground f475f49f (decaps `alg` = the key's set, equal secrets; 768 B on MLKEM768 400; tampered: 200, another secret).
 - [ ] (M4B) on the physical 1.3.1 device the reply's `alg` names the key's
       parameter set (quirk 2 fixed) and the secret equals the
       encapsulation's.

@@ -355,3 +355,31 @@ difference from the reference:
   verify: c true / c, the same code again true (no replay state, as
   OAS 5578-5583 says), c + 1 at c false with window 0 and true / c + 1 with
   window 1, a wrong code false.
+
+### Run of STEP-M4A-180 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T142602Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 20 files, 129 tests,
+disposable 5 files, 14 tests; leak check clean. ML-KEM, ML-DSA and X-Wing
+against OAS 7006-7795, 12430-12777; no difference from the reference:
+
+- ML-KEM-512 / -768 / -1024: 768 / 1088 / 1568-byte ciphertexts, 32-byte
+  secrets, decapsulation recovers the secret and its `alg` names the key's
+  set (the 1.2.2 `alg` defect is absent); a tampered ciphertext gives 200
+  with another secret; a 768-byte ciphertext on an MLKEM768 key → 400;
+  encapsulation to an MLDSA44 key → 400, to an unknown KID → 404.
+- ML-DSA-65 in the five modes: each signature 3309 B and verifying in its
+  mode (digests and mu computed locally with `node:crypto`); the `ML-DSA-mu`
+  signature also verifies as a pure signature of the message, the
+  HashML-DSA-SHA256 one does not; a signature with a context verifies only
+  with the same context. ML-DSA-44 / -65 / -87: good true; bad, wrong
+  message and another set's size 200 `verified: false`; unknown KID 404.
+- X-Wing on an MLKEM768 key and a CURVE25519 key of mode `ECDH`: one login,
+  one bearer whose `scope` claim is the two-value array, `alg` `X-Wing`,
+  32 B / 1120 B, decapsulation the same secret; `keys.get` of both keys on
+  that token (1184 + 32 = 1216 B). One changed byte of `ct_M` → 200 with
+  another secret; `ct_X` of 32 zero bytes → 406; an ED25519 `ext_kid` →
+  400; an `HPKE`-mode MLKEM768 key encapsulates (1120 B) but decapsulation
+  → 400. The ML-DSA lock (409 / 404) is not reproducible on the virtual HEM
+  (it has none); that is an M4B item.
