@@ -3,7 +3,7 @@ id: REQ-AUTH-022
 title: Device provisioning
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; start_point M3.2; https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/KajtomatO/encedo-hem-c-api (device init on 1.3.1, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; breaking changes allowed in 1.0.0; M3B cancelled; virtual HEM policy; standing approval); OAS 157-166, 920-1056, 9504-9563, 9565-9704 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-021", "REQ-AUTH-003", "REQ-API-004", "REQ-API-005", "REQ-API-012", "REQ-API-020"]
 supersedes: null
@@ -78,25 +78,41 @@ on the STEP-M4A-290 review list. Re-approved: user decision 2026-11-29
 (standing approval).
 
 **Acceptance criteria:**
-- [ ] Missing required configuration, or a value outside the table above,
+- [x] Missing required configuration, or a value outside the table above,
       raises `HemValidationError` before any request (rewritten 2026-11-29:
-      the limits are added).
-- [ ] The result contains `instanceid`, plus `reboot_required`, `csr` (as
+      the limits are added) — STEP-M4A-050 (2026-11-29): `provisionConfig` in
+      `src/api/auth-api.ts` (UTF-8 byte limits through `validateText`,
+      `STORAGE_MODES`, `ip` as `a.b.c.d[/0..32]` with octets 0..255, sector
+      count, booleans); `tests/unit/provisioning.test.ts` (multi-byte values
+      at each limit accepted, one byte more refused, every storage mode,
+      address and count case, zero requests) and the limit table of
+      `tests/unit/conformance.test.ts`.
+- [x] The result contains `instanceid`, plus `reboot_required`, `csr` (as
       DER bytes) and `genuine` when present, and never the token; a reply
       without `token` resolves successfully, caches nothing and says that no
       token was issued (rewritten 2026-11-29; `token` was required and `csr`
-      was PEM text).
+      was PEM text) — STEP-M4A-050 (2026-11-29): `AUTH_INIT.required` is
+      `instanceid` only; `ProvisionResult.tokenIssued` (new) and `csr` as
+      `Uint8Array`; `tests/unit/provisioning.test.ts` (full reply; reply
+      without token: `tokenIssued: false`, no `system:config` token cached).
 - [x] The returned token is cached under `system:config`.
-- [ ] A 409 raises `HemDeviceStateError` ("already initialised, busy or in a
+- [x] A 409 raises `HemDeviceStateError` ("already initialised, busy or in a
       self-test failure state"); a 406 raises `HemOperationFailedError`
       stating that the configuration was not written and the device is
       still uninitialised; a 500 raises an error stating that the device may
       already be initialised; the call is never repeated automatically
-      (rewritten 2026-11-29; "already initialised" was a 406).
-- [ ] The posted `cfg` carries no `cc_mode` member.
-- [ ] The TSDoc states the post-init busy window (409 until the disk format
+      (rewritten 2026-11-29; "already initialised" was a 406) — STEP-M4A-050 (2026-11-29):
+      `initError` in `src/api/auth-api.ts` (the 500 stays `HemDeviceError`);
+      `tests/unit/provisioning.test.ts` (409 of either request, 406, 500, 403,
+      401: one submission each).
+- [x] The posted `cfg` carries no `cc_mode` member — STEP-M4A-050 (2026-11-29):
+      `ProvisionConfig` has no such field and `provisionConfig` builds `cfg`
+      from the known fields only; `tests/unit/provisioning.test.ts` (no
+      `cc_mode` / `ccMode`, also when an untyped caller passes them).
+- [x] The TSDoc states the post-init busy window (409 until the disk format
       is done, visible in `system.status()`) and that the call does not wait
-      for it.
+      for it — STEP-M4A-050 (2026-11-29): `AuthApi.provision` TSDoc in
+      `src/api/auth-api.ts` (OAS 157-166, 966-969), also in the README.
 - [ ] Live on a disposable local virtual HEM: a module the run created is provisioned
       through this call after a check-in; afterwards a login with the user
       passphrase and one with the master passphrase succeed, and a second

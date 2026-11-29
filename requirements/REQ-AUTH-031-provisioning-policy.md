@@ -3,7 +3,7 @@ id: REQ-AUTH-031
 title: Device policy set at provisioning
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (firmware 1.3.x only; virtual HEM policy matrix 0x0 / 0x7; standing approval); OAS 380-384, 939, 1005-1007, 9658-9664 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (device init policy, 2.0.0)
 depends_on: ["REQ-AUTH-022", "REQ-API-005"]
 supersedes: null
@@ -39,12 +39,16 @@ what the harness provisions with. The device refuses an unknown name with
 consuming its challenge.
 
 **Acceptance criteria:**
-- [ ] Unit: no policy and `[]` produce a `cfg` without `policy`; all three
+- [x] Unit: no policy and `[]` produce a `cfg` without `policy`; all three
       names in any order, with a repetition, produce
       `"policy":["raw_ecdh_enabled","pubkey_in_search","pubkey_in_list"]`;
-      `['pubkey_in_list']` produces `["pubkey_in_list"]`.
-- [ ] Unit: an unknown name and a non-string item raise `HemValidationError`
-      with zero requests.
+      `['pubkey_in_list']` produces `["pubkey_in_list"]` — STEP-M4A-050 (2026-11-29):
+      `ProvisionConfig.policy`, `DEVICE_POLICY_NAMES` / `DevicePolicyName`
+      exported from `src/api/system.ts` for REQ-SYS-008;
+      `tests/unit/provisioning.test.ts` "auth.provision device policy".
+- [x] Unit: an unknown name and a non-string item raise `HemValidationError`
+      with zero requests — STEP-M4A-050 (2026-11-29): also another case, a string
+      instead of a list and `null` (`tests/unit/provisioning.test.ts`).
 - [ ] Live on a disposable local virtual HEM: a module provisioned with all three
       names reports them in `system.config()`, and a module provisioned with
       none reports an empty policy (the two legs of the policy matrix).

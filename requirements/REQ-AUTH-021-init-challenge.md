@@ -3,7 +3,7 @@ id: REQ-AUTH-021
 title: Provisioning challenge
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; user decision 2026-11-29 (firmware 1.3.x only; breaking changes allowed in 1.0.0; M3B cancelled; standing approval); OAS 852-918, 9228-9235, 9408-9433 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -32,14 +32,19 @@ and carried to M4B for the physical unit. Re-approved: user decision
 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The result contains `exp`, `spk`, `jti` and `eid`, plus `genuine` when
+- [x] The result contains `exp`, `spk`, `jti` and `eid`, plus `genuine` when
       the device sends it (an empty string is passed on unchanged); a reply
       without `genuine` is no error; no `Authorization` header is sent
-      (rewritten 2026-11-29; `genuine` was required).
-- [ ] A 409 raises `HemDeviceStateError` stating "already initialised, busy
+      (rewritten 2026-11-29; `genuine` was required) — STEP-M4A-050 (2026-11-29):
+      `AUTH_INIT_CHALLENGE.required` without `genuine`, `InitChallenge.genuine`
+      optional; `tests/unit/provisioning.test.ts` (absent, empty, wrong type,
+      the four required fields, no `Authorization` also with cached tokens).
+- [x] A 409 raises `HemDeviceStateError` stating "already initialised, busy
       or in a self-test failure state"; a 403 (clock not set) raises
       `HemForbiddenError` stating that a check-in is needed (rewritten
-      2026-11-29; "already initialised" was a 406).
+      2026-11-29; "already initialised" was a 406) — STEP-M4A-050 (2026-11-29):
+      `initError` in `src/api/auth-api.ts`; `tests/unit/provisioning.test.ts`
+      (409 and 403 of the challenge, also inside `auth.provision`).
 - [ ] Live on a disposable local virtual HEM: on a module the run created, the
       challenge is refused with 403 before a check-in and obtained after it;
       on the same module after provisioning it is refused with

@@ -64,6 +64,16 @@ cancelled: null
   likely means "not found" — an unknown log file id, nothing staged for
   `check_fw` — as REQ-API-011 states; the alternative is to raise
   `HemNotFoundError` there and accept a misleading class on an EPA.
+- STEP-M4A-050: `cc_mode` is never sent at provisioning and not offered
+  (REQ-AUTH-022 rev 3), although the step's goal named it; the device keeps
+  CC mode. The alternative is an optional `ccMode` 0..15.
+- STEP-M4A-050: `scripts/m3b-cycle.mjs` (the attended M3B cycle, M3B
+  cancelled) calls provision, wipe and reboot; the REQ-TEST-004 location
+  check allows it for now beside `tests/attended/`, `tests/disposable/` and
+  `scripts/playground-init.mjs`. Keep it, fold it into the init helper, or
+  remove it; REQ-TEST-004 box 6 stays open until then.
+- STEP-M4A-050: `ProvisionResult.tokenIssued` (new) reports a reply without
+  token; the provisioning `ip` is also checked for octets 0..255.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
