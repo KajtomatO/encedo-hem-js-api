@@ -5,7 +5,7 @@
 // proof of possession (signature, ECDH, KEM, HPKE), every proof recomputed
 // here over the canonical input of OAS 2762-2774. Findings go to the run log
 // (prefix `[attest]`). Nothing here changes the module beyond its test keys.
-import { ECDH, X509Certificate, createHash, createHmac, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, verify } from 'node:crypto';
+import { ECDH, X509Certificate, createHash, createHmac, createPublicKey, diffieHellman, generateKeyPairSync, verify } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { type AttestationToken, HemBadRequestError, type HemClient } from '../../src/index.js';
 import type { FetchFunction } from '../../src/transport/transport.js';
@@ -38,9 +38,14 @@ function seq(...fields: (string | Uint8Array)[]): Buffer {
   );
 }
 
-/** The MAC of an ECDH or KEM proof: HMAC-SHA256(HKDF-SHA256(IKM = ss, salt = nonce, info, 32), msg) (OAS 2769). */
+/**
+ * The MAC of an ECDH or KEM proof: HMAC-SHA256(HKDF-SHA256(IKM = ss, salt = nonce, info, 32), msg) (OAS 2769).
+ * HKDF is written out (RFC 5869; 32 bytes are the first expand block): Node's `hkdfSync` takes at most
+ * 1024 bytes of info, and the KEM info carries the whole ML-KEM public key.
+ */
 function popMac(ss: Uint8Array, nonce: Uint8Array, info: Buffer, msg: Buffer): Buffer {
-  const key = Buffer.from(hkdfSync('sha256', ss, nonce, info, 32));
+  const prk = createHmac('sha256', nonce).update(ss).digest();
+  const key = createHmac('sha256', prk).update(Buffer.concat([info, Buffer.from([1])])).digest();
   return createHmac('sha256', key).update(msg).digest();
 }
 
