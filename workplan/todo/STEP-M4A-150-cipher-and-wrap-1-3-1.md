@@ -2,7 +2,7 @@
 id: STEP-M4A-150
 title: "Cipher and wrap 1.3.1: ECB removed, ChaCha20-Poly1305, GCM IV, aad, hkdf_ctx + hkdf_salt, encedo- prefix, KEK size, unwrap 2064"
 milestone: M4A
-implements: ["REQ-API-009", "REQ-API-019", "REQ-OPS-002", "REQ-OPS-003", "REQ-OPS-008", "REQ-OPS-009", "REQ-OPS-015"]
+implements: ["REQ-API-005", "REQ-API-009", "REQ-API-019", "REQ-OPS-002", "REQ-OPS-003", "REQ-OPS-008", "REQ-OPS-009", "REQ-OPS-015"]
 traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#61-firmware-131-behaviours"]
 depends_on: ["STEP-M4A-060", "STEP-M4A-070"]
@@ -37,6 +37,9 @@ cancelled: null
   AES-GCM, AES-CBC and ChaCha20-Poly1305 round trips; an altered GCM tag
   fails; wrap/unwrap round trip and a flipped bit; agreed-key HMAC equality
   with a local computation.
+- REQ-API-005 boxes 1-2, left open by STEP-M4A-100: the 2064-byte decrypt /
+  unwrap ciphertext is accepted and 2065 bytes refused before sending, which
+  closes the boundary vectors of the size limits.
 - `(M4B)`: REQ-OPS-002, 003, 008, 009, 015 on the physical unit. Size L.
 
 **Definition of done**

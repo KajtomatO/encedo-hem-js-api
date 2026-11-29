@@ -225,6 +225,12 @@ cancelled: null
 - STEP-M4A-100: the simulator leaves `invalid` out of the search envelope
   (difference row D-18); the library reads `invalid` as optional (0), as
   REQ-KEY-004 says, so this is a simulator finding only.
+- STEP-M4A-100 (review): two later steps gained a REQ so that boxes this step
+  could not settle are not orphaned — STEP-M4A-200 now lists REQ-KEY-005
+  (the live parse of a pairing record's type string; the fresh module has
+  none) and STEP-M4A-150 lists REQ-API-005 (boxes 1-2, which need the
+  2064-byte decrypt / unwrap ciphertext). Both REQs stay `needs-reverify`
+  until those steps are done.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
