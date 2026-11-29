@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-014
 title: Mobile approval step 1 — authorization request
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point M1.2; https://github.com/KajtomatO/encedo-hem-c-api (strict epk, byte limits, ctx binding, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 362-372, 413-414, 1298-1402, 9844-9873 (ref/api/hem-api-1.3.1.yaml)

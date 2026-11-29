@@ -1,7 +1,7 @@
 ---
 id: REQ-TEST-013
 title: A simulated authenticator makes pairing and mobile approval testable unattended
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; decision 4 — unattended live runs in M4A); ref/api/hem-api-1.3.1.yaml (OAS 1058-1132 ext/init, 1133-1232 ext/validate, 1233-1297 ext/mac, 1298-1403 ext/request, 1404-1543 ext/token, 1318-1323 and 1432-1438 the `ctx` binding, 1328-1342 lifetime and per-app sealing, 9970-9988 the sealed authreply scope); https://github.com/encedo/hem-playground (implements pairing and the sealed scopes device-side); https://github.com/KajtomatO/encedo-hem-c-api (its simulated authenticator, verified on the virtual HEM for 2.0.0)

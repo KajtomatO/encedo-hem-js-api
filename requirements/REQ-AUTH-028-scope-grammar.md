@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-028
 title: Requested scopes checked against the 1.3.1 scope grammar
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 263-287, 409-410, 719-726, 734-739, 812-817, 1342, 1377-1379, 9199-9226 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (client-side scope grammar, 2.0.0)

@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-015
 title: Mobile approval step 2 — redeem the reply
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point M1.2; https://github.com/KajtomatO/encedo-hem-c-api (seed under the requested set, 300 s fallback, 2.0.0); criterion 1 rewording approved by the user 2026-10-12; user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; standing approval); OAS 157-166, 228-231, 1404-1538, 9942-10006 (ref/api/hem-api-1.3.1.yaml)

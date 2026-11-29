@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-029
 title: One acquisition for a scope set
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (firmware 1.3.x only; every non-DIAG operation bound; standing approval); OAS 228, 244-251, 263-268, 770-772, 1342, 1446-1448, 7197-7198, 7275-7276, 7376-7377, 7507-7508, 9209-9226 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (scope sets and prefetch, 2.0.0)

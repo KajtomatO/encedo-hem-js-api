@@ -1,7 +1,7 @@
 ---
 id: REQ-API-020
 title: Text limits stated in bytes measured as UTF-8
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 233 token ctx up to 64 bytes UTF-8, 1318-1326 ext/request ctx and note, 9502 login ctx)

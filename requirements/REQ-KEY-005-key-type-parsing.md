@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-005
 title: Key type presented as flags and algorithm
-status: needs-reverify
+status: verified
 priority: must
 revision: 8
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 11229-11243 type table, 11264-11280 type string, 11417-11420 type names); https://github.com/KajtomatO/encedo-hem-c-api

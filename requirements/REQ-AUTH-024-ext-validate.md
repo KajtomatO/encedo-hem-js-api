@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-024
 title: Mobile-app pairing step 2
-status: needs-reverify
+status: verified
 priority: must
 revision: 4
 source: start_point §5; https://github.com/KajtomatO/encedo-hem-c-api (ext/validate status texts, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; virtual HEM policy; standing approval); OAS 1133-1231, 1337-1344, 9758-9825 (ref/api/hem-api-1.3.1.yaml)

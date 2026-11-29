@@ -1,7 +1,7 @@
 ---
 id: REQ-API-018
 title: Base64 text sent to the device is strict canonical base64
-status: approved
+status: verified
 priority: must
 revision: 3
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 362-376 encodings, 416-417 strict base64 since 1.2.2)
