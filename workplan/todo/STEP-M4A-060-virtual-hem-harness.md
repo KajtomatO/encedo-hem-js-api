@@ -156,6 +156,12 @@ is the vehicle, not a source — D16):
   empty optional binaries, UTF-8 byte limits, 128 JSON tokens / depth 8)
   never raise `HemValidationError` on valid traffic, and that the live
   suite has no 400 caused by base64 form (REQ-API-018 box 4).
+- **Handed over by STEP-M4A-050** (provisioning on 1.3.1; hand smoke
+  test only): the init helper provisions through `auth.provision` on both
+  policy legs and shows the 403 before check-in, `tokenIssued` with the
+  cached `system:config` token, `csr` as DER bytes, the 409 of the
+  post-init format window and the policy read back; this run ticks the
+  live boxes of REQ-AUTH-021, REQ-AUTH-022 and REQ-AUTH-031.
 - What stays for M4B: the physical unit's policy, the real phone, power
   cycles, drift, load (REQ-TEST-009, REQ-TEST-016 open rows). Size L.
 

@@ -71,7 +71,9 @@ cancelled: null
   cancelled) calls provision, wipe and reboot; the REQ-TEST-004 location
   check allows it for now beside `tests/attended/`, `tests/disposable/` and
   `scripts/playground-init.mjs`. Keep it, fold it into the init helper, or
-  remove it; REQ-TEST-004 box 6 stays open until then.
+  remove it; REQ-TEST-004 box 6 stays open until then. Its logging was
+  fixed for an absent `genuine` and the `csr` bytes; it has not been run on
+  1.3.1.
 - STEP-M4A-050: `ProvisionResult.tokenIssued` (new) reports a reply without
   token; the provisioning `ip` is also checked for octets 0..255.
 
