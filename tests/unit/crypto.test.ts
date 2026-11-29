@@ -132,11 +132,39 @@ describe('crypto.unwrap', () => {
     expect(operationRequests(fake)[1]?.json()).toEqual({ kid: KID, msg: b64(bytes(24)), alg: 'AES128', iv: 'pqampqampqY=' });
   });
 
-  // verifies: REQ-OPS-003
-  it.each([[bytes(39)], [bytes(4)], [bytes(0)]])('rejects input that is not a positive multiple of 8 bytes', async (msg) => {
+  // verifies: REQ-OPS-003, REQ-API-005
+  it.each([
+    [{ msg: bytes(39) }, 'msg'],
+    [{ msg: bytes(4) }, 'msg'],
+    [{ msg: bytes(0) }, 'msg'],
+    [{ msg: bytes(16) }, 'msg'],
+    [{ msg: bytes(8) }, 'msg'],
+    [{ msg: bytes(2072) }, 'msg'],
+    [{ msg: bytes(2065) }, 'msg'],
+    [{ msg: bytes(24), iv: bytes(7) }, 'iv'],
+    [{ msg: bytes(24), iv: bytes(16) }, 'iv'],
+    [{ msg: bytes(24), alg: 'AES512' }, 'alg'],
+  ])('rejects %j (not a multiple of 8, shorter than 24 or longer than 2064 bytes; iv not 8 bytes) naming %s, with no request', async (params, parameter) => {
     const fake = loginDevice();
-    await expect(loggedInClient(fake).crypto.unwrap({ kid: KID, msg })).rejects.toThrow(HemValidationError);
+    const error = await loggedInClient(fake).crypto.unwrap({ kid: KID, ...(params as Partial<WrapParams>) } as WrapParams).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe(parameter);
     expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-OPS-003, REQ-API-005
+  it('accepts 24 and 2064 bytes', async () => {
+    const fake = loginDevice().always('POST', '/api/crypto/cipher/unwrap', { body: { unwrapped: 'AA==' } });
+    const client = loggedInClient(fake);
+    await client.crypto.unwrap({ kid: KID, msg: bytes(24) });
+    await client.crypto.unwrap({ kid: KID, msg: bytes(2064) });
+    expect(operationRequests(fake)).toHaveLength(2);
+  });
+
+  // verifies: REQ-OPS-003
+  it('raises HemNotFoundError for a 404 (unknown key)', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/cipher/unwrap', { status: 404 });
+    await expect(loggedInClient(fake).crypto.unwrap({ kid: KID, msg: bytes(40) })).rejects.toThrow(HemNotFoundError);
   });
 
   // verifies: REQ-OPS-003

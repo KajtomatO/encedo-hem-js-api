@@ -21,8 +21,10 @@ export const MAX_JSON_DEPTH = 8;
 export const MAX_LABEL_LENGTH = 64;
 /** Largest key description, in bytes (OAS 11406-11415). */
 export const MAX_DESCRIPTION_BYTES = 128;
-/** Largest message for a crypto operation, in bytes. */
+/** Largest message for a crypto operation, in bytes (OAS 5391, 5819, 6091, 6384). */
 export const MAX_MESSAGE_BYTES = 2048;
+/** Largest ciphertext of a decrypt or an unwrap, in bytes: a message plus one AES block (OAS 6239, 6524). */
+export const MAX_CIPHERTEXT_BYTES = 2064;
 
 const KID = /^[0-9a-fA-F]{32}$/;
 const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;
@@ -138,12 +140,16 @@ export function validateOptionalBytes(value: unknown, parameter: string, max?: n
   return value;
 }
 
-/** A message for a crypto operation: at most 2048 bytes, and not empty unless `allowEmpty`. */
+/**
+ * A message for a crypto operation: at most `max` bytes (2048 by default;
+ * {@link MAX_CIPHERTEXT_BYTES} for a decrypt or unwrap ciphertext), and not
+ * empty unless `allowEmpty`.
+ */
 // implements: REQ-API-005
-export function validateMessage(message: unknown, parameter = 'msg', { allowEmpty = false }: { allowEmpty?: boolean } = {}): Uint8Array {
+export function validateMessage(message: unknown, parameter = 'msg', { allowEmpty = false, max = MAX_MESSAGE_BYTES }: { allowEmpty?: boolean; max?: number } = {}): Uint8Array {
   requireBytes(message, parameter);
   if (message.length === 0 && !allowEmpty) fail(parameter, 'must not be empty');
-  if (message.length > MAX_MESSAGE_BYTES) fail(parameter, `must be at most ${MAX_MESSAGE_BYTES} bytes`);
+  if (message.length > max) fail(parameter, `must be at most ${max} bytes`);
   return message;
 }
 

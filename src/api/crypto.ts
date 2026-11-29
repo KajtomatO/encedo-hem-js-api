@@ -2,18 +2,18 @@
  * Cryptographic operations with stored keys: HMAC, AES key wrap and unwrap
  * (M1); HMAC verify, ECDSA/EdDSA sign and verify, AES encrypt and decrypt,
  * ECDH, the ECDH-agreed key mode of the symmetric operations, ML-KEM
- * encapsulation and decapsulation, ML-DSA sign and verify (M2). Every
- * operation uses
- * the exact per-key scope `keymgmt:use:<kid>` and needs an `https:` device
- * URL.
+ * encapsulation and decapsulation, ML-DSA sign and verify (M2);
+ * ChaCha20-Poly1305 and the HKDF-SHA512 agreed-key derivation of firmware
+ * 1.3.1 (M4). Every operation uses the exact per-key scope
+ * `keymgmt:use:<kid>` and needs an `https:` device URL.
  *
  * @packageDocumentation
  */
 import { bytesToBase64 } from '../codec/base64.js';
-import { validateKid, validateMessage, validateOptionalBytes } from '../codec/validate.js';
-import { HemValidationError } from '../errors.js';
+import { MAX_CIPHERTEXT_BYTES, validateKid, validateMessage, validateOptionalBytes } from '../codec/validate.js';
+import { HemProtocolError, HemValidationError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
-import { type BindingContext, type OperationSpec, invoke, optional, readBase64, readString } from './core.js';
+import { type BindingContext, type OperationSpec, type ResponseObject, invoke, readBase64, readString } from './core.js';
 import { type KeyPeer, MAX_PEER_PUBKEY_BYTES, peerFields } from './peer.js';
 import { invokeVerify } from './verify.js';
 
@@ -45,6 +45,8 @@ export const CRYPTO_UNWRAP: OperationSpec = {
   scope: 'keymgmt:use:{kid}',
   tlsOnly: true,
   required: ['unwrapped'],
+  // The reply is the unwrapped key material (REQ-API-009): errors never carry the body.
+  sensitive: true,
 };
 
 export const CRYPTO_HMAC_VERIFY: OperationSpec = {
@@ -97,6 +99,8 @@ export const CRYPTO_DECRYPT: OperationSpec = {
   scope: 'keymgmt:use:{kid}',
   tlsOnly: true,
   required: ['plaintext'],
+  // The reply is the plaintext (REQ-API-009): errors never carry the body.
+  sensitive: true,
 };
 
 export const CRYPTO_ECDH: OperationSpec = {
@@ -174,21 +178,37 @@ export const HASH_ALGORITHMS = Object.freeze(['SHA2-256', 'SHA2-384', 'SHA2-512'
 /** A hash algorithm. */
 export type HashAlgorithm = (typeof HASH_ALGORITHMS)[number];
 
-/** Largest HKDF context suffix of the agreed-key mode, in bytes. */
-export const MAX_HKDF_CONTEXT_BYTES = 64;
+/** Largest HKDF context (`hkdfCtx`) of the agreed-key mode, in bytes (OAS 11662-11670). */
+export const MAX_HKDF_CONTEXT_BYTES = 128;
+/** Largest HKDF salt (`hkdfSalt`) of the agreed-key mode, in bytes (OAS 11672-11679). */
+export const MAX_HKDF_SALT_BYTES = 128;
+
+/** The reserved start of a caller's HKDF context, `encedo-` in ASCII: the device answers 400 (OAS 385-387). */
+const RESERVED_HKDF_PREFIX: readonly number[] = [0x65, 0x6e, 0x63, 0x65, 0x64, 0x6f, 0x2d];
 
 /**
  * The agreed-key mode of a symmetric operation (ARCHITECTURE.md §6): the
  * device runs ECDH between the stored key `kid` and `peer`, and uses the
- * result as the working key — directly for HMAC, through HKDF-SHA256 for
- * the cipher and wrap operations, where an optional `ctx` of up to 64
- * bytes is appended to the HKDF info.
+ * result as the working key — the raw secret directly for HMAC; for the
+ * cipher and wrap operations a key derived by HKDF-SHA512 with the secret
+ * as input key material, `hkdfSalt` as salt (none when omitted), and as
+ * info a fixed label followed by `hkdfCtx` — `encedo-encrypt:v1:<alg in
+ * lower case>:` for encrypt and decrypt, `encedo-wrap:v1:aes<bits>:` for
+ * wrap and unwrap — of the key size of `alg` (OAS 6008-6009, 6313-6314).
+ * The inverse operation needs the same pair, `hkdfCtx` and `hkdfSalt`.
  */
 export interface AgreedKeyParams {
   /** The peer public key; its presence selects the agreed-key mode. */
   peer?: KeyPeer | undefined;
-  /** HKDF context suffix, 1 to 64 bytes; cipher and wrap operations in the agreed-key mode only. Omit for none; an empty value is refused. */
-  ctx?: Uint8Array | undefined;
+  /**
+   * HKDF context, 1 to 128 bytes, appended to the fixed info label; cipher
+   * and wrap operations in the agreed-key mode only. It may not start with
+   * the ASCII bytes `encedo-`, which the device reserves (400). Omit for
+   * none; an empty value is refused.
+   */
+  hkdfCtx?: Uint8Array | undefined;
+  /** HKDF salt, 1 to 128 bytes; cipher and wrap operations in the agreed-key mode only. Omit for none; an empty value is refused. */
+  hkdfSalt?: Uint8Array | undefined;
 }
 
 function validateHash(alg: unknown): HashAlgorithm {
@@ -198,24 +218,41 @@ function validateHash(alg: unknown): HashAlgorithm {
   return alg as HashAlgorithm;
 }
 
+/** Whether `bytes` starts with the reserved HKDF prefix `encedo-`. */
+function hasReservedHkdfPrefix(bytes: Uint8Array): boolean {
+  return bytes.length >= RESERVED_HKDF_PREFIX.length && RESERVED_HKDF_PREFIX.every((byte, i) => bytes[i] === byte);
+}
+
 /**
  * Add the agreed-key fields to a body: `ext_kid` or `pubkey` from `peer`,
- * and `ctx` when the operation derives through HKDF. Without a peer, a
- * context is refused.
+ * and `hkdf_ctx` / `hkdf_salt` when the operation derives through HKDF.
+ * Without a peer, a context or salt is refused (the device validates and
+ * ignores them, OAS 11662-11679); on HMAC, which has no HKDF fields
+ * (OAS 11724-11749), too. The 0.2.1 name `ctx` is refused at run time: the
+ * device ignores unknown fields (OAS 85-86), so sending or dropping it
+ * would derive another key without a word.
  */
 // implements: REQ-OPS-015
 function addAgreedKey(body: Record<string, unknown>, params: AgreedKeyParams, hkdf: boolean): boolean {
+  if ((params as { ctx?: unknown }).ctx !== undefined) {
+    throw new HemValidationError(`Invalid ctx: the agreed-key context is ${hkdf ? 'hkdfCtx (with hkdfSalt) since 1.0.0' : 'not a parameter of HMAC'}`, { parameter: 'ctx' });
+  }
+  const given = params.hkdfCtx !== undefined ? 'hkdfCtx' : params.hkdfSalt !== undefined ? 'hkdfSalt' : undefined;
   if (params.peer === undefined) {
-    if (params.ctx !== undefined) throw new HemValidationError('Invalid ctx: a context applies to the agreed-key mode only; give a peer', { parameter: 'ctx' });
+    if (given !== undefined) throw new HemValidationError(`Invalid ${given}: the HKDF inputs apply to the agreed-key mode only; give a peer`, { parameter: given });
     return false;
   }
   // A raw peer key over 70 bytes is 400 before the operation (OAS 11650-11660, 5387-5393).
   Object.assign(body, peerFields(params.peer, 'peer', { maxPubkeyBytes: MAX_PEER_PUBKEY_BYTES }));
-  if (params.ctx !== undefined) {
-    if (!hkdf) throw new HemValidationError('Invalid ctx: HMAC has no HKDF context', { parameter: 'ctx' });
-    // implements: REQ-API-019 — a present but empty HKDF context is 400 (OAS 11662-11670).
-    body['ctx'] = bytesToBase64(validateOptionalBytes(params.ctx, 'ctx', MAX_HKDF_CONTEXT_BYTES) as Uint8Array);
+  if (given !== undefined && !hkdf) throw new HemValidationError(`Invalid ${given}: HMAC uses the raw ECDH secret; it has no HKDF inputs`, { parameter: given });
+  // implements: REQ-API-019 — a present but empty hkdf_ctx or hkdf_salt is 400 (OAS 11662-11679).
+  const ctx = validateOptionalBytes(params.hkdfCtx, 'hkdfCtx', MAX_HKDF_CONTEXT_BYTES);
+  if (ctx !== undefined) {
+    if (hasReservedHkdfPrefix(ctx)) throw new HemValidationError('Invalid hkdfCtx: a context starting with "encedo-" is reserved by the device', { parameter: 'hkdfCtx' });
+    body['hkdf_ctx'] = bytesToBase64(ctx);
   }
+  const salt = validateOptionalBytes(params.hkdfSalt, 'hkdfSalt', MAX_HKDF_SALT_BYTES);
+  if (salt !== undefined) body['hkdf_salt'] = bytesToBase64(salt);
   return true;
 }
 
@@ -294,39 +331,49 @@ function addPqcContext(body: Record<string, unknown>, ctx: unknown): void {
   if (bytes !== undefined) body['ctx'] = bytesToBase64(bytes);
 }
 
-/** AES block size; also the IV, nonce and GCM tag size the device uses. */
+/** AES block size, in bytes: the CBC IV and the CBC ciphertext granularity; also the tag size of GCM and ChaCha20-Poly1305. */
 export const AES_BLOCK_BYTES = 16;
+/** Largest additional authenticated data of encrypt and decrypt, in bytes (OAS 12045-12052, 12124-12131). */
+export const MAX_AAD_BYTES = 256;
 
 /**
- * Cipher algorithms of {@link CryptoApi.encrypt} and {@link CryptoApi.decrypt}:
- * key size and mode. The CBC and GCM entries are in `CryptoCipherAlg`
- * (OAS 11694-11709). The `AES*-ECB` entries are refused by firmware 1.3.1
- * (400, OAS 11708-11709) and are removed in 1.0.0, see docs/MIGRATION-1.0.md.
+ * Cipher algorithms of {@link CryptoApi.encrypt} and {@link CryptoApi.decrypt}
+ * (`CryptoCipherAlg`, OAS 11694-11709): AES-CBC with PKCS#7 padding, AES-GCM,
+ * and ChaCha20-Poly1305 (RFC 8439, 256-bit key). The AES key size is the
+ * first part of the name. Firmware 1.3.1 is built without ECB (400); the
+ * 0.2.1 `AES*-ECB` entries are removed, see docs/MIGRATION-1.0.md.
  */
 export const CIPHER_ALGORITHMS = Object.freeze([
-  'AES128-ECB',
   'AES128-CBC',
-  'AES128-GCM',
-  'AES192-ECB',
   'AES192-CBC',
-  'AES192-GCM',
-  'AES256-ECB',
   'AES256-CBC',
+  'AES128-GCM',
+  'AES192-GCM',
   'AES256-GCM',
+  'CHACHA20-POLY1305',
 ] as const);
 
 /** A cipher algorithm. */
 export type CipherAlgorithm = (typeof CIPHER_ALGORITHMS)[number];
 
-/** A cipher mode. */
-export type CipherMode = 'ECB' | 'CBC' | 'GCM';
+/** A cipher mode: CBC (not authenticated), or one of the two authenticated modes, which take AAD and return a tag. */
+export type CipherMode = 'CBC' | 'GCM' | 'CHACHA20-POLY1305';
+
+/** The IV (CBC, GCM) or nonce (ChaCha20-Poly1305) the device returns, in bytes (OAS 12073-12078). */
+const CIPHER_IV_BYTES: Readonly<Record<CipherMode, number>> = { CBC: 16, GCM: 12, 'CHACHA20-POLY1305': 12 };
+/** The IV lengths decrypt accepts: GCM also 16 bytes, for ciphertexts made before firmware 1.3.x (OAS 12108-12115). */
+const DECRYPT_IV_BYTES: Readonly<Record<CipherMode, readonly number[]>> = { CBC: [16], GCM: [12, 16], 'CHACHA20-POLY1305': [12] };
+/** The tag of the authenticated modes, in bytes (OAS 12079-12082, 12116-12123). */
+const CIPHER_TAG_BYTES = 16;
 
 function cipherMode(alg: unknown): CipherMode {
   if (!(CIPHER_ALGORITHMS as readonly string[]).includes(alg as string)) {
     throw new HemValidationError(`Invalid alg: must be one of ${CIPHER_ALGORITHMS.join(', ')}`, { parameter: 'alg' });
   }
-  return (alg as string).slice(-3) as CipherMode;
+  return alg === 'CHACHA20-POLY1305' ? alg : ((alg as string).slice(-3) as CipherMode);
 }
+
+const isAuthenticated = (mode: CipherMode): boolean => mode !== 'CBC';
 
 /** Largest MAC a verify accepts, in bytes (the longest digest, SHA-512). */
 export const MAX_MAC_BYTES = 64;
@@ -377,8 +424,10 @@ const WRAP_ALGORITHMS: readonly string[] = ['AES128', 'AES192', 'AES256'];
 export interface HmacParams {
   /** The peer public key; its presence selects the agreed-key mode (see {@link AgreedKeyParams}). */
   peer?: KeyPeer | undefined;
-  /** Not used by HMAC: a context is refused. Present so one helper validates every agreed-key operation. */
-  ctx?: undefined;
+  /** Not used by HMAC, which keys with the raw ECDH secret: refused when given. Present so one helper validates every agreed-key operation. */
+  hkdfCtx?: undefined;
+  /** Not used by HMAC: refused when given, as `hkdfCtx`. */
+  hkdfSalt?: undefined;
   /** Stored HMAC key (`SHA*` type); its type decides the hash. In the agreed-key mode, the stored ECDH private key. */
   kid: string;
   /** Message, 1 to 2048 bytes. */
@@ -401,15 +450,21 @@ export interface EcdhParams {
 export interface WrapParams {
   /** The peer public key; its presence selects the agreed-key mode (see {@link AgreedKeyParams}). */
   peer?: KeyPeer | undefined;
-  /** HKDF context suffix, 1 to 64 bytes; agreed-key mode only. Omit for none; an empty value is refused. */
-  ctx?: Uint8Array | undefined;
-  /** Stored AES key used as the key-encryption key. In the agreed-key mode, the stored ECDH private key. */
+  /** HKDF context, 1 to 128 bytes, not starting with `encedo-`; agreed-key mode only (see {@link AgreedKeyParams}). Omit for none; an empty value is refused. */
+  hkdfCtx?: Uint8Array | undefined;
+  /** HKDF salt, 1 to 128 bytes; agreed-key mode only. Omit for none; an empty value is refused. */
+  hkdfSalt?: Uint8Array | undefined;
+  /**
+   * Stored AES key used as the key-encryption key; its size must be the KEK
+   * size of `alg` (an `AES128` or `AES192` key needs `alg`). In the
+   * agreed-key mode, the stored ECDH private key.
+   */
   kid: string;
-  /** Data to wrap, or the wrapped blob to unwrap. */
+  /** Data to wrap (16 to 2048 bytes), or the wrapped blob to unwrap (24 to 2064 bytes); a multiple of 8 bytes. */
   msg: Uint8Array;
-  /** Key-encryption-key size; the device defaults to `AES256`. */
+  /** Key-encryption-key size; the device defaults to `AES256`. In the agreed-key mode, the size of the derived KEK. */
   alg?: WrapAlgorithm | undefined;
-  /** Alternative 8-byte initial value instead of the RFC 3394 default. */
+  /** Alternative 8-byte initial value instead of the RFC 3394 default; unwrap needs the one wrap used. */
   iv?: Uint8Array | undefined;
 }
 
@@ -417,8 +472,10 @@ export interface WrapParams {
 export interface HmacVerifyParams {
   /** The peer public key; its presence selects the agreed-key mode (see {@link AgreedKeyParams}). */
   peer?: KeyPeer | undefined;
-  /** Not used by HMAC: a context is refused. Present so one helper validates every agreed-key operation. */
-  ctx?: undefined;
+  /** Not used by HMAC, which keys with the raw ECDH secret: refused when given. Present so one helper validates every agreed-key operation. */
+  hkdfCtx?: undefined;
+  /** Not used by HMAC: refused when given, as `hkdfCtx`. */
+  hkdfSalt?: undefined;
   /** Stored HMAC key (`SHA*` type); its type decides the hash. In the agreed-key mode, the stored ECDH private key. */
   kid: string;
   /** Message, 1 to 2048 bytes. */
@@ -470,24 +527,30 @@ export interface VerifyParams extends SignParams {
 export interface EncryptParams {
   /** The peer public key; its presence selects the agreed-key mode (see {@link AgreedKeyParams}). */
   peer?: KeyPeer | undefined;
-  /** HKDF context suffix, 1 to 64 bytes; agreed-key mode only. Omit for none; an empty value is refused. */
-  ctx?: Uint8Array | undefined;
-  /** Stored AES key whose size matches `alg`. In the agreed-key mode, the stored ECDH private key. */
+  /** HKDF context, 1 to 128 bytes, not starting with `encedo-`; agreed-key mode only (see {@link AgreedKeyParams}). Omit for none; an empty value is refused. */
+  hkdfCtx?: Uint8Array | undefined;
+  /** HKDF salt, 1 to 128 bytes; agreed-key mode only. Omit for none; an empty value is refused. */
+  hkdfSalt?: Uint8Array | undefined;
+  /**
+   * Stored AES key whose size is the key size of `alg` (`AES256` for
+   * ChaCha20-Poly1305). In the agreed-key mode, the stored ECDH private key.
+   */
   kid: string;
-  /** Plaintext, 1 to 2048 bytes; for ECB a multiple of 16 bytes. */
+  /** Plaintext, 1 to 2048 bytes. */
   msg: Uint8Array;
   /** Key size and mode. */
   alg: CipherAlgorithm;
-  /** Additional authenticated data; GCM only. Omit for none; an empty value is refused. */
+  /** Additional authenticated data, 1 to 256 bytes; GCM and ChaCha20-Poly1305 only. Omit for none; an empty value is refused. */
   aad?: Uint8Array | undefined;
 }
 
 /** Result of {@link CryptoApi.encrypt}: everything decryption needs besides the key. */
 export interface EncryptResult {
+  /** CBC: the padded length (the next multiple of 16 above the message); GCM and ChaCha20-Poly1305: the length of the message. */
   readonly ciphertext: Uint8Array;
-  /** The 16-byte IV (CBC) or nonce (GCM) the device generated; absent for ECB. */
-  readonly iv?: Uint8Array;
-  /** The 16-byte authentication tag; GCM only. */
+  /** The IV the device generated: 16 bytes for CBC, 12 for GCM; the 12-byte nonce for ChaCha20-Poly1305. */
+  readonly iv: Uint8Array;
+  /** The 16-byte authentication tag; GCM and ChaCha20-Poly1305 only. */
   readonly tag?: Uint8Array;
 }
 
@@ -495,37 +558,44 @@ export interface EncryptResult {
 export interface DecryptParams {
   /** The peer public key; its presence selects the agreed-key mode (see {@link AgreedKeyParams}). */
   peer?: KeyPeer | undefined;
-  /** HKDF context suffix, 1 to 64 bytes; agreed-key mode only. Omit for none; an empty value is refused. */
-  ctx?: Uint8Array | undefined;
-  /** Stored AES key whose size matches `alg`. In the agreed-key mode, the stored ECDH private key. */
+  /** HKDF context, 1 to 128 bytes, not starting with `encedo-`; agreed-key mode only; the one encryption used. Omit for none; an empty value is refused. */
+  hkdfCtx?: Uint8Array | undefined;
+  /** HKDF salt, 1 to 128 bytes; agreed-key mode only; the one encryption used. Omit for none; an empty value is refused. */
+  hkdfSalt?: Uint8Array | undefined;
+  /**
+   * Stored AES key whose size is the key size of `alg` (`AES256` for
+   * ChaCha20-Poly1305). In the agreed-key mode, the stored ECDH private key.
+   */
   kid: string;
-  /** Ciphertext; for ECB a multiple of 16 bytes. */
+  /** Ciphertext, 1 to 2064 bytes; for CBC a multiple of 16 bytes. */
   msg: Uint8Array;
   /** Key size and mode, as used for encryption. */
   alg: CipherAlgorithm;
-  /** The 16-byte IV or nonce returned by encryption; required for CBC and GCM. */
-  iv?: Uint8Array | undefined;
-  /** The 16-byte authentication tag returned by encryption; required for GCM. */
+  /**
+   * The IV or nonce returned by encryption: 16 bytes for CBC, 12 for GCM
+   * (16 for a ciphertext made by firmware before 1.3.x), 12 for
+   * ChaCha20-Poly1305.
+   */
+  iv: Uint8Array;
+  /** The 16-byte authentication tag returned by encryption; required for GCM and ChaCha20-Poly1305, refused for CBC. */
   tag?: Uint8Array | undefined;
-  /** The additional authenticated data given to encryption; GCM only. Omit for none; an empty value is refused. */
+  /** The additional authenticated data given to encryption, 1 to 256 bytes; GCM and ChaCha20-Poly1305 only. Omit for none; an empty value is refused. */
   aad?: Uint8Array | undefined;
 }
 
-function requireBlockAligned(msg: Uint8Array, parameter = 'msg'): void {
-  if (msg.length % AES_BLOCK_BYTES !== 0) throw new HemValidationError(`Invalid ${parameter}: ECB input must be a multiple of ${AES_BLOCK_BYTES} bytes`, { parameter });
-}
-
-function requireExactBytes(value: unknown, parameter: string, length: number): Uint8Array {
-  if (!(value instanceof Uint8Array) || value.length !== length) throw new HemValidationError(`Invalid ${parameter}: must be exactly ${length} bytes`, { parameter });
-  return value;
-}
-
-/** Add `aad` to a body when given, refusing it outside GCM. */
+/** Add `aad` to a body when given, refusing it with CBC, which does not authenticate (a library rule; the device validates and ignores it, OAS 12045-12052). */
 function addAad(body: Record<string, unknown>, aad: unknown, mode: CipherMode): void {
   if (aad === undefined) return;
-  if (mode !== 'GCM') throw new HemValidationError('Invalid aad: additional authenticated data applies to GCM only', { parameter: 'aad' });
+  if (!isAuthenticated(mode)) throw new HemValidationError('Invalid aad: additional authenticated data applies to GCM and ChaCha20-Poly1305 only', { parameter: 'aad' });
   // implements: REQ-API-019 — a present but empty aad is 400 (OAS 12045-12051).
-  body['aad'] = bytesToBase64(validateOptionalBytes(aad, 'aad') as Uint8Array);
+  body['aad'] = bytesToBase64(validateOptionalBytes(aad, 'aad', MAX_AAD_BYTES) as Uint8Array);
+}
+
+/** A reply field of an exact length: a wrong one is a protocol error, since decryption could not use it. */
+function readExactBase64(spec: OperationSpec, r: ResponseObject, field: string, length: number, what: string): Uint8Array {
+  const value = readBase64(spec, r, field);
+  if (value.length !== length) throw new HemProtocolError(`${spec.name}: response field "${field}" is ${value.length} bytes; ${what} has ${length}`, { operation: spec.name });
+  return value;
 }
 
 /**
@@ -600,6 +670,10 @@ function wrapBody(kid: string, msg: Uint8Array, params: WrapParams): Record<stri
   addAgreedKey(body, params, true);
   return body;
 }
+
+/** Shortest input of a wrap, and shortest wrapped data of an unwrap (RFC 3394: two 64-bit blocks, plus one). */
+const MIN_WRAP_INPUT_BYTES = 16;
+const MIN_WRAPPED_BYTES = 24;
 
 function requireMultipleOf8(msg: Uint8Array, parameter = 'msg'): void {
   if (msg.length % 8 !== 0) throw new HemValidationError(`Invalid ${parameter}: length must be a multiple of 8 bytes`, { parameter });
@@ -725,17 +799,29 @@ export interface CryptoApi {
   verify(params: VerifyParams, options?: CallOptions): Promise<boolean>;
 
   /**
-   * Encrypt with a stored AES key in ECB, CBC or GCM mode. The device
-   * generates the 16-byte IV (CBC) or nonce (GCM) itself and returns it;
-   * GCM also returns a 16-byte tag. CBC input is padded by the device; ECB
-   * input must be a multiple of 16 bytes. A missing key, a key of another
-   * size or type, or an encryption failure raises `HemOperationFailedError`
-   * (406).
+   * Encrypt with a stored AES key in CBC, GCM or ChaCha20-Poly1305 mode.
+   * The device generates the IV itself and returns it — 16 bytes for CBC,
+   * 12 for GCM, a 12-byte nonce for ChaCha20-Poly1305 — and the
+   * authenticated modes also return a 16-byte tag (OAS 5993-5999). CBC
+   * input is padded by the device (PKCS#7) and is **not authenticated**: a
+   * changed block that keeps a valid padding decrypts without an error. A
+   * reply whose IV or tag does not have the length of the mode raises
+   * `HemProtocolError`.
    *
-   * Agreed-key mode (M2): with `peer`, `kid` is a stored ECDH private key
-   * and the AES key is derived on the device by HKDF-SHA256 from the ECDH
-   * secret with the info `encedo-aes` plus the optional `ctx` (up to 64
-   * bytes). Decrypt with the same pair and context.
+   * The stored key's size must be the key size of `alg`, and
+   * ChaCha20-Poly1305 needs an `AES256` key; otherwise the device answers
+   * 400, `HemBadRequestError` (OAS 6000-6004, 6088-6096). An unknown key
+   * raises `HemNotFoundError` (404); a library, key-derivation or peer
+   * failure `HemOperationFailedError` (406, OAS 6109-6115); a busy or
+   * uninitialised device or a key repository that is not ready
+   * `HemDeviceStateError` (409).
+   *
+   * Agreed-key mode: with `peer`, `kid` is a stored ECDH private key and the
+   * cipher key is derived on the device by HKDF-SHA512 from the ECDH secret,
+   * with `hkdfSalt` as salt and the info `encedo-encrypt:v1:<alg in lower
+   * case>:` followed by `hkdfCtx` (see {@link AgreedKeyParams}). Decrypt with
+   * the same pair, context and salt. Ciphertexts made in this mode by
+   * firmware 1.2.2 (HKDF-SHA256, `ctx`) do not decrypt on 1.3.1.
    *
    * Device call: `POST /api/crypto/cipher/encrypt`. HTTPS only.
    *
@@ -744,11 +830,23 @@ export interface CryptoApi {
   encrypt(params: EncryptParams, options?: CallOptions): Promise<EncryptResult>;
 
   /**
-   * Decrypt with a stored AES key in ECB, CBC or GCM mode, taking back the
-   * IV and tag that {@link CryptoApi.encrypt} returned. CBC padding is
-   * removed by the device. A decryption or GCM authentication failure, or
-   * a wrong key, raises `HemOperationFailedError` (406). The agreed-key
-   * mode (`peer`, `ctx`) is as for {@link CryptoApi.encrypt}.
+   * Decrypt with a stored AES key in CBC, GCM or ChaCha20-Poly1305 mode,
+   * taking back the IV, tag and AAD that {@link CryptoApi.encrypt} used.
+   * The ciphertext is 1 to 2064 bytes, for CBC a multiple of 16; the IV is
+   * required (CBC 16 bytes, GCM 12 — or 16 for a ciphertext made by firmware
+   * before 1.3.x — ChaCha20-Poly1305 12), the tag for GCM and
+   * ChaCha20-Poly1305 (OAS 12098-12131). CBC padding is checked and removed
+   * by the device; CBC is **not authenticated**, so a changed block that
+   * keeps a valid padding decrypts with success (OAS 6151-6156).
+   *
+   * A failed authentication (wrong key, IV, tag, AAD or changed data), a bad
+   * CBC padding or a key-derivation or peer failure raises
+   * `HemOperationFailedError` (406, OAS 6257-6264); a stored key of another
+   * size than `alg` `HemBadRequestError` (400); an unknown key
+   * `HemNotFoundError` (404); a busy or uninitialised device
+   * `HemDeviceStateError` (409). The agreed-key mode (`peer`, `hkdfCtx`,
+   * `hkdfSalt`) is as for {@link CryptoApi.encrypt}; ciphertexts made in it
+   * by firmware 1.2.2 do not decrypt on 1.3.1.
    *
    * Device call: `POST /api/crypto/cipher/decrypt`. HTTPS only.
    *
@@ -759,14 +857,18 @@ export interface CryptoApi {
   /**
    * Wrap key material with a stored AES key (RFC 3394 key wrap). The input
    * must be 16 to 2048 bytes and a multiple of 8; the result is 8 bytes
-   * longer. An unknown key raises `HemNotFoundError` (404, OAS 6398-6400);
-   * a failed wrap or key derivation `HemOperationFailedError` (406,
-   * OAS 6401-6407).
+   * longer. The stored key's size must be the KEK size of `alg`, which
+   * defaults to `AES256`: an `AES128` or `AES192` key needs `alg` sent, and
+   * the device answers 400 otherwise, `HemBadRequestError` (OAS 497-499,
+   * 6306-6309). An unknown key raises `HemNotFoundError` (404,
+   * OAS 6398-6400); a failed wrap or key derivation
+   * `HemOperationFailedError` (406, OAS 6401-6407).
    *
-   * Agreed-key mode (M2): with `peer`, `kid` is a stored ECDH private key
-   * and the key-encryption key is derived on the device by HKDF-SHA256 from
-   * the ECDH secret with the info `encedo-kek` plus the optional `ctx` (up
-   * to 64 bytes).
+   * Agreed-key mode: with `peer`, `kid` is a stored ECDH private key and the
+   * key-encryption key is derived on the device by HKDF-SHA512 from the ECDH
+   * secret, with `hkdfSalt` as salt and the info `encedo-wrap:v1:aes<bits>:`
+   * followed by `hkdfCtx`, of the KEK size of `alg` (OAS 6313-6314). Blobs
+   * wrapped in this mode by firmware 1.2.2 or 1.3.0 do not unwrap on 1.3.1.
    *
    * Device call: `POST /api/crypto/cipher/wrap`. HTTPS only.
    *
@@ -776,11 +878,12 @@ export interface CryptoApi {
 
   /**
    * Unwrap key material wrapped by {@link CryptoApi.wrap} (RFC 3394). The
-   * input must be a multiple of 8 bytes; the result is 8 bytes shorter. A
-   * failed integrity check — wrong key, `alg`, `iv` or derivation inputs, or
+   * input must be 24 to 2064 bytes and a multiple of 8; the result is 8
+   * bytes shorter. The KEK size rule of {@link CryptoApi.wrap} applies. A
+   * failed integrity check — wrong key, `alg`, `iv` or HKDF inputs, or
    * altered data — raises `HemOperationFailedError` (406, OAS 6541-6547); an
    * unknown key `HemNotFoundError` (404, OAS 6538-6540). The agreed-key mode
-   * (`peer`, `ctx`) is as for {@link CryptoApi.wrap}.
+   * (`peer`, `hkdfCtx`, `hkdfSalt`) is as for {@link CryptoApi.wrap}.
    *
    * Device call: `POST /api/crypto/cipher/unwrap`. HTTPS only.
    *
@@ -916,44 +1019,48 @@ export class CryptoApiImpl implements CryptoApi {
     return (await invokeVerify(this.#context, CRYPTO_VERIFY, { params: { kid }, body }, options)).verified;
   }
 
-  // implements: REQ-OPS-008
+  // implements: REQ-OPS-008, REQ-OPS-015
   async encrypt(params: EncryptParams, options?: CallOptions): Promise<EncryptResult> {
     const kid = validateKid(params?.kid);
     const msg = validateMessage(params.msg);
     const mode = cipherMode(params.alg);
-    if (mode === 'ECB') requireBlockAligned(msg);
     const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg), alg: params.alg };
     addAad(body, params.aad, mode);
     addAgreedKey(body, params, true);
     const spec = CRYPTO_ENCRYPT;
     const r = await invoke(this.#context, spec, { params: { kid }, body }, options);
-    const result: { -readonly [K in keyof EncryptResult]: EncryptResult[K] } = { ciphertext: readBase64(spec, r, 'ciphertext') };
-    // The IV and tag are required where the mode produces them; the device may send them anyway.
-    const iv = mode === 'ECB' ? optional(readBase64, spec, r, 'iv') : readBase64(spec, r, 'iv');
-    if (iv !== undefined) result.iv = iv;
-    const tag = mode === 'GCM' ? readBase64(spec, r, 'tag') : optional(readBase64, spec, r, 'tag');
-    if (tag !== undefined) result.tag = tag;
-    return result;
+    const ciphertext = readBase64(spec, r, 'ciphertext');
+    // The reply is checked against the mode (OAS 12062-12082): an IV or tag that decrypt could not take is a protocol error.
+    const iv = readExactBase64(spec, r, 'iv', CIPHER_IV_BYTES[mode], `the IV of ${params.alg}`);
+    // CBC has no tag; a stray one is not returned, since decrypt refuses a tag with CBC.
+    if (!isAuthenticated(mode)) return { ciphertext, iv };
+    return { ciphertext, iv, tag: readExactBase64(spec, r, 'tag', CIPHER_TAG_BYTES, `the tag of ${params.alg}`) };
   }
 
-  // implements: REQ-OPS-009
+  // implements: REQ-OPS-009, REQ-OPS-015
   async decrypt(params: DecryptParams, options?: CallOptions): Promise<Uint8Array> {
     const kid = validateKid(params?.kid);
-    const msg = requireNonEmptyBytes(params.msg, 'msg');
+    // implements: REQ-API-005 — a ciphertext is 1..2064 bytes (OAS 12098-12105).
+    const msg = validateMessage(params.msg, 'msg', { max: MAX_CIPHERTEXT_BYTES });
     const mode = cipherMode(params.alg);
-    if (mode === 'ECB') requireBlockAligned(msg);
-    const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg), alg: params.alg };
-    if (mode === 'ECB') {
-      if (params.iv !== undefined) throw new HemValidationError('Invalid iv: ECB takes no IV', { parameter: 'iv' });
-    } else {
-      if (params.iv === undefined) throw new HemValidationError(`Invalid iv: ${mode} needs the 16-byte IV returned by encryption`, { parameter: 'iv' });
-      body['iv'] = bytesToBase64(requireExactBytes(params.iv, 'iv', AES_BLOCK_BYTES));
+    if (mode === 'CBC' && msg.length % AES_BLOCK_BYTES !== 0) {
+      throw new HemValidationError(`Invalid msg: a CBC ciphertext is a multiple of ${AES_BLOCK_BYTES} bytes`, { parameter: 'msg' });
     }
-    if (mode === 'GCM') {
-      if (params.tag === undefined) throw new HemValidationError('Invalid tag: GCM needs the 16-byte tag returned by encryption', { parameter: 'tag' });
-      body['tag'] = bytesToBase64(requireExactBytes(params.tag, 'tag', AES_BLOCK_BYTES));
+    const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg), alg: params.alg };
+    const ivLengths = DECRYPT_IV_BYTES[mode];
+    // Required for every mode, checked before the key lookup by the device (OAS 12108-12115).
+    if (!(params.iv instanceof Uint8Array) || !ivLengths.includes(params.iv.length)) {
+      throw new HemValidationError(`Invalid iv: ${params.alg} needs the ${ivLengths.join(' or ')}-byte IV returned by encryption`, { parameter: 'iv' });
+    }
+    body['iv'] = bytesToBase64(params.iv);
+    if (isAuthenticated(mode)) {
+      if (!(params.tag instanceof Uint8Array) || params.tag.length !== CIPHER_TAG_BYTES) {
+        throw new HemValidationError(`Invalid tag: ${params.alg} needs the ${CIPHER_TAG_BYTES}-byte tag returned by encryption`, { parameter: 'tag' });
+      }
+      body['tag'] = bytesToBase64(params.tag);
     } else if (params.tag !== undefined) {
-      throw new HemValidationError(`Invalid tag: ${mode} has no authentication tag`, { parameter: 'tag' });
+      // A library rule: the device validates and ignores a CBC tag (OAS 12116-12123).
+      throw new HemValidationError('Invalid tag: CBC has no authentication tag', { parameter: 'tag' });
     }
     addAad(body, params.aad, mode);
     addAgreedKey(body, params, true);
@@ -1011,23 +1118,26 @@ export class CryptoApiImpl implements CryptoApi {
     return (await invokeVerify(this.#context, CRYPTO_MLDSA_VERIFY, { params: { kid }, body }, options)).verified;
   }
 
-  // implements: REQ-OPS-002
+  // implements: REQ-OPS-002, REQ-OPS-015
   async wrap(params: WrapParams, options?: CallOptions): Promise<Uint8Array> {
     const kid = validateKid(params?.kid);
     const msg = validateMessage(params.msg);
     requireMultipleOf8(msg);
-    if (msg.length < 16) throw new HemValidationError('Invalid msg: must be at least 16 bytes', { parameter: 'msg' });
+    // The device answers 400 after the key lookup for the alignment and 406 for 8 bytes (OAS 12163-12170).
+    if (msg.length < MIN_WRAP_INPUT_BYTES) throw new HemValidationError(`Invalid msg: must be at least ${MIN_WRAP_INPUT_BYTES} bytes`, { parameter: 'msg' });
     const r = await invoke(this.#context, CRYPTO_WRAP, { params: { kid }, body: wrapBody(kid, msg, params) }, options);
     return readBase64(CRYPTO_WRAP, r, 'wrapped');
   }
 
-  // implements: REQ-OPS-003
+  // implements: REQ-OPS-003, REQ-OPS-015
   async unwrap(params: WrapParams, options?: CallOptions): Promise<Uint8Array> {
     const kid = validateKid(params?.kid);
-    if (!(params.msg instanceof Uint8Array)) throw new HemValidationError('Invalid msg: must be a Uint8Array', { parameter: 'msg' });
-    if (params.msg.length === 0) throw new HemValidationError('Invalid msg: must not be empty', { parameter: 'msg' });
-    requireMultipleOf8(params.msg);
-    const r = await invoke(this.#context, CRYPTO_UNWRAP, { params: { kid }, body: wrapBody(kid, params.msg, params) }, options);
+    // implements: REQ-API-005 — wrapped data is 1..2064 bytes, a multiple of 8 (OAS 12212-12219).
+    const msg = validateMessage(params.msg, 'msg', { max: MAX_CIPHERTEXT_BYTES });
+    requireMultipleOf8(msg);
+    // The shortest RFC 3394 output, a 16-byte key plus 8; the device answers 406 (OAS 12212-12219).
+    if (msg.length < MIN_WRAPPED_BYTES) throw new HemValidationError(`Invalid msg: wrapped data is at least ${MIN_WRAPPED_BYTES} bytes`, { parameter: 'msg' });
+    const r = await invoke(this.#context, CRYPTO_UNWRAP, { params: { kid }, body: wrapBody(kid, msg, params) }, options);
     return readBase64(CRYPTO_UNWRAP, r, 'unwrapped');
   }
 }

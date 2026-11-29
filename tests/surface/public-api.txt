@@ -1,6 +1,7 @@
 AES_BLOCK_BYTES	export declare const AES_BLOCK_BYTES=16
 AgreedKeyParams	export interface AgreedKeyParams
-AgreedKeyParams.ctx	ctx?:Uint8Array|undefined
+AgreedKeyParams.hkdfCtx	hkdfCtx?:Uint8Array|undefined
+AgreedKeyParams.hkdfSalt	hkdfSalt?:Uint8Array|undefined
 AgreedKeyParams.peer	peer?:KeyPeer|undefined
 ApprovalCheck	export type ApprovalCheck={readonly status:'pending';}|{readonly status:'approved';readonly authreply:string;}|{readonly status:'rejected';}|{readonly status:'expired';}
 ApprovalDetails	export interface ApprovalDetails
@@ -52,7 +53,7 @@ AuthApi.waitForApproval	waitForApproval(pending:PendingApproval,options?:WaitOpt
 AuthApi.waitForPairing	waitForPairing(pending:PendingPairing,options?:PairingWaitOptions):Promise<PairingOutcome>
 BodySource	export type BodySource=Uint8Array|Blob|ReadableStream<Uint8Array>
 CHECKIN_STATUSES	export declare const CHECKIN_STATUSES:readonly["OK","L","W","R","B","U","???"]
-CIPHER_ALGORITHMS	export declare const CIPHER_ALGORITHMS:readonly["AES128-ECB","AES128-CBC","AES128-GCM","AES192-ECB","AES192-CBC","AES192-GCM","AES256-ECB","AES256-CBC","AES256-GCM"]
+CIPHER_ALGORITHMS	export declare const CIPHER_ALGORITHMS:readonly["AES128-CBC","AES192-CBC","AES256-CBC","AES128-GCM","AES192-GCM","AES256-GCM","CHACHA20-POLY1305"]
 CallOptions	export interface CallOptions
 CallOptions.signal	signal?:AbortSignal|undefined
 CallOptions.timeoutMs	timeoutMs?:number|undefined
@@ -65,7 +66,7 @@ CheckinResult.newuis	readonly newuis?:string
 CheckinResult.status	readonly status:CheckinStatus|(string&{})
 CheckinStatus	export type CheckinStatus=(typeof CHECKIN_STATUSES)[number]
 CipherAlgorithm	export type CipherAlgorithm=(typeof CIPHER_ALGORITHMS)[number]
-CipherMode	export type CipherMode='ECB'|'CBC'|'GCM'
+CipherMode	export type CipherMode='CBC'|'GCM'|'CHACHA20-POLY1305'
 Clock	export type Clock=()=>number
 ConfigUpdate	export interface ConfigUpdate
 ConfigUpdate.allowKeysearch	allowKeysearch?:boolean|undefined
@@ -119,8 +120,9 @@ DEVICE_POLICY_NAMES	export declare const DEVICE_POLICY_NAMES:readonly["raw_ecdh_
 DecryptParams	export interface DecryptParams
 DecryptParams.aad	aad?:Uint8Array|undefined
 DecryptParams.alg	alg:CipherAlgorithm
-DecryptParams.ctx	ctx?:Uint8Array|undefined
-DecryptParams.iv	iv?:Uint8Array|undefined
+DecryptParams.hkdfCtx	hkdfCtx?:Uint8Array|undefined
+DecryptParams.hkdfSalt	hkdfSalt?:Uint8Array|undefined
+DecryptParams.iv	iv:Uint8Array
 DecryptParams.kid	kid:string
 DecryptParams.msg	msg:Uint8Array
 DecryptParams.peer	peer?:KeyPeer|undefined
@@ -210,13 +212,14 @@ EncedoTlsRecoveryRelayOptions.url	url?:string|undefined
 EncryptParams	export interface EncryptParams
 EncryptParams.aad	aad?:Uint8Array|undefined
 EncryptParams.alg	alg:CipherAlgorithm
-EncryptParams.ctx	ctx?:Uint8Array|undefined
+EncryptParams.hkdfCtx	hkdfCtx?:Uint8Array|undefined
+EncryptParams.hkdfSalt	hkdfSalt?:Uint8Array|undefined
 EncryptParams.kid	kid:string
 EncryptParams.msg	msg:Uint8Array
 EncryptParams.peer	peer?:KeyPeer|undefined
 EncryptResult	export interface EncryptResult
 EncryptResult.ciphertext	readonly ciphertext:Uint8Array
-EncryptResult.iv	readonly iv?:Uint8Array
+EncryptResult.iv	readonly iv:Uint8Array
 EncryptResult.tag	readonly tag?:Uint8Array
 FIRMWARE_FILENAMES	export declare const FIRMWARE_FILENAMES:readonly["firmware.bin","firmware.hex"]
 FetchFunction	export type FetchFunction=(input:string,init:RequestInit)=>Promise<Response>
@@ -348,13 +351,15 @@ HemValidationError.name	name:string
 HemValidationError.parameter	readonly parameter:string|undefined
 HmacParams	export interface HmacParams
 HmacParams.alg	alg?:HashAlgorithm|undefined
-HmacParams.ctx	ctx?:undefined
+HmacParams.hkdfCtx	hkdfCtx?:undefined
+HmacParams.hkdfSalt	hkdfSalt?:undefined
 HmacParams.kid	kid:string
 HmacParams.msg	msg:Uint8Array
 HmacParams.peer	peer?:KeyPeer|undefined
 HmacVerifyParams	export interface HmacVerifyParams
 HmacVerifyParams.alg	alg?:HashAlgorithm|undefined
-HmacVerifyParams.ctx	ctx?:undefined
+HmacVerifyParams.hkdfCtx	hkdfCtx?:undefined
+HmacVerifyParams.hkdfSalt	hkdfSalt?:undefined
 HmacVerifyParams.kid	kid:string
 HmacVerifyParams.mac	mac:Uint8Array
 HmacVerifyParams.msg	msg:Uint8Array
@@ -454,11 +459,13 @@ LoggerKey.key	readonly key:Uint8Array
 LoggerKey.nonce	readonly nonce:Uint8Array
 LoggerKey.nonceSigned	readonly nonceSigned:Uint8Array
 LoggerProblem	export type LoggerProblem='open'|'write'|'rename'|'mqtt'|'queue'
+MAX_AAD_BYTES	export declare const MAX_AAD_BYTES=256
 MAX_CONTEXT_BYTES	export declare const MAX_CONTEXT_BYTES=255
 MAX_DASHBOARD_BYTES	export declare const MAX_DASHBOARD_BYTES:number
 MAX_EXDSA_SIGNATURE_BYTES	export declare const MAX_EXDSA_SIGNATURE_BYTES=148
 MAX_FIRMWARE_BYTES	export declare const MAX_FIRMWARE_BYTES:number
-MAX_HKDF_CONTEXT_BYTES	export declare const MAX_HKDF_CONTEXT_BYTES=64
+MAX_HKDF_CONTEXT_BYTES	export declare const MAX_HKDF_CONTEXT_BYTES=128
+MAX_HKDF_SALT_BYTES	export declare const MAX_HKDF_SALT_BYTES=128
 MAX_LOG_IDS_PER_PAGE	export declare const MAX_LOG_IDS_PER_PAGE=128
 MAX_MAC_BYTES	export declare const MAX_MAC_BYTES=64
 MIN_FIRMWARE_VERSION	export declare const MIN_FIRMWARE_VERSION="1.3.0"
@@ -713,7 +720,8 @@ WaitOptions.timeoutMs	timeoutMs?:number|undefined
 WrapAlgorithm	export type WrapAlgorithm='AES128'|'AES192'|'AES256'
 WrapParams	export interface WrapParams
 WrapParams.alg	alg?:WrapAlgorithm|undefined
-WrapParams.ctx	ctx?:Uint8Array|undefined
+WrapParams.hkdfCtx	hkdfCtx?:Uint8Array|undefined
+WrapParams.hkdfSalt	hkdfSalt?:Uint8Array|undefined
 WrapParams.iv	iv?:Uint8Array|undefined
 WrapParams.kid	kid:string
 WrapParams.msg	msg:Uint8Array

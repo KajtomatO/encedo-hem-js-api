@@ -13,6 +13,8 @@ const KID = '0123456789abcdef0123456789abcdef';
 const UPPER_KID = KID.toUpperCase();
 const NEW_KID = '00112233445566778899aabbccddeeff';
 const IV16 = 'AQEBAQEBAQEBAQEBAQEBAQ==';
+/** A 12-byte GCM IV of ones, as firmware 1.3.1 returns it (OAS 12073-12078). */
+const IV12 = 'AQEBAQEBAQEBAQEB';
 // The identity key is the login challenge's (a passphrase change proves the key derived for that eid).
 const CONFIG = {
   iat: 1, uts: 2, eid: v.eid, eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true,
@@ -88,7 +90,7 @@ function device(): FakeFetch {
     .always('POST', '/api/crypto/hmac/verify', { body: { verified: true } })
     .always('POST', '/api/crypto/exdsa/sign', { body: { sign: 'DQ4=' } })
     .always('POST', '/api/crypto/exdsa/verify', { body: { verified: true } })
-    .always('POST', '/api/crypto/cipher/encrypt', { body: { ciphertext: 'Dw==', iv: IV16, tag: IV16 } })
+    .always('POST', '/api/crypto/cipher/encrypt', { body: { ciphertext: 'Dw==', iv: IV12, tag: IV16 } })
     .always('POST', '/api/crypto/cipher/decrypt', { body: { plaintext: 'EA==' } })
     .always('POST', '/api/crypto/ecdh', { body: { ecdh: 'ERI=' } })
     .always('POST', '/api/crypto/pqc/mlkem/encaps', { body: { alg: 'MLKEM768', ss: 'Ew==', ct: 'FA==' } })
@@ -320,12 +322,12 @@ const samples: Record<string, Sample> = {
     run: (c) => c.crypto.encrypt({ kid: UPPER_KID, msg: Uint8Array.from([1]), alg: 'AES256-GCM' }),
     path: '/api/crypto/cipher/encrypt',
     body: { kid: KID, msg: 'AQ==', alg: 'AES256-GCM' },
-    result: { ciphertext: Uint8Array.from([15]), iv: new Uint8Array(16).fill(1), tag: new Uint8Array(16).fill(1) },
+    result: { ciphertext: Uint8Array.from([15]), iv: new Uint8Array(12).fill(1), tag: new Uint8Array(16).fill(1) },
   },
   'crypto.decrypt /api/crypto/cipher/decrypt': {
-    run: (c) => c.crypto.decrypt({ kid: UPPER_KID, msg: Uint8Array.from([15]), alg: 'AES256-GCM', iv: new Uint8Array(16).fill(1), tag: new Uint8Array(16).fill(1) }),
+    run: (c) => c.crypto.decrypt({ kid: UPPER_KID, msg: Uint8Array.from([15]), alg: 'AES256-GCM', iv: new Uint8Array(12).fill(1), tag: new Uint8Array(16).fill(1) }),
     path: '/api/crypto/cipher/decrypt',
-    body: { kid: KID, msg: 'Dw==', alg: 'AES256-GCM', iv: IV16, tag: IV16 },
+    body: { kid: KID, msg: 'Dw==', alg: 'AES256-GCM', iv: IV12, tag: IV16 },
     result: Uint8Array.from([16]),
   },
   'crypto.ecdh /api/crypto/ecdh': {
@@ -645,7 +647,7 @@ describe('plain HTTP', () => {
 // Request-body fields that carry base64 (strict on firmware 1.3.1, OAS 362-366), and the
 // fields that carry text or an opaque token. Every string field a binding sends must be in
 // one of the two lists, so a new field has to be classified here.
-const BASE64_FIELDS = new Set(['msg', 'descr', 'pubkey', 'ctx', 'aad', 'iv', 'tag', 'mac', 'sign', 'epk', 'pid', 'ct', 'crt', 'emp', 'userkey', 'userkey_hmac', 'userkey_nonce']);
+const BASE64_FIELDS = new Set(['msg', 'descr', 'pubkey', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'aad', 'iv', 'tag', 'mac', 'sign', 'epk', 'pid', 'ct', 'crt', 'emp', 'userkey', 'userkey_hmac', 'userkey_nonce']);
 const TEXT_FIELDS = new Set(['kid', 'ext_kid', 'label', 'type', 'mode', 'alg', 'scope', 'auth', 'init', 'authreply', 'reply', 'origin', 'user', 'email', 'genuine']);
 /** Fields made of `.`-separated base64 segments, each strict: the TLS bundle's `"<IV>.<ciphertext>"` (OAS 10440-10447). */
 const DOTTED_BASE64_FIELDS = new Set(['key']);
@@ -661,7 +663,7 @@ const OPTIONAL_FIELD_RUNS: ((client: HemClient) => Promise<unknown>)[] = [
   (c) => c.keys.create({ label: 'k', type: 'AES256', descr: Uint8Array.from([1, 2, 3, 4, 5]) }),
   (c) => c.keys.import({ label: 'k', pubkey: ED_PUB, type: 'ED25519', descr: Uint8Array.from([0xfb, 0xff]) }),
   (c) => c.keys.search({ descr: Uint8Array.from([0xfb]), match: 'suffix' }),
-  (c) => c.crypto.encrypt({ kid: KID, msg: Uint8Array.from([0xff]), alg: 'AES256-GCM', aad: Uint8Array.from([0xfe]), peer: { pubkey: Uint8Array.from([0xfb, 0xef]) }, ctx: Uint8Array.from([1]) }),
+  (c) => c.crypto.encrypt({ kid: KID, msg: Uint8Array.from([0xff]), alg: 'AES256-GCM', aad: Uint8Array.from([0xfe]), peer: { pubkey: Uint8Array.from([0xfb, 0xef]) }, hkdfCtx: Uint8Array.from([0xff]), hkdfSalt: Uint8Array.from([0xfb]) }),
   (c) => c.crypto.sign({ kid: KID, msg: Uint8Array.from([1, 2]), alg: 'Ed448', ctx: Uint8Array.from([0xff, 0xfe]) }),
   (c) => c.crypto.mldsaSign({ kid: KID, msg: Uint8Array.from([1]), ctx: Uint8Array.from([3]) }),
   (c) => c.crypto.wrap({ kid: KID, msg: new Uint8Array(16).fill(0xff), iv: new Uint8Array(8).fill(0xfb) }),
@@ -712,7 +714,7 @@ describe('base64 in request bodies', () => {
     for (const run of OPTIONAL_FIELD_RUNS) await run(client);
     expect(base64Problems(fake)).toEqual([]);
     const sent = new Set(fake.requests.flatMap((r) => (r.body !== undefined && r.headers['content-type'] === 'application/json' ? stringFields(r.json()).map(([name]) => name) : [])));
-    for (const name of ['descr', 'aad', 'ctx', 'iv', 'emp', 'key', 'crt', 'pubkey', 'msg', 'epk']) expect(sent, name).toContain(name);
+    for (const name of ['descr', 'aad', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'iv', 'emp', 'key', 'crt', 'pubkey', 'msg', 'epk']) expect(sent, name).toContain(name);
   });
 
   // verifies: REQ-API-018
@@ -786,8 +788,10 @@ const LIMITS: Limit[] = [
   { name: 'wrap msg: a multiple of 8', parameter: 'msg', atLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(24) }), pastLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(20) }) },
   { name: 'wrap iv: 8 bytes, not 7', parameter: 'iv', atLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), iv: bytes(8) }), pastLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), iv: bytes(7) }) },
   { name: 'wrap iv: 8 bytes, not 9', parameter: 'iv', atLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), iv: bytes(8) }), pastLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), iv: bytes(9) }) },
-  { name: 'unwrap msg: a non-empty multiple of 8', parameter: 'msg', atLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(16) }), pastLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(12) }) },
-  { name: 'unwrap msg: not empty', parameter: 'msg', atLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(8) }), pastLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(0) }) },
+  { name: 'unwrap msg: a multiple of 8', parameter: 'msg', atLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(32) }), pastLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(28) }) },
+  { name: 'unwrap msg: 24 bytes, not 16', parameter: 'msg', atLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(24) }), pastLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(16) }) },
+  { name: 'unwrap msg: 2064 bytes, not 2072', parameter: 'msg', atLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(2064) }), pastLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(2072) }) },
+  { name: 'unwrap msg: not empty', parameter: 'msg', atLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(24) }), pastLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(0) }) },
   { name: 'hmacVerify mac: 64 bytes, not 65', parameter: 'mac', atLimit: (c) => c.crypto.hmacVerify({ kid: KID, msg: bytes(1), mac: bytes(64) }), pastLimit: (c) => c.crypto.hmacVerify({ kid: KID, msg: bytes(1), mac: bytes(65) }) },
   { name: 'hmacVerify mac: 1 byte, not 0', parameter: 'mac', atLimit: (c) => c.crypto.hmacVerify({ kid: KID, msg: bytes(1), mac: bytes(1) }), pastLimit: (c) => c.crypto.hmacVerify({ kid: KID, msg: bytes(1), mac: bytes(0) }) },
   { name: 'hmacVerify msg: 2048 bytes, not 2049', parameter: 'msg', atLimit: (c) => c.crypto.hmacVerify({ kid: KID, msg: bytes(2048), mac: bytes(1) }), pastLimit: (c) => c.crypto.hmacVerify({ kid: KID, msg: bytes(2049), mac: bytes(1) }) },
@@ -797,16 +801,26 @@ const LIMITS: Limit[] = [
   { name: 'sign msg: 2048 bytes, not 2049', parameter: 'msg', atLimit: (c) => c.crypto.sign({ kid: KID, msg: bytes(2048), alg: 'Ed25519' }), pastLimit: (c) => c.crypto.sign({ kid: KID, msg: bytes(2049), alg: 'Ed25519' }) },
   { name: 'verify sign: 1 byte, not 0', parameter: 'sign', atLimit: (c) => c.crypto.verify({ kid: KID, msg: bytes(1), sign: bytes(1), alg: 'Ed25519' }), pastLimit: (c) => c.crypto.verify({ kid: KID, msg: bytes(1), sign: bytes(0), alg: 'Ed25519' }) },
   { name: 'verify ctx: 255 bytes, not 256', parameter: 'ctx', atLimit: (c) => c.crypto.verify({ kid: KID, msg: bytes(1), sign: bytes(1), alg: 'Ed25519ctx', ctx: bytes(255) }), pastLimit: (c) => c.crypto.verify({ kid: KID, msg: bytes(1), sign: bytes(1), alg: 'Ed25519ctx', ctx: bytes(256) }) },
-  { name: 'encrypt msg: 2048 bytes, not 2049', parameter: 'msg', atLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(2048), alg: 'AES256-CBC' }), pastLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(2049), alg: 'AES256-CBC' }) },
-  { name: 'encrypt ECB msg: a multiple of 16', parameter: 'msg', atLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(32), alg: 'AES256-ECB' }), pastLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(24), alg: 'AES256-ECB' }) },
+  { name: 'encrypt msg: 2048 bytes, not 2049', parameter: 'msg', atLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(2048), alg: 'AES256-GCM' }), pastLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(2049), alg: 'AES256-GCM' }) },
+  { name: 'encrypt alg: no ECB', parameter: 'alg', atLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(32), alg: 'CHACHA20-POLY1305' }), pastLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(32), alg: 'AES256-ECB' as never }) },
+  { name: 'decrypt msg: 2064 bytes, not 2065', parameter: 'msg', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(2064), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(2065), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16) }) },
+  { name: 'decrypt CBC msg: a multiple of 16', parameter: 'msg', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(2064), alg: 'AES256-CBC', iv: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(2063), alg: 'AES256-CBC', iv: bytes(16) }) },
   { name: 'decrypt iv: 16 bytes, not 15', parameter: 'iv', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-CBC', iv: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-CBC', iv: bytes(15) }) },
   { name: 'decrypt iv: 16 bytes, not 17', parameter: 'iv', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-CBC', iv: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-CBC', iv: bytes(17) }) },
-  { name: 'decrypt tag: 16 bytes, not 15', parameter: 'tag', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(15) }) },
-  { name: 'decrypt msg: 1 byte, not 0', parameter: 'msg', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(0), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(16) }) },
+  { name: 'decrypt GCM iv: 12 bytes, not 11', parameter: 'iv', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-GCM', iv: bytes(11), tag: bytes(16) }) },
+  { name: 'decrypt GCM iv: 16 bytes, not 17', parameter: 'iv', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-GCM', iv: bytes(17), tag: bytes(16) }) },
+  { name: 'decrypt ChaCha20-Poly1305 nonce: 12 bytes, not 16', parameter: 'iv', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'CHACHA20-POLY1305', iv: bytes(12), tag: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'CHACHA20-POLY1305', iv: bytes(16), tag: bytes(16) }) },
+  { name: 'decrypt tag: 16 bytes, not 15', parameter: 'tag', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(16), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(15) }) },
+  { name: 'decrypt msg: 1 byte, not 0', parameter: 'msg', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(0), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16) }) },
   { name: 'encrypt aad: 1 byte, not 0', parameter: 'aad', atLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', aad: bytes(1) }), pastLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', aad: bytes(0) }) },
-  { name: 'decrypt aad: 1 byte, not 0', parameter: 'aad', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(16), aad: bytes(1) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(16), tag: bytes(16), aad: bytes(0) }) },
-  { name: 'agreed-key ctx: 1 byte, not 0', parameter: 'ctx', atLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(1), alg: 'AES256-CBC', peer: { extKid: NEW_KID }, ctx: bytes(1) }), pastLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(1), alg: 'AES256-CBC', peer: { extKid: NEW_KID }, ctx: bytes(0) }) },
-  { name: 'agreed-key ctx: 64 bytes, not 65', parameter: 'ctx', atLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), peer: { extKid: NEW_KID }, ctx: bytes(64) }), pastLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), peer: { extKid: NEW_KID }, ctx: bytes(65) }) },
+  { name: 'encrypt aad: 256 bytes, not 257', parameter: 'aad', atLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(1), alg: 'CHACHA20-POLY1305', aad: bytes(256) }), pastLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(1), alg: 'CHACHA20-POLY1305', aad: bytes(257) }) },
+  { name: 'decrypt aad: 1 byte, not 0', parameter: 'aad', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16), aad: bytes(1) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16), aad: bytes(0) }) },
+  { name: 'decrypt aad: 256 bytes, not 257', parameter: 'aad', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16), aad: bytes(256) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16), aad: bytes(257) }) },
+  { name: 'agreed-key hkdfCtx: 1 byte, not 0', parameter: 'hkdfCtx', atLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', peer: { extKid: NEW_KID }, hkdfCtx: bytes(1) }), pastLimit: (c) => c.crypto.encrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', peer: { extKid: NEW_KID }, hkdfCtx: bytes(0) }) },
+  { name: 'agreed-key hkdfCtx: 128 bytes, not 129', parameter: 'hkdfCtx', atLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), peer: { extKid: NEW_KID }, hkdfCtx: bytes(128) }), pastLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), peer: { extKid: NEW_KID }, hkdfCtx: bytes(129) }) },
+  { name: 'agreed-key hkdfCtx: "encedo" allowed, "encedo-" reserved', parameter: 'hkdfCtx', atLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(24), peer: { extKid: NEW_KID }, hkdfCtx: new TextEncoder().encode('encedo') }), pastLimit: (c) => c.crypto.unwrap({ kid: KID, msg: bytes(24), peer: { extKid: NEW_KID }, hkdfCtx: new TextEncoder().encode('encedo-') }) },
+  { name: 'agreed-key hkdfSalt: 1 byte, not 0', parameter: 'hkdfSalt', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16), peer: { extKid: NEW_KID }, hkdfSalt: bytes(1) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16), peer: { extKid: NEW_KID }, hkdfSalt: bytes(0) }) },
+  { name: 'agreed-key hkdfSalt: 128 bytes, not 129', parameter: 'hkdfSalt', atLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), peer: { extKid: NEW_KID }, hkdfSalt: bytes(128) }), pastLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), peer: { extKid: NEW_KID }, hkdfSalt: bytes(129) }) },
   { name: 'ecdh peer: one form, not both', parameter: 'peer', atLimit: (c) => c.crypto.ecdh({ kid: KID, peer: { pubkey: bytes(1) } }), pastLimit: (c) => c.crypto.ecdh({ kid: KID, peer: { extKid: NEW_KID, pubkey: bytes(1) } as never }) },
   { name: 'decaps ct: 768 bytes, not 767', parameter: 'ct', atLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(768) }), pastLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(767) }) },
   { name: 'decaps ct: 1568 bytes, not 1569', parameter: 'ct', atLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(1568) }), pastLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(1569) }) },
@@ -899,6 +913,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['aad', 'access', 'archive', 'authreply', 'body', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'email', 'epk', 'file', 'filename', 'genuine', 'image', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'authreply', 'body', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'email', 'epk', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
   });
 });
