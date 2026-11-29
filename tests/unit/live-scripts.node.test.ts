@@ -156,6 +156,17 @@ describe('the environment of the local live run', () => {
     expect(script).toContain('grep -qF -f "$USER_PASS" "$log" || grep -qF -f "$MASTER_PASS" "$log"');
     expect(script).not.toMatch(/echo[^\n]*\$\(cat "\$(USER|MASTER)_PASS"\)/);
   });
+
+  // verifies: REQ-BUILD-008, REQ-TEST-012
+  it('runs the init helper a second time on the initialised module and fails the leg unless it is refused with exit 1', () => {
+    const script = read('scripts/live-local.sh');
+    const runs = script.match(/with_step_env init node scripts\/playground-init\.mjs --policy "\$LEG"/g) ?? [];
+    expect(runs).toHaveLength(2);
+    expect(script).toContain('> "$LOGS/$LEG-reinit.log" 2>&1 || reinit_rc=$?');
+    expect(script).toMatch(/\[\[ "\$reinit_rc" == 1 \]\] && grep -q 'not a fresh module' "\$LOGS\/\$LEG-reinit\.log"/);
+    expect(script).toMatch(/\[\[ "\$init_rc" == 0 && "\$reinit" == refused && /);
+    expect(script.indexOf('-reinit.log')).toBeLessThan(script.indexOf('npm run test:integration'));
+  });
 });
 
 describe('npm commands', () => {

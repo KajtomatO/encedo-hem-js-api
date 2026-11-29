@@ -28,14 +28,15 @@ npm run live:local -- --print-env           # the environment each step gets, pa
 2. `npm run build` (the init helper imports `dist/`);
 3. per leg: `scripts/playground.sh up` (a fresh module), two generated
    passphrases in 0600 files under `tmp/playground/`, the init helper with the
-   leg's policy, `npm run test:integration`, `npm run test:disposable`, a
+   leg's policy, the init helper once more (it must refuse the now initialised
+   module with exit 1, or the leg fails), `npm run test:integration`, `npm run test:disposable`, a
    fixed-string search of every log of the leg for both passphrases (a hit
    fails the run), `scripts/playground.sh down`;
 4. a summary per leg: the playground commit, the Caddy root, the policy read
    back, the counts of each suite, the leak check, the tear-down, the time.
 
 Logs: `tmp/playground/logs/<UTC time>/` (`summary.txt`, `<leg>-playground.log`,
-`<leg>-init.log`, `<leg>-integration.log`, `<leg>-disposable.log`; git-ignored).
+`<leg>-init.log`, `<leg>-reinit.log`, `<leg>-integration.log`, `<leg>-disposable.log`; git-ignored).
 A leg takes about 2.5 minutes on the development host.
 
 Needs: Docker with Compose v2 (used directly, or through `sg docker -c` when
@@ -218,8 +219,9 @@ defragmentation start) appears only under `tests/attended/`,
   `tests/unit/differences-log.node.test.ts` cross-checks tests and rows.
 - **Later steps.** A live test of behaviour a later M4A step implements is
   written as `itLater('STEP-M4A-<nnn>', name, body)`: reported as `todo` with
-  the step, never run; that step turns it back into `it`. The list must be
-  empty by STEP-M4A-290.
+  the step, never run; that step turns it back into `it` and puts its
+  `verifies:` tag back (a todo carries no tag, so the trace matrix never
+  counts it). The list must be empty by STEP-M4A-290.
 - **Keys** (REQ-TEST-006). Tests create keys only through `TestKeys`
   (`EHEMTEST-<time>-<n>` labels) and delete them in teardown.
 

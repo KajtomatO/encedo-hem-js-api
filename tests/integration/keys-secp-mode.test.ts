@@ -69,7 +69,7 @@ describeDevice('SECP keys get mode ECDH by default', () => {
     expect(same(viaStored, viaRaw)).toBe(true);
   }, 60_000);
 
-  // verifies: REQ-KEY-009
+  // (todo: the step that turns this back into it() restores the tag for REQ-KEY-009 — STEP-M4A-120)
   // A firmware 1.2.2 record (REQ-TEST-011): the virtual HEM on 1.3.1 derives this target. The derive
   // redesign of STEP-M4A-120 replaces the expectation with the 1.3.1 contract's.
   itLater('STEP-M4A-120', 'records that the old firmware refused a SECP256R1 derive target (the library still sends mode ECDH for it)', async () => {

@@ -149,7 +149,7 @@ describeDevice('keys on the device', () => {
     for (const key of all) expect(key.type.algorithm ?? key.type.unknown.length, key.type.raw).toBeTruthy();
   });
 
-  // verifies: REQ-KEY-007
+  // (todo: the step that turns this back into it() restores the tag for REQ-KEY-007 — STEP-M4A-100)
   // Firmware 1.3.1 answers the second delete with 404 (OAS 4707-4710); the test follows in STEP-M4A-100.
   itLater('STEP-M4A-100', 'deletes a key: it is gone from the list and a second delete answers 406', async () => {
     const kid = await keys.create({ type: 'AES128' });

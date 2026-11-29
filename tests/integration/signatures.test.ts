@@ -117,7 +117,7 @@ describeDevice('signatures and MACs on the device', () => {
     expect([JSON.stringify({ outcome: 'verdict', verified: false }), JSON.stringify({ outcome: 'HemNotFoundError', status: 404 })]).toContain(JSON.stringify(asymmetric));
   }, 60_000);
 
-  // verifies: REQ-OPS-006, REQ-OPS-007
+  // (todo: the step that turns this back into it() restores the tag for REQ-OPS-006, REQ-OPS-007 — STEP-M4A-140)
   // Firmware 1.3.1 returns ECDSA signatures as raw r‖s; the library follows in STEP-M4A-140 (handed over by STEP-M4A-030).
   itLater('STEP-M4A-140', 'signs with a P-256 key: DER-encoded, verifies locally with Web Crypto and on the device', async () => {
     const signature = await client.crypto.sign({ kid: p256Kid, msg: MSG, alg: 'SHA256WithECDSA' });

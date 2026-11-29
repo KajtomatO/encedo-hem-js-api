@@ -150,7 +150,7 @@ describeDevice('ECDH and the agreed-key mode on the device', () => {
     else expect(viaStored).toBeInstanceOf(HemForbiddenError);
   }, 60_000);
 
-  // verifies: REQ-OPS-015
+  // (todo: the step that turns this back into it() restores the tag for REQ-OPS-015 — STEP-M4A-150)
   // The GCM IV of firmware 1.3.1 is 12 bytes (OAS 5996-5997); the library follows in STEP-M4A-150.
   itLater('STEP-M4A-150', 'agreed-key encrypt then decrypt with the same pair and context returns the message', async () => {
     const ctx = new TextEncoder().encode('EHEMTEST ctx');

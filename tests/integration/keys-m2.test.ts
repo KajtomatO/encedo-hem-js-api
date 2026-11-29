@@ -42,7 +42,7 @@ describeDevice('key update, import and derive on the device', () => {
 
   const entryOf = async (kid: string) => (await client.keys.listAll()).find((key) => key.kid === kid);
 
-  // verifies: REQ-KEY-006
+  // (todo: the step that turns this back into it() restores the tag for REQ-KEY-006 — STEP-M4A-110)
   // Firmware 1.3.1 updates a key field by field; the library follows in STEP-M4A-110.
   itLater('STEP-M4A-110', 'changes a label and a description, and clears the description, as read back through list', async () => {
     const label = keys.label();
@@ -59,7 +59,7 @@ describeDevice('key update, import and derive on the device', () => {
     expect(cleared?.descr === undefined || cleared.descr.length === 0).toBe(true);
   }, 60_000);
 
-  // verifies: REQ-KEY-006
+  // (todo: the step that turns this back into it() restores the tag for REQ-KEY-006 — STEP-M4A-110)
   // Firmware 1.3.1 answers an unknown KID with 404 (the not-found class); the test follows in STEP-M4A-110.
   itLater('STEP-M4A-110', 'refuses an update of an unknown key with 406', async () => {
     const error = await client.keys.update({ kid: 'ffffffffffffffffffffffffffffff00', label: 'EHEMTEST-nope', descr: new Uint8Array(0) }).catch((e: unknown) => e);
@@ -67,7 +67,7 @@ describeDevice('key update, import and derive on the device', () => {
     log('update unknown key', { status: (error as HemOperationFailedError).status });
   }, 60_000);
 
-  // verifies: REQ-KEY-008
+  // (todo: the step that turns this back into it() restores the tag for REQ-KEY-008 — STEP-M4A-100)
   // Firmware 1.3.1 refuses a duplicate import with 409; the library and test follow in STEP-M4A-100.
   itLater('STEP-M4A-100', 'imports a freshly generated X25519 public key once; the second import is refused', async () => {
     const pubkey = await localX25519PublicKey();

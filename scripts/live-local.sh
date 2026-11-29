@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The whole live run on this machine, unattended: per policy leg a fresh local
-# virtual HEM (scripts/playground.sh), generated passphrases, the init helper,
-# the integration suite, the disposable suite, a leak check of the run's logs for
+# virtual HEM (scripts/playground.sh), generated passphrases, the init helper
+# (then once more, which must refuse the initialised module), the integration suite, the disposable suite, a leak check of the run's logs for
 # both passphrases, and the module torn down again.
 #
 #   npm run live:local -- [--policy none|all|both] [--print-env]
@@ -138,6 +138,15 @@ for LEG in "${LEGS[@]}"; do
   sed 's/^/  /' "$LOGS/$LEG-init.log" >&2
   note "leg $LEG: init helper exit $init_rc; $(grep -E 'policy read back' "$LOGS/$LEG-init.log" | sed 's/^\[init\] //')"
 
+  # The helper again on the now initialised module: it must refuse (exit 1) before any init.
+  reinit=skipped
+  if [[ "$init_rc" == 0 ]]; then
+    reinit_rc=0
+    ( cd "$ROOT" && with_step_env init node scripts/playground-init.mjs --policy "$LEG" ) > "$LOGS/$LEG-reinit.log" 2>&1 || reinit_rc=$?
+    if [[ "$reinit_rc" == 1 ]] && grep -q 'not a fresh module' "$LOGS/$LEG-reinit.log"; then reinit=refused; else reinit=FAILED; fi
+    note "leg $LEG: init helper on the initialised module exit $reinit_rc ($reinit)"
+  fi
+
   int_rc=skipped disp_rc=skipped
   if [[ "$init_rc" == 0 ]]; then
     int_rc=0
@@ -160,7 +169,7 @@ for LEG in "${LEGS[@]}"; do
   teardown
   grep -E '^\[playground\].*down:' "$LOGS/$LEG-playground.log" | tail -1 | sed 's/^\[playground\] [0-9:Z]* //' | while IFS= read -r line; do note "leg $LEG: $line"; done
   note "leg $LEG: $(( $(date +%s) - leg_start )) s"
-  [[ "$init_rc" == 0 && "$int_rc" == 0 && "$disp_rc" == 0 && "$leak" == clean ]] || FAILED=1
+  [[ "$init_rc" == 0 && "$reinit" == refused && "$int_rc" == 0 && "$disp_rc" == 0 && "$leak" == clean ]] || FAILED=1
 done
 
 note "run $RUN_ID: $([[ "$FAILED" == 0 ]] && echo PASSED || echo FAILED)"

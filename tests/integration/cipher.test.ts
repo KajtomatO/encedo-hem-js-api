@@ -58,7 +58,7 @@ describeDevice('AES encrypt and decrypt on the device', () => {
     expect(same(a.ciphertext, b.ciphertext)).toBe(false);
   }, 60_000);
 
-  // verifies: REQ-OPS-009
+  // (todo: the step that turns this back into it() restores the tag for REQ-OPS-009 — STEP-M4A-150)
   itLater('STEP-M4A-150', 'a GCM message with an altered tag, and one with other AAD, fail with the recorded status', async () => {
     const encrypted = await client.crypto.encrypt({ kid, msg: MSG, alg: 'AES256-GCM', aad: AAD });
     const tag = Uint8Array.from(encrypted.tag as Uint8Array);
