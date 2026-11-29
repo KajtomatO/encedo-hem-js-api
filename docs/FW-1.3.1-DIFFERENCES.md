@@ -187,3 +187,27 @@ clean. Key update against OAS 478-483, 4883-5007, 11509-11538:
   moving to the end (D-19).
 - An unknown key id is 404 `HemNotFoundError` for a rename and for a
   removal.
+
+### Run of STEP-M4A-120 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T100117Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 18 files, 91 tests
+passed (5 todo of later steps), disposable 5 files, 14 tests; leak check
+clean. Key derive against OAS 5132-5290, 11576-11640; no difference from the
+reference:
+
+- HKDF-SHA512 with info `encedo-derive:v1:<target>` reproduced byte for
+  byte off the device: a `SHA2-256` key from a `CURVE25519` parent and a
+  local X25519 peer, without and with a 16-byte salt (device HMAC = local
+  HMAC-SHA256, key id = SHA-1 of the key); a `SHA2-256` child of that HMAC
+  parent with no peer; `SHA1`, `CURVE25519` and `SECP256R1` targets by key
+  id and public key (`SECP256R1`: the scalar reduction of FIPS 186-5
+  A.2.1).
+- Derived keys carry no `ATT`: `SHA2-256`, `AES256`, `SHA1`,
+  `PKEY,ECDH,CURVE25519`, `PKEY,ECDH,SECP256R1` (the library's `mode: ECDH`
+  default); a `SECP256R1` target from a P-256 parent completes an ECDH.
+- Deriving the same key again is 409 `HemDeviceStateError`; an `HPKE`-only
+  parent and a `CURVE25519` parent without a peer are 406
+  `HemOperationFailedError`; an unknown and an `MLKEM768` target sent past
+  the library's validation are 400 and create nothing.
