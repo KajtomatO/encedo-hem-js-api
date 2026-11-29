@@ -41,9 +41,11 @@ export interface CallOptions {
    * silently ignore it (OAS 111). Without it no `X-Request-ID` is sent.
    *
    * The ID goes on the call's own device requests, including the one
-   * repeat after a re-login, but not on a login the call needs first (a
-   * login may serve several calls, so `auth.login` sends none either) and
-   * never to the cloud relays. It travels in clear on an `http:` URL and is
+   * repeat after a re-login and the device requests of a mobile approval
+   * (`ext/request`, `ext/token`), which belong to that call alone; it goes
+   * not on a login, which concurrent calls of one scope share (so neither
+   * the login a call needs first nor `auth.login` carries it), and never to
+   * the cloud relays. It travels in clear on an `http:` URL and is
    * written to logs: never put a secret, a token or personal data in it.
    *
    * The device echoes a valid ID in its reply (OAS 331); the library does

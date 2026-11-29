@@ -25,9 +25,10 @@ is ignored, not echoed [OAS] 111, 331. A caller that correlates its own
 logs, or a proxy's, with device calls needs a way to set it. A value the
 device would silently ignore is refused on the client side instead, so a
 typo is not lost without trace. The ID belongs to one call: it goes on the
-operation's request and on its retry after a re-login (REQ-AUTH-008), but
-not on a token acquisition, which several calls may share
-(REQ-AUTH-013), and never to the cloud relays. Without an ID no header is
+operation's request and on its retry after a re-login (REQ-AUTH-008), and
+on the device requests of a mobile approval (`ext/request`, `ext/token`),
+which belong to that one call, but not on a login, which several
+concurrent calls may share (REQ-AUTH-013), and never to the cloud relays. Without an ID no header is
 sent (REQ-NET-009). The library does not return the echo: a browser cannot
 read it, since the device sends no `Access-Control-Expose-Headers`
 [OAS] 194, and a 414 or 405 carries none [OAS] 135. The header is in the
@@ -42,19 +43,24 @@ preflight list on both builds [OAS] 197. Introduced in M4 (user decision
       `ALL_OPERATIONS`), `tests/unit/transport.test.ts`,
       `tests/unit/node-transport.node.test.ts` (on the wire).
 - [x] The retry after a 401 and re-login carries the same value; the token
-      acquisition requests and requests to the cloud relays carry none. —
-      STEP-M4A-260 (2026-11-30): `tests/unit/request-id.test.ts` (the
-      repeat after a 401, the logins, the check-in of a clock recovery, the
-      check-in and approval relays receive only `signal`; `auth.login`
-      sends none); `tests/unit/conformance.test.ts` (no login of any
-      operation carries it).
+      acquisition requests (the logins, which calls share) and requests to
+      the cloud relays carry none. — STEP-M4A-260 (2026-11-30):
+      `tests/unit/request-id.test.ts` (the repeat after a 401, the logins,
+      the check-in of a clock recovery, the check-in and approval relays
+      receive only `signal`; `auth.login` sends none; the approval calls'
+      `ext/request` and `ext/token`, requests of that call alone, carry
+      it); `tests/unit/conformance.test.ts` (no login of any operation
+      carries it).
 - [x] An empty value, one of 65 characters and one with a character outside
       `[A-Za-z0-9._-]` (a space, `/`, a non-ASCII letter) each raise
       `HemValidationError` with zero `fetch` calls; 1 and 64 characters are
       sent. — STEP-M4A-260 (2026-11-30): `tests/unit/transport.test.ts`
       (also a line break, a number, `null`), `tests/unit/request-id.test.ts`
-      (before the login an operation needs), `tests/unit/conformance.test.ts`
-      (every operation, zero requests).
+      (before the login an operation needs; before any relay or device
+      request of `auth.beginApproval`, `auth.pollApproval` and
+      `auth.beginPairing`; `system.health` and the uploads raise it rather
+      than report it), `tests/unit/conformance.test.ts` (every operation,
+      zero requests).
 - [x] Without `requestId` no request carries `X-Request-ID`. —
       STEP-M4A-260 (2026-11-30): `tests/unit/conformance.test.ts` ("every
       operation", every request of each call), `tests/unit/transport.test.ts`.

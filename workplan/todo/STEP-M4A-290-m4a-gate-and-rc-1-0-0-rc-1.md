@@ -643,6 +643,16 @@ cancelled: null
   (`inited` check) nor on any login; `auth.login` validates it (and sends
   none), refusing a bad value synchronously like its scope check. The
   alternative is to send it on the probe too.
+- STEP-M4A-260 (finalisation, review fix): the rule for the approval calls
+  is that a request ID goes on every device request of that one call and
+  not on a login, because concurrent calls share a login (REQ-AUTH-013). So
+  `ext/request` (requestApproval, beginApproval) and `ext/token`
+  (redeemApproval, pollApproval) carry it although `ext/token` yields a
+  token, while `auth.login` sends none. The alternative is to strip it from
+  both approval requests too (or to send it on `auth.login`). An invalid ID
+  is now refused before any relay call in beginApproval, pollApproval and
+  the pairing engine, and `system.health` raises it instead of folding it
+  into the report.
 - STEP-M4A-260: REQ-NET-003 box 5 (live `system.status()` over `http://`
   on the virtual HEM) stays open: the harness publishes no plain-HTTP port
   (D-15). Publish a loopback HTTP port (scripts/playground.compose.yaml,

@@ -32,6 +32,7 @@ describe('transport documentation', () => {
     expect(doc).toContain('HemValidationError');
     expect(doc).toMatch(/repeat after a re-login/);
     expect(doc).toMatch(/not on a login/);
+    expect(doc).toMatch(/`ext\/request`, `ext\/token`/);
     expect(doc).toMatch(/never to the cloud relays/);
     expect(doc).toMatch(/travels in clear/);
     expect(doc).toMatch(/never put a secret/);

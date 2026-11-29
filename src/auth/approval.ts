@@ -19,7 +19,7 @@ import {
 import { validateText } from '../codec/validate.js';
 import { type ApprovalRelay, isApprovalCheck } from '../relay/approval.js';
 import { guardRelay, isString } from '../relay/http.js';
-import { type CallOptions, MAX_TIMER_MS } from '../transport/transport.js';
+import { type CallOptions, MAX_TIMER_MS, validateRequestId } from '../transport/transport.js';
 import type { ClockRecovery } from './recovery.js';
 import { type Scope, asRequested, checkScope, describeScope } from './scope.js';
 
@@ -185,6 +185,8 @@ export class ApprovalEngine {
   async begin(scope: Scope, details: ApprovalDetails = {}, options: CallOptions = {}): Promise<PendingApproval> {
     const requested = asRequested(scope, checkScope(scope));
     const checked = checkApprovalDetails(details);
+    // implements: REQ-NET-014 — refused before the relay is asked anything, not only at the device request.
+    validateRequestId(options.requestId);
     const relay = this.#requireRelay();
     const drifted = new WeakSet<object>();
     const attempt = async (): Promise<PendingApproval> => {
@@ -208,6 +210,8 @@ export class ApprovalEngine {
    * redeemed); expired raises `HemApprovalTimeoutError`.
    */
   async poll(pending: PendingApproval, options: CallOptions = {}): Promise<ApprovalPoll> {
+    // implements: REQ-NET-014 — refused before the relay check, so an approved reply is never fetched and then dropped.
+    validateRequestId(options.requestId);
     const relay = this.#requireRelay();
     const outcome = await guardRelay('relay.approval.check', () => relay.check(pending.handle, { signal: options.signal }), isApprovalCheck);
     switch (outcome.status) {

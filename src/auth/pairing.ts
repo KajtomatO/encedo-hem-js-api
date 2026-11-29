@@ -21,7 +21,7 @@ import {
 } from '../errors.js';
 import { type PairingCheck, type PairingHandle, type PairingRelay, isPairingCheck, isPairingHandle } from '../relay/pairing.js';
 import { guardRelay, isString } from '../relay/http.js';
-import { type CallOptions, MAX_TIMER_MS } from '../transport/transport.js';
+import { type CallOptions, MAX_TIMER_MS, validateRequestId } from '../transport/transport.js';
 
 /** Default interval between checks for the app's answer, in milliseconds. */
 export const DEFAULT_PAIRING_POLL_INTERVAL_MS = 5_000;
@@ -154,6 +154,8 @@ export class PairingEngine {
    * phone. Nothing waits here.
    */
   async begin(options: CallOptions = {}): Promise<PendingPairing> {
+    // implements: REQ-NET-014 — refused before anything is sent.
+    validateRequestId(options.requestId);
     const relay = this.#requireRelay();
     const relayOptions = { signal: options.signal };
     const identity = await this.#device.identity(options);
@@ -172,6 +174,8 @@ export class PairingEngine {
 
   /** Check once; when the app has answered, store the pairing on the device and tell the relay. */
   async poll(pending: PendingPairing, options: CallOptions = {}): Promise<{ status: 'pending' } | { status: 'paired'; outcome: PairingOutcome }> {
+    // implements: REQ-NET-014 — refused before the relay check, so a reply is never fetched and then dropped.
+    validateRequestId(options.requestId);
     const relay = this.#requireRelay();
     const outcome: PairingCheck = await guardRelay('relay.pairing.check', () => relay.check(pending.rid, { signal: options.signal }), isPairingCheck);
     if (outcome.status === 'pending') return { status: 'pending' };

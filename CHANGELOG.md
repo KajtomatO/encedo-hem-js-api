@@ -459,8 +459,9 @@ surface is frozen again and only grows within 1.x.
 - **Added — request IDs** (OAS 111, 197, 331): every call takes an
   optional `requestId` in its call options, 1 to 64 characters of
   `[A-Za-z0-9._-]`, sent as `X-Request-ID` on the call's own device
-  requests and on the repeat after a re-login — never on a login or to a
-  cloud relay. Any other value raises `HemValidationError` before anything
+  requests (the approval calls' `ext/request` and `ext/token` included)
+  and on the repeat after a re-login — never on a login, which concurrent
+  calls share, or to a cloud relay. Any other value raises `HemValidationError` before anything
   is sent (also on `auth.login`, which sends none). The device's echo is
   not returned.
 - **Transport on firmware 1.3.1** (OAS 45-52, 168-202, 298-319, 418-428):

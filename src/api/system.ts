@@ -17,7 +17,7 @@ import { type TlsRecoveryRelay, isTlsBundleObject } from '../relay/tls-recovery.
 import { guardRelay, isString } from '../relay/http.js';
 import { DEFRAG_OPERATIONS, type DefragReport, type DefragStartResult, defragCheck, defragStart } from './defrag.js';
 import { ATTESTATION_OPERATIONS, type AttestationToken, type AttestationTokenParams, SYSTEM_ATTESTATION_NONCE, attestationNonceSegment, attestationTokenRequest, readAttestationToken, readNonceGenuine } from './attestation.js';
-import { type BodySource, type CallOptions, MAX_TIMER_MS, bodyBytes } from '../transport/transport.js';
+import { type BodySource, type CallOptions, MAX_TIMER_MS, bodyBytes, validateRequestId } from '../transport/transport.js';
 import {
   ANY_TOKEN,
   type BindingContext,
@@ -2251,6 +2251,8 @@ export class SystemApiImpl implements SystemApi {
 
   // implements: REQ-SYS-003
   async health(options?: CallOptions): Promise<HealthReport> {
+    // implements: REQ-NET-014 — raised, not folded into the report as a device error.
+    validateRequestId(options?.requestId);
     let status: SystemStatus;
     try {
       status = await this.status(options);
@@ -2515,6 +2517,8 @@ export class SystemApiImpl implements SystemApi {
   async uploadFirmware(image: BodySource, options: FirmwareUploadOptions = {}): Promise<void> {
     const filename = options.filename ?? 'firmware.bin';
     if (!(FIRMWARE_FILENAMES as readonly string[]).includes(filename)) invalid('filename', `must be one of ${FIRMWARE_FILENAMES.join(', ')}`);
+    // implements: REQ-NET-014 — before the image is read.
+    validateRequestId(options.requestId);
     const rawBody = await bodyBytes(image, 'image');
     // Refused before sending: the device answers 413 for an image of 3 MiB or more (OAS 108).
     if (rawBody.byteLength > MAX_FIRMWARE_BYTES) invalid('image', `must be at most ${MAX_FIRMWARE_BYTES} bytes`);
@@ -2524,6 +2528,8 @@ export class SystemApiImpl implements SystemApi {
 
   // implements: REQ-SYS-023
   async uploadDashboard(archive: BodySource, options?: CallOptions): Promise<void> {
+    // implements: REQ-NET-014 — before the archive is read.
+    validateRequestId(options?.requestId);
     const rawBody = await bodyBytes(archive, 'archive');
     // 1 byte to 16 MiB inclusive (OAS 107, 3636): more is 413, an empty body 400.
     if (rawBody.byteLength > MAX_DASHBOARD_BYTES) invalid('archive', `must be at most ${MAX_DASHBOARD_BYTES} bytes`);
