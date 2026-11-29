@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-004
 title: Token cache keyed by scope set
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point G10; ARCHITECTURE.md §5; user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 224-251, 263-268, 1446-1458, 9209-9226 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (its token cache keyed by scope set, 2.0.0)

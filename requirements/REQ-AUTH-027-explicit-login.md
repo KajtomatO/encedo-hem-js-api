@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-027
 title: Explicit login reporting the session
-status: needs-reverify
+status: verified
 priority: should
 revision: 4
 source: user decision 2026-10-12 (STEP-M1B-130, surface changes before 0.1.0); https://github.com/KajtomatO/encedo-hem-c-api (its session engine exposes no token either; its prefetch call, 2.0.0); approved by the user 2026-10-12; user decision 2026-11-29 (firmware 1.3.x only; breaking changes allowed in 1.0.0; standing approval); OAS 228, 263-268 (ref/api/hem-api-1.3.1.yaml)

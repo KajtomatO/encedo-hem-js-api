@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-006
 title: Requested token lifetime
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point G11; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 231, 484-489, 741-768, 9474-9493 (ref/api/hem-api-1.3.1.yaml)
