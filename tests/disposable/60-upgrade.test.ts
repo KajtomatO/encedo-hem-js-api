@@ -149,6 +149,10 @@ describeDisposable('the upgrade flow on the run’s own module', () => {
     const checked = await client.system.checkDashboard({ intervalMs: 200 });
     log('check of an archive of no pinned publisher', { bytes: archive.length, ...checked });
     expect(checked).toEqual({ verified: false });
+    // A second check of the same archive: a first-request result is a leftover and discarded, and the check still ends as failed.
+    const again = await client.system.checkDashboard({ intervalMs: 200 });
+    log('second check of the same archive', again);
+    expect(again).toEqual({ verified: false });
 
     const activation = await failure(client.system.activateDashboard());
     log('activation after the failed check', describeError(activation));

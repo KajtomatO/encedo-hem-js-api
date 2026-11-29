@@ -215,6 +215,29 @@ describe('firmware verification results on 1.3.1', () => {
   });
 
   // verifies: REQ-SYS-024
+  it('a dashboard result on the first request is a leftover of an earlier check: discarded, a new check runs', async () => {
+    const fake = device().on('GET', `${UPGRADE_GET}/check_ui`, { status: 200 }, { status: 201 }, { status: 202 }, { status: 406 });
+    expect(await loggedInClient(fake).system.checkDashboard({ intervalMs: 1 })).toEqual({ verified: false });
+    expect(fake.requestsTo('GET', `${UPGRADE_GET}/check_ui`)).toHaveLength(4);
+  });
+
+  // verifies: REQ-SYS-024
+  it('a leftover 406 is discarded as well, and only once', async () => {
+    const fake = device().on('GET', `${UPGRADE_GET}/check_ui`, { status: 406 }, { status: 201 }, { status: 200 });
+    expect(await loggedInClient(fake).system.checkDashboard({ intervalMs: 1 })).toEqual({ verified: true });
+    const twice = device().on('GET', `${UPGRADE_GET}/check_ui`, { status: 406 }, { status: 406 });
+    expect(await loggedInClient(twice).system.checkDashboard({ intervalMs: 1 })).toEqual({ verified: false });
+    expect(twice.requestsTo('GET', `${UPGRADE_GET}/check_ui`)).toHaveLength(2);
+  });
+
+  // verifies: REQ-SYS-021
+  it('the firmware check keeps a first-request result: its 406 is sticky until the next upload (OAS 3184)', async () => {
+    const fake = device().on('GET', `${UPGRADE_GET}/check_fw`, { status: 406 });
+    expect(await loggedInClient(fake).system.checkFirmware({ intervalMs: 1 })).toEqual({ verified: false });
+    expect(fake.requestsTo('GET', `${UPGRADE_GET}/check_fw`)).toHaveLength(1);
+  });
+
+  // verifies: REQ-SYS-024
   it('the dashboard check stops at the result reported once: no poll after the 200', async () => {
     const fake = device().on('GET', `${UPGRADE_GET}/check_ui`, { status: 201 }, { status: 200 }, { status: 201 });
     expect(await loggedInClient(fake).system.checkDashboard({ intervalMs: 1 })).toEqual({ verified: true });

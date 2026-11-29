@@ -1946,7 +1946,20 @@ export interface SystemApi {
    * Encedo-signed dashboard passes), every tar header must be terminated,
    * the archive must unpack at least one file, and the manifest must list
    * every unpacked file with its SHA-256. A check without an uploaded
-   * archive starts as well and ends as failed (`verified: false`).
+   * archive starts as well and ends as failed (`verified: false`), unless
+   * an earlier passed check left its unpacked dashboard in place: then it
+   * ends as verified and {@link SystemApi.activateDashboard} installs that
+   * one (OAS 3318-3320).
+   *
+   * Leftover result: a check that ended with HemTimeoutError or an abort may
+   * still finish on the device and wait to report its result, and an
+   * upload does not change that state (OAS 3609-3610). This call therefore
+   * discards a 200 or 406 that comes on its first request, before any 201
+   * or 202, and asks again, so the device starts a check of the archive
+   * staged now. A task still running (202) cannot be told apart from one
+   * this call started, so let a timed-out or aborted check finish (call
+   * this again until it returns) before uploading again; while its task
+   * holds the archive the upload fails with 500 (OAS 3610-3612).
    *
    * Device call: `GET /api/system/upgrade/check_ui`, repeated.
    *
@@ -2546,26 +2559,41 @@ export class SystemApiImpl implements SystemApi {
   // implements: REQ-SYS-024
   checkDashboard(options?: UpgradeCheckOptions): Promise<UpgradeCheckResult> {
     // The finished result is reported once, then the task is idle again (OAS 3312-3320): the poll stops at it.
+    // That result may belong to an earlier check that timed out or was aborted, and an upload does not change the
+    // check_ui state (OAS 3609-3610): a 200 or 406 on the first request, before this call saw 201 or 202, is that
+    // leftover and is discarded once, so the next request starts a check of the archive staged now (201).
     // A 404 is only the EPA build here (OAS 3278), so it gets no second reading.
-    return this.#pollVerification(SYSTEM_CHECK_DASHBOARD, options);
+    return this.#pollVerification(SYSTEM_CHECK_DASHBOARD, options, undefined, true);
   }
 
-  /** Start-and-poll: 201 and 202 keep polling, 200 is verified, 406 is failed; the overall limit and the signal end it. */
+  /**
+   * Start-and-poll: 201 and 202 keep polling, 200 is verified, 406 is failed; the overall limit and the signal end it.
+   * With `discardLeftover`, a 200 or 406 on the first request (no 201 or 202 seen yet) is discarded once and the
+   * next request is sent at once.
+   */
   // implements: REQ-SYS-021, REQ-SYS-024
-  async #pollVerification(spec: OperationSpec, options: UpgradeCheckOptions = {}, notStaged?: string): Promise<UpgradeCheckResult> {
+  async #pollVerification(spec: OperationSpec, options: UpgradeCheckOptions = {}, notStaged?: string, discardLeftover = false): Promise<UpgradeCheckResult> {
     const interval = positiveMs(options.intervalMs, DEFAULT_UPGRADE_POLL_INTERVAL_MS, 'intervalMs');
     const limit = positiveMs(options.totalTimeoutMs, DEFAULT_UPGRADE_CHECK_TIMEOUT_MS, 'totalTimeoutMs');
     const callOptions: CallOptions = { signal: options.signal, timeoutMs: options.timeoutMs };
     const deadline = Date.now() + limit;
+    let first = discardLeftover;
     for (;;) {
       let status: number;
       try {
         status = (await invokeRaw(this.#context, spec, {}, callOptions)).status;
       } catch (error) {
-        if (error instanceof HemOperationFailedError && error.status === 406) return { verified: false };
+        if (error instanceof HemOperationFailedError && error.status === 406) {
+          if (first) { first = false; continue; }
+          return { verified: false };
+        }
         throw notStaged === undefined ? error : unsupportedOn404(spec, error, notStaged);
       }
-      if (status === 200) return { verified: true };
+      if (status === 200) {
+        if (first) { first = false; continue; }
+        return { verified: true };
+      }
+      first = false;
       if (status !== 201 && status !== 202) {
         throw new HemProtocolError(`${spec.name}: unexpected status ${status} from the verification task`, { operation: spec.name, status });
       }

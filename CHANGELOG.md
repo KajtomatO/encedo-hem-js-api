@@ -446,7 +446,9 @@ surface is frozen again and only grows within 1.x.
   mode has no 406 and exists on every build; the checks document 409 (disk
   format), 500 (task not created, call again), "no downgrade" and the
   sticky firmware 406; the dashboard check documents the three pinned
-  publishers; activation documents its 500. Uploads without their own
+  publishers and discards a leftover result on its first request (a 200 or
+  406 before any 201 or 202, OAS 3312-3320, 3609-3610); activation
+  documents its 500. Uploads without their own
   `timeoutMs` get the client's limit plus the device's body deadline, the
   new `uploadDeadlineMs(bytes)`; an empty dashboard archive is refused, 16
   MiB is sent. Each call names the scopes the device also accepts (listed

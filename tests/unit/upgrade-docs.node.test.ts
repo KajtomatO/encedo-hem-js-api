@@ -77,6 +77,8 @@ describe('upgrade family, reboot and shutdown documentation (firmware 1.3.1)', (
     expectAll(text, [
       '**three pinned Encedo web-UI publisher keys**',
       'A check without an uploaded archive starts as well and ends as failed',
+      'an earlier passed check left its unpacked dashboard in place',
+      'discards a 200 or 406 that comes on its first request',
       'reported once',
       '@throws HemDeviceStateError (409) while the disks are being formatted',
       '@throws HemDeviceError (500)',

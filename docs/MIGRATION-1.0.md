@@ -972,7 +972,16 @@ signatures (OAS 3082-3668, 3858-3945):
 - `system.checkFirmware` and `system.checkDashboard`: a 409 means only that
   the disks are being formatted, a 500 that the device could not create the
   check task (calling again retries), both errors as before. A dashboard
-  check without an upload ends as `verified: false`.
+  check without an upload ends as `verified: false`, unless an earlier
+  passed check left its unpacked dashboard: then `verified: true` for that
+  one (OAS 3318-3320).
+- `system.checkDashboard`: the device reports a finished result once, on
+  the next call, and an upload does not change that state (OAS 3312-3316,
+  3609-3610). A 200 or 406 on the call's first request, before any 201 or
+  202, is therefore taken as the leftover of an earlier check that timed
+  out or was aborted: it is discarded once and the call asks again, so a
+  check of the archive staged now starts. Before, that leftover was
+  returned as the result.
 - `system.activateDashboard`: a 500 (the rename failed, the old dashboard
   kept) is documented; 409 also while the dashboard check still runs.
 - `system.uploadFirmware` and `system.uploadDashboard`: without a
@@ -988,7 +997,8 @@ signatures (OAS 3082-3668, 3858-3945):
 *What to change:* catch `HemDeviceStateError` instead of
 `HemOperationFailedError` around `installFirmware` and
 `rebootIntoUsbMode`. A caller that set a long `timeoutMs` for uploads can
-drop it.
+drop it. Let a timed-out or aborted `checkDashboard` finish (call it again
+until it returns) before uploading a new archive.
 
 ### `system.updateConfig`: limits of `user`, `email` and `origin`
 
