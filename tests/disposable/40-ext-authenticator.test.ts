@@ -49,10 +49,20 @@ describeDisposable('pairing and mobile approval through the simulated authentica
   afterAll(async () => {
     globalThis.fetch = realFetch;
     // REQ-TEST-006: the pairing records this file made are deleted, pass or fail; then none with an EHEMTEST label is left.
-    await keys.cleanup();
-    const left = (await deviceClient().keys.listAll()).filter((key) => isPairingRecord(key) && isTestKey(key));
+    // A record stored by a pairing that then failed (or by an unexpected second pairing) was never tracked, so every
+    // EHEMTEST pairing record still listed is swept here before the check.
+    const cleanupError = await keys.cleanup().then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    const owner = deviceClient();
+    const strays = (await owner.keys.listAll()).filter((key) => isPairingRecord(key) && isTestKey(key));
+    for (const stray of strays) await owner.keys.delete(stray.kid);
+    log('stray EHEMTEST pairing records swept', strays.length);
+    const left = (await owner.keys.listAll()).filter((key) => isPairingRecord(key) && isTestKey(key));
     log('EHEMTEST pairing records after the cleanup', left.length);
     expect(left).toEqual([]);
+    if (cleanupError !== undefined) throw cleanupError;
     log('global fetch requests of this file', cloud.map((url) => new URL(url).host + new URL(url).pathname));
     expect(cloud.filter((url) => new URL(url).pathname.startsWith('/notify'))).toEqual([]);
   });
