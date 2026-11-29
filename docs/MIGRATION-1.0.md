@@ -196,13 +196,68 @@ rely on a label-only `keys.update` clearing it.
 
 ### Label and description limits: 64 characters and 128 bytes
 
-**Planned (STEP-M4A-040).** Firmware 1.3.1 accepts labels of 1 to 64
-characters and descriptions of up to 128 bytes (OAS 11397-11415); 0.2.1
-checked 32 characters and 64 bytes.
+**Done (STEP-M4A-040).** Firmware 1.3.1 accepts labels of 1 to 64
+printable ASCII characters and descriptions of up to 128 bytes
+(OAS 11397-11415); 0.2.1 checked 32 characters and 64 bytes. The limits
+apply to `keys.create`, `keys.import`, `keys.derive`, `keys.update` and the
+`keys.search` needle (1 to 128 bytes, OAS 11431-11434).
 
 *What to change:* nothing for existing values; longer values are now
 accepted. Code that relied on `HemValidationError` for 33..64-character
 labels or 65..128-byte descriptions sees them sent instead.
+
+### An empty optional binary parameter is refused
+
+**Done (STEP-M4A-040)** for the operations bound today; the operations that
+STEP-M4A-150 to STEP-M4A-190 add or change follow the same rule. Firmware
+1.3.1 answers a present but empty optional binary field with 400, and
+leaving the field out is how to say "none" (OAS 5343-5346, 11662-11679,
+11928-11935, 12045-12051, 12726-12732). 1.0.0 raises `HemValidationError`
+naming the parameter, before any request, for an empty `Uint8Array` given
+as:
+
+- `descr` of `keys.create`, `keys.import` and `keys.derive` (0.2.1 sent
+  `""`, which `create` and `derive` took as "no description" and `import`
+  refused with 400, OAS 11499-11503, 11568-11574);
+- `ctx` of `crypto.sign` and `crypto.verify`, and of `crypto.mldsaSign` and
+  `crypto.mldsaVerify`;
+- `aad` of `crypto.encrypt` and `crypto.decrypt`;
+- `ctx` of the agreed-key mode of `crypto.encrypt`, `crypto.decrypt`,
+  `crypto.wrap` and `crypto.unwrap` (renamed in STEP-M4A-150, see above).
+
+`keys.update` is the exception: an empty `descr` there removes the
+description (OAS 478-480).
+
+*What to change:* omit the parameter instead of passing `new Uint8Array()`.
+
+### `auth.requestApproval`: strict `epk`; `ctx` and `note` counted in UTF-8 bytes
+
+**Done (STEP-M4A-040).** The approval relay's key is forwarded to the
+device as given, and firmware 1.3.1 accepts only strict base64 (standard
+alphabet, padded, canonical, no whitespace; OAS 362-366, 9848-9852). 1.0.0
+refuses an `epk` in any other form — URL-safe alphabet, missing padding,
+non-zero unused bits, whitespace — with `HemValidationError` before the
+request, also when the key comes from the approval relay inside
+`auth.beginApproval`, `auth.approve` or a mobile-approval client; 0.2.1
+accepted any base64 that decoded to 32 bytes and sent it unchanged. `ctx`
+(1 to 64) and `note` (1 to 128) are limited in bytes of UTF-8, not in
+characters (OAS 1318-1326, 9855-9872), in `ApprovalRequestParams`,
+`ApprovalDetails` and `MobileApprovalOptions`: a text with characters
+outside ASCII is refused once its UTF-8 encoding is over the limit.
+
+*What to change:* make a custom approval relay return canonical padded
+standard base64 (the Encedo broker does); shorten non-ASCII contexts and
+notes to the byte limit.
+
+### Request bodies: at most 128 structural JSON tokens and 8 levels
+
+**Done (STEP-M4A-040).** Besides the 7300-byte limit, firmware 1.3.1 refuses
+a JSON body with more than 128 structural tokens (`{` `[` `,` `:` outside
+strings) or nested deeper than 8 levels with 400 (OAS 105-106). Every call
+checks its body before sending and raises `HemValidationError` (parameter
+`body`). No body that a 0.2.1 operation builds comes near either limit.
+
+*What to change:* nothing.
 
 ## Calls added after 0.2.1 and changed before 1.0.0
 
@@ -230,6 +285,18 @@ the `HemBadRequestError` as its `cause`. On the development branch the
 
 *What to change:* treat `HemUnsupportedError` from an upload as "this device
 cannot be upgraded this way"; inspect `cause` if you need the raw 400.
+
+### `system.updateConfig`: limits of `user`, `email` and `origin`
+
+**Done (STEP-M4A-040).** Firmware 1.3.1 accepts `user` and `email` of 1 to
+63 and `origin` of 1 to 127 printable ASCII characters, and does not apply a
+field that breaks its rule (OAS 10561-10577). `system.updateConfig` checks
+these limits before sending and raises `HemValidationError` naming the
+setting; on the development branch `user` was limited to 32 characters and
+`email` and `origin` were only checked to be strings.
+
+*What to change:* nothing for valid values; a `user` of 33 to 63 characters
+is now sent.
 
 ### CSR fields as bytes
 

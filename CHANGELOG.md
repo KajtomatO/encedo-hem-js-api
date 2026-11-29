@@ -51,6 +51,23 @@ surface is frozen again and only grows within 1.x.
   `HemNotFoundError`, a busy ML-DSA lock (409) `HemDeviceStateError`. The
   0.2.1 ML-DSA rule (any completed status but 401 and 403 is `false`) is
   withdrawn. 0.2.1 reads the 1.3.1 `{"verified": false}` as a match.
+- **Changed — input limits for firmware 1.3.1** (OAS 104-106, 362-366,
+  11397-11415): labels are 1 to 64 printable ASCII characters and
+  descriptions up to 128 bytes (were 32 and 64); a JSON body is also
+  refused before sending when it has more than 128 structural tokens or is
+  nested deeper than 8 levels; `system.updateConfig` checks `user` and
+  `email` (1 to 63) and `origin` (1 to 127 printable ASCII characters).
+- **Breaking — empty optional binaries refused** (OAS 5343-5346): an empty
+  `Uint8Array` for an optional binary parameter (`descr` of create, import
+  and derive; `ctx` of sign, verify and ML-DSA; `aad`; the agreed-key
+  `ctx`) raises `HemValidationError` instead of being sent; omit the
+  parameter for "none". `keys.update` keeps the empty `descr` as removal.
+- **Breaking — strict base64 forwarded** (OAS 362-366): the `epk` of
+  `auth.requestApproval`, also when it comes from the approval relay, must
+  be canonical padded standard base64 of 32 bytes; `ctx` and `note` are
+  limited in UTF-8 bytes. The codec gained a strict decoder for caller
+  input and a strict base64url decoder for JWT segments; the tolerant
+  decoder stays for device output.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface
