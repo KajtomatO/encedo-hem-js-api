@@ -3,7 +3,7 @@ id: REQ-API-012
 title: Destructive actions reachable only through dedicated calls
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point M3.2; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 2318-2325 and 10545-10558 wipeout, 2235 factory mode PPA only, 4016-4040 defrag/start)
 depends_on: []
 supersedes: null
@@ -35,7 +35,9 @@ re-approved: user decision 2026-11-29 (standing approval).
 - [x] The general configuration-write call has no way to send `wipeout`: the
       field is absent from its input type, and an untyped object carrying it
       is rejected with `HemValidationError`.
-- [ ] Each of the six actions is its own named method.
+- [x] Each of the six actions is its own named method. — STEP-M4A-240 (2026-11-29): `system.wipe`, `auth.provision`,
+      `system.writeAttestationCertificate`, `system.installFirmware`, `system.shutdown`,
+      `system.defragStart`; `tests/unit/destructive-calls.node.test.ts`.
 - [x] No other method has an option that turns it into one of these actions.
 - [x] The factory mode is chosen only by an explicit argument of the wipe
       call; the call without it sends `wipeout: true` and nothing else, and
@@ -43,5 +45,7 @@ re-approved: user decision 2026-11-29 (standing approval).
       disk on PPA ([OAS] 2318-2320). — STEP-M4A-220 (2026-11-29): `system.wipe({ mode: 'factory' })`
       (`WipeOptions`, `WIPE_MODES`); `tests/unit/wipe-passphrase.test.ts`,
       `tests/unit/tls-wipe-attestation-docs.node.test.ts`.
-- [ ] The reclaim check and the reclaim start are separate methods; no
-      option of the check starts a reclaim.
+- [x] The reclaim check and the reclaim start are separate methods; no
+      option of the check starts a reclaim. — STEP-M4A-240 (2026-11-29): `system.defragCheck(options?: CallOptions)`
+      and `system.defragStart`; `tests/unit/destructive-calls.node.test.ts`, `tests/unit/defrag.test.ts`
+      ("never starts a reclaim"); no input type names `defrag` or `reclaim`.

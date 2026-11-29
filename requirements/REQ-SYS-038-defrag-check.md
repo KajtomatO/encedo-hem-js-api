@@ -3,7 +3,7 @@ id: REQ-SYS-038
 title: Key-storage reclaim report
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound — defrag named); ref/api/hem-api-1.3.1.yaml (OAS 397 new route, 524-530 append-only key storage, 3946-4015 operation, 3953-3963 broken key chain, 3965-3976 builds, check order, RAM and lock, 4000-4014 statuses, 11169-11216 `SystemOpsDefragReport`); https://github.com/KajtomatO/encedo-hem-c-api (its defrag check, 2.0.0)
 depends_on: ["REQ-AUTH-005", "REQ-API-006", "REQ-API-002"]
 supersedes: null
@@ -42,17 +42,22 @@ recorded that the virtual HEM's deleted-record count grows with every suite
 run, which this report makes visible. Introduced in M4.
 
 **Acceptance criteria:**
-- [ ] Unit (substituted `fetch`): the example of [OAS] 3987-3998 parses into
+- [x] Unit (substituted `fetch`): the example of [OAS] 3987-3998 parses into
       every field; the request is `GET /api/system/defrag/check` with scope
       `system:config` and no body; a report missing any of the eleven
       fields raises `HemProtocolError` naming it; an unknown `reserved`
-      value is passed through.
-- [ ] Unit: 409 raises `HemDeviceStateError`, 503 the remote-lock class of
-      REQ-API-002 with a message naming both causes, 500 `HemDeviceError`.
-- [ ] The TSDoc explains the report fields, `reclaimable`, the lock the
+      value is passed through. — STEP-M4A-240 (2026-11-29): `tests/unit/defrag.test.ts`,
+      `tests/unit/conformance.test.ts`.
+- [x] Unit: 409 raises `HemDeviceStateError`, 503 the remote-lock class of
+      REQ-API-002 with a message naming both causes, 500 `HemDeviceError`. —
+      STEP-M4A-240 (2026-11-29): `tests/unit/defrag.test.ts`.
+- [x] The TSDoc explains the report fields, `reclaimable`, the lock the
       check holds and the 503 retry, and that status `keystore: "broken"`
-      (REQ-SYS-001) points here.
-- [ ] Live on the local virtual HEM: the report parses, `invalid` is 0 and
-      `reserved` is one of the four values; the report is recorded.
+      (REQ-SYS-001) points here. — STEP-M4A-240 (2026-11-29): `tests/unit/defrag-docs.node.test.ts`.
+- [x] Live on the local virtual HEM: the report parses, `invalid` is 0 and
+      `reserved` is one of the four values; the report is recorded. —
+      STEP-M4A-240 (2026-11-29): run 20261129T205029Z, hem-playground f475f49, both legs,
+      `tests/integration/defrag-check.test.ts`; the report is in
+      `docs/FW-1.3.1-DIFFERENCES.md` (run of STEP-M4A-240, D-30).
 - [ ] (M4B) the report of the physical unit after its initialisation on
       1.3.1 is recorded.

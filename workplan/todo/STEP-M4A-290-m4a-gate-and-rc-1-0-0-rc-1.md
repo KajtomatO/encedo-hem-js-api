@@ -568,6 +568,27 @@ cancelled: null
   full `npm run check` under load (the two concurrent acquisitions'
   logins recorded in the other order), green in 5 of 5 isolated runs and in
   the next full run. Whether to make the test order-independent is open.
+- STEP-M4A-240: the 409 that carries the reclaim report raises a new error
+  class, `HemDefragRefusedError` (extends `HemDeviceStateError`, code
+  `DEVICE_STATE`, the parsed report on `report`, the device JSON kept on
+  `body`), rather than a plain `HemDeviceStateError` with a helper reading
+  `error.body`; a 409 whose JSON is not a whole report stays a plain
+  `HemDeviceStateError`. The alternative is no new class and a typed helper.
+- STEP-M4A-240: the defrag 503 stays `HemRemoteLockError` (as decided at
+  STEP-M4A-020) with a message naming both readings (no RAM now — retry
+  later — or a remote soft brick); no separate retryable class.
+- STEP-M4A-240: `system.defragStart` outcome rules beyond the REQ text: a
+  cut-off 200 (status known, body lost) resolves `started: false` and keeps
+  the tokens; a cut-off 202 `started: true, acknowledged: true`; a drop
+  without any status `started: true, acknowledged: false` with the tokens
+  dropped; a 202 with a malformed report raises `HemProtocolError` after the
+  tokens are dropped (the device restarts anyway; the alternative is to
+  resolve `started: true` without a report); another 2xx raises
+  `HemProtocolError` with the tokens dropped. The operation description
+  carries `restarts: true` although its 200 does not restart.
+- STEP-M4A-240: REQ-TEST-004 box 6 (the location check) still not ticked:
+  `defragStart` is now in the check's list, the only remaining blocker is
+  the `scripts/m3b-cycle.mjs` decision above (STEP-M4A-050).
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

@@ -3,7 +3,7 @@ id: REQ-SYS-039
 title: Request the key-storage reclaim
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound — defrag named; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 216-221 tokens invalid after a restart, 341 202, 4016-4120 operation, 4019-4033 what the reclaim does, 4034-4050 broken ranges and boot result, 4055-4063 check order and bodies, 4068-4114 statuses, 11169-11216 report); https://github.com/KajtomatO/encedo-hem-c-api (its defrag start, 2.0.0)
 depends_on: ["REQ-SYS-038", "REQ-API-012", "REQ-API-013", "REQ-AUTH-004"]
 supersedes: null
@@ -47,22 +47,29 @@ attended. The [C-SDK] proved the 202 path on the virtual HEM (keys kept,
 deleted count back to zero). Introduced in M4.
 
 **Acceptance criteria:**
-- [ ] Unit (substituted `fetch`): a 202 with a report resolves as started
+- [x] Unit (substituted `fetch`): a 202 with a report resolves as started
       with the report and empties the token cache; a 202 without a body
       resolves as started without a report; a 200 resolves as not started
-      with the report and leaves the cache unchanged.
-- [ ] Unit: a 409 with a report raises `HemDeviceStateError` exposing the
+      with the report and leaves the cache unchanged. — STEP-M4A-240 (2026-11-29):
+      `tests/unit/defrag.test.ts`.
+- [x] Unit: a 409 with a report raises `HemDeviceStateError` exposing the
       parsed report; a 409 without a body raises it without one; a dropped
       connection after sending resolves per REQ-API-013 and empties the
-      cache.
-- [ ] The call is listed among the dedicated destructive calls of
+      cache. — STEP-M4A-240 (2026-11-29): `tests/unit/defrag.test.ts` (`HemDefragRefusedError`
+      with `report`).
+- [x] The call is listed among the dedicated destructive calls of
       REQ-API-012 and its tests are in the disposable or attended projects
-      only (grep-style unit check).
-- [ ] The TSDoc states the boot-time reclaim, what is kept and lost, the
-      restart, the statuses and the `defrag: "service"` risk.
-- [ ] Live on a disposable local virtual-HEM module: after keys were created
+      only (grep-style unit check). — STEP-M4A-240 (2026-11-29): `tests/unit/destructive-calls.node.test.ts`,
+      `tests/unit/harness.node.test.ts` ("disruptive calls", `defragStart` in the list).
+- [x] The TSDoc states the boot-time reclaim, what is kept and lost, the
+      restart, the statuses and the `defrag: "service"` risk. — STEP-M4A-240 (2026-11-29):
+      `tests/unit/defrag-docs.node.test.ts`.
+- [x] Live on a disposable local virtual-HEM module: after keys were created
       and deleted, the start reports started, the module comes back, a key
       created before is still usable and the next check shows fewer
       deleted records; a start with nothing to reclaim reports not started.
+      — STEP-M4A-240 (2026-11-29): run 20261129T205029Z, hem-playground f475f49, both legs,
+      `tests/disposable/35-defrag.test.ts` (40 holes, 202, `deleted` 40 → 0,
+      the same HMAC from a key created before; then 200).
 - [ ] (M4B) attended, only if the user decides to: a reclaim on the physical
       unit completes and the keys created before it are still usable.

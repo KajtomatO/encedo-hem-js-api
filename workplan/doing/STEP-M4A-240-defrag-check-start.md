@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#61-firmware-131-behaviours"]
 depends_on: ["STEP-M4A-060", "STEP-M4A-070"]
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["487f85f", "fe7b3a6", "a36b067"]
+  tests: ["verifies: REQ-SYS-038 (tests/unit/defrag.test.ts, tests/unit/defrag-docs.node.test.ts, tests/unit/conformance.test.ts, tests/integration/defrag-check.test.ts, tests/disposable/35-defrag.test.ts)", "verifies: REQ-SYS-039 (tests/unit/defrag.test.ts, tests/unit/defrag-docs.node.test.ts, tests/unit/conformance.test.ts, tests/disposable/35-defrag.test.ts)", "verifies: REQ-API-012 (tests/unit/destructive-calls.node.test.ts, tests/unit/defrag.test.ts, tests/unit/defrag-docs.node.test.ts)", "verifies: REQ-API-013 (tests/unit/defrag.test.ts, tests/unit/conformance.test.ts, tests/unit/defrag-docs.node.test.ts, tests/disposable/35-defrag.test.ts)", "verifies: REQ-TEST-004 (tests/unit/harness.node.test.ts, tests/disposable/35-defrag.test.ts)", "verifies: REQ-API-002 (tests/unit/defrag.test.ts, tests/unit/error-docs.node.test.ts, tests/unit/defrag-docs.node.test.ts)"]
+  notes: "Unit: npm run check on 2026-11-29 (after 487f85f): 174 files, 6704 tests passed (2 skipped, as before) in Node and headless Chromium.\n\nLive: EHEM_PLAYGROUND_SOURCE=<local clone> npm run live:local -- --policy both, run 20261129T205029Z, hem-playground pin f475f49f0d85c915977a7e0544720f994b75ea17 (manager 171dde8, manager/sdk 612d14c), Compose project hem-js on loopback port 18443: both legs PASSED — integration 25 files, 167 tests; disposable 10 files, 39 passed, 2 skipped (D-25, D-27); leak check clean; module torn down after each leg. Report: invalid/duplicates/broken 0, reserved idle, one create+delete moved keys 2->3->2 and deleted 11->12. Reclaim: 40 holes made the report reclaimable (deleted_size 9440), defragStart 202 started/acknowledged with the report, instant new boot (uptime 0, clock unset), one login with one check-in, the HMAC of a key from before unchanged, deleted 40->0 with the same keys; a second start 200 not started, no new login. New differences row D-30 (the simulator's report model; 409 with a report, 503, 500 and non-zero invalid/broken unit-only).\n\nImplementation: src/api/defrag.ts (SYSTEM_DEFRAG_CHECK / SYSTEM_DEFRAG_START, DefragReport, DefragReservedState, DefragStartResult, the report reader requiring the eleven fields), system.defragCheck / system.defragStart on SystemApi, HemDefragRefusedError in src/errors.ts (copyError keeps the report). COVERAGE rows of both operations bound; README section; CHANGELOG Unreleased entry. Surface snapshot updated: additions only (DefragReport, DefragReservedState, DefragStartResult, HemDefragRefusedError, SystemApi.defragCheck/defragStart), nothing removed, retyped or with a changed outcome, so no migration-notes entry.\n\nDecisions (on the STEP-M4A-290 review list): a new error class HemDefragRefusedError for the 409 with the report (a 409 whose JSON is not a whole report stays HemDeviceStateError); the defrag 503 stays HemRemoteLockError with a message naming both readings; a cut-off 200 keeps the tokens and resolves not started, a cut-off 202 started and acknowledged, a drop without a status started and not acknowledged; a 202 with a malformed report raises HemProtocolError after dropping the tokens; another 2xx raises HemProtocolError with the tokens dropped; the start's description carries restarts: true.\n\nREQ boxes ticked: REQ-API-012 (six named methods; check and start separate), REQ-API-013 (every restart operation incl. the reclaim start; the token-cache rule; the disposable live criterion), REQ-SYS-038 (all four non-M4B), REQ-SYS-039 (all five non-M4B). Not ticked: REQ-TEST-004 box 6 (location check) — defragStart is now in the checked list, but box 6 stays open on the scripts/m3b-cycle.mjs decision (STEP-M4A-050, review list). Trace matrix not regenerated in this step (reviewers next)."
 reopened: []
 cancelled: null
 ---
@@ -34,9 +34,9 @@ cancelled: null
   broken counters — difference-log rows. `(M4B)`: REQ-SYS-038, 039. Size M.
 
 **Definition of done**
-- [ ] Both calls bound; the restart treated as success; cache dropped; 409/503 semantics documented.
-- [ ] Unit tests tagged `verifies:` for the REQs above pass in Node 24 and Chromium (`npm run check`).
-- [ ] Live tests pass against a fresh local virtual HEM (`npm run test:integration` and `npm run test:disposable`), on both policy legs where the policy matters (STEP-M4A-060 harness).
-- [ ] Public-surface snapshot updated (`npm run surface:update`); every removed, retyped or changed-outcome entry is listed in the migration notes (REQ-API-016).
-- [ ] CHANGELOG `Unreleased` entry.
+- [x] Both calls bound; the restart treated as success; cache dropped; 409/503 semantics documented.
+- [x] Unit tests tagged `verifies:` for the REQs above pass in Node 24 and Chromium (`npm run check`).
+- [x] Live tests pass against a fresh local virtual HEM (`npm run test:integration` and `npm run test:disposable`), on both policy legs where the policy matters (STEP-M4A-060 harness).
+- [x] Public-surface snapshot updated (`npm run surface:update`); every removed, retyped or changed-outcome entry is listed in the migration notes (REQ-API-016).
+- [x] CHANGELOG `Unreleased` entry.
 - [ ] `implements:` / `verifies:` tags for the REQs above; the non-`(M4B)` acceptance boxes this step closes are ticked in the REQ files (revision bumped); trace matrix regenerated (REQUIREMENTS-MANAGEMENT.md §4.3).
