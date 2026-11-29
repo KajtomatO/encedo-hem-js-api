@@ -351,8 +351,11 @@ drawQrCode(pending.payload);                     // the text the Encedo app scan
 const { kid, code } = await hem.auth.waitForPairing(pending); // compare `code` with the app's display
 ```
 
-`hem.auth.pair({ onReady })` does both. Removing a pairing is
-`hem.keys.delete(kid)`. The lower-level device calls are
+`hem.auth.pair({ onReady })` does both. The device stores the app's key as
+a key record whose description is `EXTAID` plus the pairing id; it pairs any
+number of apps but seals approval requests for the first 8 only, and an
+app that is already paired is refused with `HemDeviceStateError` (409).
+Removing a pairing is `hem.keys.delete(kid)`. The lower-level device calls are
 `auth.pairingRequest`, `auth.pairingReply` and `auth.identityProof`;
 `pairingRelay` replaces the broker (`null` disables the operation).
 
@@ -425,7 +428,10 @@ lower-level steps are `client.auth.beginApproval`, `pollApproval`,
 `waitForApproval`, `requestApproval` and `redeemApproval`; an approved
 request yields `{ scope, scopes, role, expiresAt }`, never the token. One
 approval can cover a scope set of up to 8 values.
-`approvalRelay` replaces the broker.
+`approvalRelay` replaces the broker. An optional `ctx` (1 to 64 bytes of
+UTF-8) is bound into the request on firmware 1.3.x: the app's reply must
+carry the same `ctx`, or redeeming it fails with `HemUnauthenticatedError`
+(401). Set one only when the approving app is known to return it.
 
 ## Using the library in a browser
 

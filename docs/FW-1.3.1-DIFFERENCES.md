@@ -62,8 +62,49 @@ documentation and not yet exercised by a test, with the step that will.
 | D-18 | `POST /api/keymgmt/search` reply envelope | 11338, 11347-11354 | `KeyListEnvelope` requires `invalid` in the search reply too (unreadable records met from the start of the storage, no page slot). | Observed (run of STEP-M4A-100): the search reply has `offset`, `deleted`, `total`, `listed` and `list` but no `invalid`; the list reply carries `invalid` 0. | recorded: `tests/integration/keys.test.ts` — the member names of a search reply are logged, `invalid` is never asserted there; the library reads `invalid` as optional (0 when absent, REQ-KEY-004) and the list reply's `invalid` is asserted. | open |
 | D-19 | `POST /api/keymgmt/update` — the rewritten record's place in `list` | 4898-4899 | The new record is appended at the end of the storage and the old one wiped, so the updated key moves to the end of `list`. | Observed (run of STEP-M4A-110, both legs): of four records (the two TLS records, key A, key B) key A stayed third and B last after a label-only update — the key keeps its position; the C SDK log of the same commit (https://github.com/KajtomatO/encedo-hem-c-api) saw the same for description and removal updates. | recorded: `tests/integration/keys-m2.test.ts` — the positions before and after a label-only update are logged, never asserted; the library documents "do not rely on the list order" (REQ-KEY-006). | open |
 | D-20 | `POST /api/crypto/hpke/seal` to a stored key pair of a type that is no HPKE KEM (ED25519) | 7390-7397, 7450-7467 | Check order: key lookup (404), then the key type (400 for secp256k1, Edwards, ML-DSA, symmetric), then the `HPKE` flag of a key pair (403), so such a key pair is 400. | Observed (run of STEP-M4A-190, both legs): an ED25519 key pair (default mode) → **403**; the simulator checks the flag of a key pair before the type on seal. `hpke/open` was not probed with it; the C SDK log of the same commit (https://github.com/KajtomatO/encedo-hem-c-api) saw 400 there, the reference order. | adapted: `tests/integration/hpke.test.ts` — the ED25519 seal accepts 400 or 403 and records which (REQ-OPS-023); the library maps both by the status table, no client check. | open |
+| D-21 | `POST /api/auth/ext/mac` with a low-order `epk` | 1292-1294, 9714 | The shared-secret failure of a low-order key (u = 0) is 500. | Observed (run of STEP-M4A-200, both legs): **400**. `ext/init` with the same key answers 400 on both, as the reference (OAS 1075). | adapted: `tests/integration/ext-auth.test.ts` — the `ext/mac` probe accepts 400 or 500 and records which; the library maps both by the status table (the 500 message names the low-order key). | open |
+| D-22 | `POST /api/auth/ext/validate` with a low-order `epk` claim | 1147-1156, 1198-1199 | The `epk` claim's format is checked before the store, its X25519 agreement only after it: a low-order `epk` gives 400 **with the app key already stored** (no audit record). | Observed (run of STEP-M4A-200, both legs): 400 with **nothing stored**; the simulator checks the agreement before the store (hem-playground `DEV-501` comment). | adapted: `tests/disposable/40-ext-authenticator.test.ts` — the 400 and its message naming the `EXTAID` records are asserted; whether a record was stored is recorded, either is accepted and a stored one is deleted. The message is unit-tested. | open |
 
 ## Runs
+
+### Run of STEP-M4A-200 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T160017Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 22 files, 152 tests,
+disposable 6 files, 21 tests; leak check clean. The external authenticator
+against OAS 1058-1538 through the simulated authenticator
+(`tests/support/sim-authenticator.ts`), no phone and no broker; two
+differences (D-21, D-22):
+
+- `ext/init`: the pairing request (header `alg`, `typ`, `ecdh`; claims
+  `jti`, `exp`, `aud`, `iss`) verifies with X25519(local key, EID), `aud` is
+  the key sent, `exp` 24 h ahead. `ext/mac`: the MAC verifies with
+  X25519(local key, EID) over the 32-byte nonce.
+- A low-order key (u = 0): `ext/init` 400 as the reference; `ext/mac` 400
+  where the reference says 500 (D-21).
+- `ext/request` with no pairing: an `authreq` for `keymgmt:list`, for the
+  set {`keymgmt:list`, `keymgmt:gen`}, and with a 64-byte `ctx` and a
+  128-byte `note` of multi-byte UTF-8, both echoed; lifetime 3600 s; the
+  `scope` object empty.
+- Pairing through `auth.pair` with the simulated pairing relay: the record
+  has the type `ECDH,CURVE25519` (parsed with no unknown token), the
+  `EHEMTEST` label of the reply, the description `EXTAID` + the 32-byte pid
+  and the app's public key; the device's confirmation code matched the
+  reply. The same app key under a new pid → 409 and no second record.
+- A mobile-mode client with a `ctx` logged in by one approval (role `app`,
+  the sealed scope `keymgmt:list`, `ctx` and `note` in the `authreq`) and
+  listed the keys; one approval of {`keymgmt:list`, `keymgmt:search`} served
+  a list and a description search; a reply with another `ctx` and one with
+  none → 401, after which the right reply was redeemed and served a call,
+  and the same reply again → 401; a declining app → the library's rejected
+  outcome with nothing redeemed.
+- A pairing reply with a low-order `epk` claim → 400 with nothing stored,
+  where the reference stores the app key first (D-22).
+- Afterwards no `EHEMTEST` pairing record was left, and the file made no
+  request through the global `fetch` (no broker, no check-in).
+- The `authreq` of the set with a `ctx` and a `note` is the committed
+  fixture `tests/fixtures/ext-auth/authreq-1.3.1-sim.ts` (leg `none`).
 
 ### Run of STEP-M4A-190 — 2026-11-29
 

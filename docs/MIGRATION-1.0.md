@@ -466,6 +466,33 @@ mobile approval) was kept until the device refused it; it is now kept for
 
 *What to change:* configure at most 43 200 seconds.
 
+### Mobile approval: `ctx` is bound into the request; redeem errors with the 1.3.1 causes
+
+**Done (STEP-M4A-200).** Firmware 1.3.x binds an approval request's `ctx`
+into its nonce: the app's reply must carry exactly the same `ctx`, and a
+reply with another `ctx`, none, or one the request did not have is refused
+by `ext/token` with 401 — the reply's nonce is then not consumed, so the
+right reply can still be redeemed (OAS 1318-1323, 1432-1438). On firmware
+1.2.2 the `ctx` was only copied. A `ctx` set in `ApprovalDetails`,
+`ApprovalRequestParams` or `MobileApprovalOptions` therefore works only
+with an app that echoes it; whether the Encedo app does is not yet
+confirmed on a real phone. The library sends no `ctx` unless the caller
+sets one. The errors of `auth.redeemApproval`, `auth.pollApproval`,
+`auth.waitForApproval` and `auth.approve` keep their classes and name the
+1.3.1 causes: 401 (`HemUnauthenticatedError`) "invalid, expired or already
+used, or its ctx differs from the request's", 406
+(`HemOperationFailedError`) "unknown pairing, key mismatch, undecryptable
+scope, or an approved scope that breaks the scope rules", 409
+(`HemDeviceStateError`) the device state. The `ctx` and `note` of
+`auth.beginApproval` and `auth.approve` are now checked before the relay
+is asked for its key, and those of `mobileApproval` when the client is
+constructed (`new HemClient` raises `HemValidationError`), instead of at
+the first approval.
+
+*What to change:* set a `ctx` only for an approving app that returns it;
+expect a `ctx` or `note` beyond its byte limit to fail at construction of a
+mobile-mode client.
+
 ### Tokens are cached per scope set; any-token operations reuse a cached token
 
 **Done (STEP-M4A-070).** The session caches one token per scope set and
@@ -977,6 +1004,27 @@ the 1.3.1 contract (OAS 852-1056, 9408-9433, 9565-9704):
 `HemOperationFailedError` for an initialised device; handle a missing
 `genuine`; read `csr` as DER bytes; pass a storage mode from
 `STORAGE_MODES`; check `tokenIssued` before relying on the cached token.
+
+### Pairing: "already paired" is 409, no limit of 8, a 400 or 500 may leave the app paired
+
+**Done (STEP-M4A-200).** `auth.pairingReply` (and so `auth.waitForPairing`
+and `auth.pair`) follow the 1.3.1 meanings of `ext/validate`
+(OAS 1147-1165, 1190-1229): an app that is already paired is 409
+(`HemDeviceStateError`, shared with key storage full or not ready and the
+busy / uninitialised / self-test failure states), where the development
+branch (firmware 1.2.2) raised 406 for a full table or an already-paired
+app; 406 (`HemOperationFailedError`) now means only that storing the app's
+key failed. The device pairs any number of apps and seals approval
+requests for the first 8 it finds. A low-order `epk` claim is detected
+only after the app key is stored, so a 400 (`HemBadRequestError`) and a 500
+(`HemDeviceError`) say that the key may already be stored and name the
+`EXTAID` key records to check; the library deletes nothing on its own.
+`auth.pairingRequest` answers 400 and `auth.identityProof` 500 for a
+low-order `epk` (OAS 1075, 1292-1294).
+
+*What to change:* catch `HemDeviceStateError` for an already-paired app;
+after a 400 or 500 of the pairing reply, look for the `EXTAID` record of the
+pairing id and delete it to undo the pairing.
 
 ### CSR fields as bytes
 

@@ -323,6 +323,37 @@ surface is frozen again and only grows within 1.x.
   plaintext = ciphertext − 16) and an open error never carries the
   plaintext. The 403 message names both causes (scope, missing `HPKE`
   flag), the open 406 the authentication causes.
+- **Changed — external authenticator on firmware 1.3.1** (OAS 1058-1538):
+  the five calls give each status its 1.3.1 meaning in the error message,
+  keeping the status class. `auth.pairingReply` (pairing step 2): "already
+  paired" is now 409 (`HemDeviceStateError`, shared with key storage full or
+  not ready and the busy / uninitialised / self-test failure states), 406
+  means only that storing the app's key failed, and a 400 or 500 says the
+  app key may already be stored and names the `EXTAID` key records to check;
+  the device pairs any number of apps and seals approval requests for the
+  first 8 (the TSDoc no longer states a limit of 8). `auth.pairingRequest`
+  and `auth.identityProof` document a low-order `epk` (400 / 500).
+  `auth.redeemApproval` and the approval engine: a 401 also means a reply
+  whose `ctx` differs from the request's (the reply nonce is then not
+  consumed), a 406 also an approved scope that breaks the scope rules, 409
+  the device state. `ctx` is bound into the request on firmware 1.3.x — the
+  app's reply must carry the same `ctx` — and stated so in the TSDoc of
+  `ApprovalDetails`, `ApprovalRequestParams` and `MobileApprovalOptions`;
+  `ctx` and `note` of `auth.beginApproval` / `auth.approve` are checked
+  before the relay is asked anything, and those of `mobileApproval` when
+  the client is constructed.
+- **Tests — a simulated authenticator** (`tests/support/sim-authenticator.ts`,
+  Web Crypto only): its own X25519 keys per run, the pairing reply and the
+  check of the device's confirmation code, opening the `authreq` and sealing
+  the `authreply` with the request's `ctx`, and a reject path; it plugs in
+  as the library's pairing and approval relays. Unit tests cover its
+  scheme-A sealing with tamper cases, its JWTs read with the library codec,
+  the whole cycle against an in-memory 1.3.1 device, and an `authreq`
+  captured from the virtual HEM decrypted offline. Live, unattended:
+  pairing, the pairing record (`EXTAID` description, `EHEMTEST` label), the
+  same app key again (409), a mobile-mode login with a `ctx`, a two-value
+  set, the `ctx` binding, a rejected approval, the record deleted afterwards
+  — with no broker traffic.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface
