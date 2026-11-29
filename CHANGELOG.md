@@ -440,6 +440,20 @@ surface is frozen again and only grows within 1.x.
   calls count a dropped connection as a restart only when their own request
   went out; a drop of the login before it raises `HemUnreachableError` and
   keeps the cached tokens (listed in `docs/MIGRATION-1.0.md`).
+- **Changed — upgrade family, reboot and shutdown on 1.3.1** (OAS
+  3082-3668, 3858-3945): `system.installFirmware` raises
+  `HemDeviceStateError` (409) for every refusal, the 1.2.2 406 is gone; USB
+  mode has no 406 and exists on every build; the checks document 409 (disk
+  format), 500 (task not created, call again), "no downgrade" and the
+  sticky firmware 406; the dashboard check documents the three pinned
+  publishers; activation documents its 500. Uploads without their own
+  `timeoutMs` get the client's limit plus the device's body deadline, the
+  new `uploadDeadlineMs(bytes)`; an empty dashboard archive is refused, 16
+  MiB is sent. Each call names the scopes the device also accepts (listed
+  in `docs/MIGRATION-1.0.md`). Live, unattended on the disposable module:
+  firmware upload of the largest image, check, install, restart with
+  `fwUpgrade` and a login through the clock recovery; dashboard upload,
+  failed check and refused activation; USB mode as a new boot.
 - **Tests — a simulated authenticator** (`tests/support/sim-authenticator.ts`,
   Web Crypto only): its own X25519 keys per run, the pairing reply and the
   check of the device's confirmation code, opening the `authreq` and sealing

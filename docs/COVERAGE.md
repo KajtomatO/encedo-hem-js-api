@@ -49,19 +49,19 @@ builds are out of scope (see the end).
 | `postSystemConfigAttestation` | `POST /api/system/config/attestation` | `system.attestationToken` | M4 | Signed attestation token (compact JWS returned verbatim, header and payload decoded, nothing verified); with `kid` HTTPS only and `keymgmt:use:<kid>`, optionally with a proof of possession; without `kid` any valid token (STEP-M4A-230). |
 | `getSystemConfigAttestationNonce` | `GET /api/system/config/attestation/{nonce}` | `system.attestation` | M4 | The `nonce` option of the attestation call: the challenge as unpadded base64url in the path, a `genuine` checked to be bound to it (STEP-M4A-230). |
 | `postSystemConfigProvisioning` | `POST /api/system/config/provisioning` | `system.writeAttestationCertificate` | M3 | Mass-storage hardware (PPA) only; factory step; `genuine` and `crt` lengths checked before sending (STEP-M4A-220). |
-| `getSystemUpgradeUsbmode` | `GET /api/system/upgrade/usbmode` | `system.rebootIntoUsbMode` | M3 | Restarts the device. |
-| `getSystemUpgradeCheckFw` | `GET /api/system/upgrade/check_fw` | `system.checkFirmware` | M3 | Polled until the verification ends. |
-| `getSystemUpgradeInstallFw` | `GET /api/system/upgrade/install_fw` | `system.installFirmware` | M3 | Restarts the device. |
-| `getSystemUpgradeCheckUi` | `GET /api/system/upgrade/check_ui` | `system.checkDashboard` | M3 | Polled until the verification ends. |
-| `getSystemUpgradeInstallUi` | `GET /api/system/upgrade/install_ui` | `system.activateDashboard` | M3 |  |
+| `getSystemUpgradeUsbmode` | `GET /api/system/upgrade/usbmode` | `system.rebootIntoUsbMode` | M3 | Restarts the device into the bootloader's USB mode; every build, only refusal 409 (STEP-M4A-250). |
+| `getSystemUpgradeCheckFw` | `GET /api/system/upgrade/check_fw` | `system.checkFirmware` | M3 | Polled until the verification ends; PPA only; 404 nothing staged, 406 sticky until the next upload, 409 disk format, 500 retry (STEP-M4A-250). |
+| `getSystemUpgradeInstallFw` | `GET /api/system/upgrade/install_fw` | `system.installFirmware` | M3 | Restarts the device; PPA only; every refusal 409 (STEP-M4A-250). |
+| `getSystemUpgradeCheckUi` | `GET /api/system/upgrade/check_ui` | `system.checkDashboard` | M3 | Polled until the verification ends; PPA only; three pinned publishers (STEP-M4A-250). |
+| `getSystemUpgradeInstallUi` | `GET /api/system/upgrade/install_ui` | `system.activateDashboard` | M3 | No restart; PPA only; 406, 409, 500 (STEP-M4A-250). |
 | `getSystemUpgradeInstallBl` | `GET /api/system/upgrade/install_bl` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
-| `postSystemUpgradeUploadFw` | `POST /api/system/upgrade/upload_fw` | `system.uploadFirmware` | M3 | Raw body, `Content-Disposition`. |
-| `postSystemUpgradeUploadUi` | `POST /api/system/upgrade/upload_ui` | `system.uploadDashboard` | M3 | Raw body, `Content-Disposition`. |
+| `postSystemUpgradeUploadFw` | `POST /api/system/upgrade/upload_fw` | `system.uploadFirmware` | M3 | Raw body, `Content-Disposition`; PPA only (EPA 400); under 3 MiB; time limit derived from the size (STEP-M4A-250). |
+| `postSystemUpgradeUploadUi` | `POST /api/system/upgrade/upload_ui` | `system.uploadDashboard` | M3 | Raw body, `Content-Disposition`; PPA only (EPA 400); 1 byte to 16 MiB; time limit derived from the size (STEP-M4A-250). |
 | `postSystemUpgradeUploadBootldr` | `POST /api/system/upgrade/upload_bootldr` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
 | `getSystemUpgradeEraseCutUs` | `GET /api/system/upgrade/erase_cut/{us}` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
 | `getSystemUpgradeResStat` | `GET /api/system/upgrade/res_stat` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
-| `getSystemReboot` | `GET /api/system/reboot` | `system.reboot` | M3 | Restarts the device. |
-| `getSystemShutdown` | `GET /api/system/shutdown` | `system.shutdown` | M3 | Restarts (stops) the device. |
+| `getSystemReboot` | `GET /api/system/reboot` | `system.reboot` | M3 | Restarts the device; every token dies (STEP-M4A-250). |
+| `getSystemShutdown` | `GET /api/system/shutdown` | `system.shutdown` | M3 | Stops the device until a power cycle; a token always (STEP-M4A-250). |
 | `getSystemDefragCheck` | `GET /api/system/defrag/check` | `system.defragCheck` | M4 | Key-storage reclaim report, read-only; 503 means no RAM now, retry later (STEP-M4A-240). |
 | `getSystemDefragStart` | `GET /api/system/defrag/start` | `system.defragStart` | M4 | Key-storage reclaim request: 202 restarts the device (a dangerous call of its own), 200 nothing to reclaim, 409 with the report raises `HemDefragRefusedError` (STEP-M4A-240). |
 

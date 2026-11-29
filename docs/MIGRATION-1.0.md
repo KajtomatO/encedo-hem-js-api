@@ -957,6 +957,39 @@ the `HemBadRequestError` as its `cause`. On the development branch the
 *What to change:* treat `HemUnsupportedError` from an upload as "this device
 cannot be upgraded this way"; inspect `cause` if you need the raw 400.
 
+### Upgrade family, reboot and shutdown: 1.3.1 statuses and a size-derived upload time limit
+
+**Done (STEP-M4A-250).** Changed outcomes of the M3 calls under unchanged
+signatures (OAS 3082-3668, 3858-3945):
+
+- `system.installFirmware`: a missing or failed check is 409,
+  `HemDeviceStateError` (was 406, `HemOperationFailedError`); every refusal
+  of firmware 1.3.1 is 409 (no checked image, an install in progress, the
+  disk format, OAS 3258-3259).
+- `system.rebootIntoUsbMode`: the 1.2.2 406 is gone; the only refusal is
+  409. The call exists on every build (it was documented as mass-storage
+  only).
+- `system.checkFirmware` and `system.checkDashboard`: a 409 means only that
+  the disks are being formatted, a 500 that the device could not create the
+  check task (calling again retries), both errors as before. A dashboard
+  check without an upload ends as `verified: false`.
+- `system.activateDashboard`: a 500 (the rename failed, the old dashboard
+  kept) is documented; 409 also while the dashboard check still runs.
+- `system.uploadFirmware` and `system.uploadDashboard`: without a
+  `timeoutMs` in the call's options the time limit is the client's
+  `timeoutMs` plus the device's body deadline for the size, the new
+  `uploadDeadlineMs(bytes)` (15 s plus 1 s per 32 KB, OAS 3513-3514): a
+  large image is no longer cut off after the client's 30 s. An empty
+  dashboard archive is refused before sending; 16 MiB is accepted.
+- The upgrade calls, `system.reboot` and `system.shutdown` name the scopes
+  the device also accepts (`system:config` for the upgrade calls); the
+  scope the library asks for is unchanged.
+
+*What to change:* catch `HemDeviceStateError` instead of
+`HemOperationFailedError` around `installFirmware` and
+`rebootIntoUsbMode`. A caller that set a long `timeoutMs` for uploads can
+drop it.
+
 ### `system.updateConfig`: limits of `user`, `email` and `origin`
 
 **Done (STEP-M4A-040).** Firmware 1.3.1 accepts `user` and `email` of 1 to
