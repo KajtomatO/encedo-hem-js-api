@@ -315,7 +315,7 @@ if (report.reclaimable) {
 tokens stay), `started: true` when the device restarts (202, or a dropped
 connection), after which every cached token is dropped. Records that fail
 their check refuse the reclaim with `HemDefragRefusedError` (409) carrying
-the report. Both calls answer 503 (`HemRemoteLockError`) when the device
+the report (or without it, when the device could not allocate one). Both calls answer 503 (`HemRemoteLockError`) when the device
 has not enough free RAM for the check now: retry later. Keys inside broken
 ranges of the key chain are lost by the reclaim; the others keep their key
 ids, labels and material.

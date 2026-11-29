@@ -344,7 +344,8 @@ export async function invokeRestart(context: BindingContext, spec: OperationSpec
     await invokeRaw(context, spec, invocation, options);
     acknowledged = true;
   } catch (error) {
-    if (!(error instanceof HemUnreachableError) || error.requestSent === false) throw error;
+    // A drop of the login (or a check-in) before the operation was sent is an error: nothing was requested.
+    if (!(error instanceof HemUnreachableError) || error.requestSent === false || error.operation !== spec.name) throw error;
     acknowledged = error.status !== undefined;
   }
   context.tokens.forgetAll();

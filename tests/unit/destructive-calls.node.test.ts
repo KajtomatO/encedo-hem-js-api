@@ -9,7 +9,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { HemClient, HemValidationError } from '../../src/index.js';
+import { loggedInClient, loginDevice, operationRequests } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
+
+/** A reclaim report (the example of OAS 3987-3998). */
+const REPORT = { used: 114848, keys: 243, deleted: 46, deleted_size: 12352, invalid: 0, duplicates: 0, reclaimable: true, reclaimable_size: 12352, broken: 0, broken_size: 0, reserved: 'idle' };
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const dist = join(root, 'dist');
@@ -56,12 +60,11 @@ describe('destructive actions', () => {
   it('the reclaim check and the reclaim start are separate methods; the check takes only call options', async () => {
     expect(typeof client.system.defragCheck).toBe('function');
     expect(client.system.defragCheck).not.toBe(client.system.defragStart);
-    const fake = new FakeFetch();
-    const c = new HemClient({ url: 'https://my.ence.do', fetch: fake.fetch, passphrase: 'p' });
-    expect(c.system.defragCheck.length).toBeLessThanOrEqual(1);
-    // Whatever it is given, the check sends no request to the start route (the login fails first here: no login reply).
-    await c.system.defragCheck({ start: true } as never).catch(() => undefined);
-    expect(fake.requests.filter((r) => r.path === '/api/system/defrag/start')).toHaveLength(0);
+    expect(client.system.defragCheck.length).toBeLessThanOrEqual(1);
+    // Whatever it is given, the check logs in, sends the check and nothing else.
+    const fake = loginDevice().on('GET', '/api/system/defrag/check', { body: REPORT });
+    await loggedInClient(fake).system.defragCheck({ start: true, restart: true } as never);
+    expect(operationRequests(fake).map((r) => `${r.method} ${r.path}`)).toEqual(['GET /api/system/defrag/check']);
   });
 
   // verifies: REQ-API-012

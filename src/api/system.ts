@@ -2069,14 +2069,17 @@ export interface SystemApi {
    *   the reclaim is refused, raised as `HemDefragRefusedError` with the
    *   parsed report on `report`. A 409 without a body is a self-test failure
    *   state, an install or disk format in progress, a device that is not
-   *   initialised, or a key storage that is not ready.
+   *   initialised, a key storage that is not ready, or records that fail
+   *   their check when the device could not allocate the report (OAS
+   *   4061-4062).
    * - **503** — not enough free RAM for the check now: retry later (raised
    *   as `HemRemoteLockError`, as for the check).
    *
-   * A connection that drops after the request was sent resolves with
+   * A connection that drops after the start request was sent resolves with
    * `acknowledged: false` and `started: true` (200 cannot be told from 202
    * without the status, so it counts as a restart) and drops every cached
-   * token. A 202 without a body (the device could not allocate the report)
+   * token; a drop of the login before it is an error (nothing was
+   * requested). A 202 without a body (the device could not allocate the report)
    * resolves without `report`. The device rewrites its whole key storage,
    * so this is a call of its own and never a side effect of the check
    * (REQ-API-012); disruptive tests run it only on a disposable module.
@@ -2084,9 +2087,10 @@ export interface SystemApi {
    * Device call: `GET /api/system/defrag/start`.
    *
    * @throws HemDefragRefusedError (409 with the report) when records fail their check; nothing was written.
-   * @throws HemDeviceStateError (409) in a self-test failure state, while a software install or disk format runs, on a device that is not initialised, or when the key storage is not ready.
+   * @throws HemDeviceStateError (409) in a self-test failure state, while a software install or disk format runs, on a device that is not initialised, when the key storage is not ready, or (no body) when records fail their check and the device could not allocate the report.
    * @throws HemRemoteLockError (503) when the device has not enough free RAM now (retry later), or is remotely locked.
    * @throws HemDeviceError (500) when the check failed or the request could not be written.
+   * @throws HemUnreachableError when the device cannot be reached before the start request went out (the login included); the tokens stay.
    * @throws HemProtocolError when a report is malformed or the status is neither 200 nor 202 (the tokens are dropped first after a 202).
    * @remarks Token scope: `system:config` (exactly, any role). Introduced in M4.
    */

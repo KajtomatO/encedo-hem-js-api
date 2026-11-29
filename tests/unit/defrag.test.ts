@@ -19,7 +19,7 @@ import { contextOf } from '../../src/client.js';
 import { copyError } from '../../src/errors.js';
 import { REQUEST_SENT } from '../../src/transport/node-https.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
-import { claimsOf } from '../support/login.js';
+import { claimsOf, vectorChallenge } from '../support/login.js';
 import type { FakeFetch, Reply } from '../support/fake-fetch.js';
 
 /** The example of OAS 3987-3998 (also the 202 example, OAS 4087-4098). */
@@ -220,7 +220,7 @@ describe('system.defragStart', () => {
     const error = await errorOf(loggedInClient(device(START, { status: 409 })).system.defragStart());
     expect(error).toBeInstanceOf(HemDeviceStateError);
     expect(error).not.toBeInstanceOf(HemDefragRefusedError);
-    expect((error as Error).message).toMatch(/self-test failure state \(FLS\).*install or disk format.*not initialised.*not ready/);
+    expect((error as Error).message).toMatch(/self-test failure state \(FLS\).*install or disk format.*not initialised.*not ready.*records fail their check.*could not allocate the report/);
   });
 
   // verifies: REQ-SYS-039
@@ -257,6 +257,22 @@ describe('system.defragStart', () => {
     const client = loggedInClient(device(START, cutOff(200)));
     expect(await client.system.defragStart()).toEqual({ started: false, acknowledged: true });
     expect(contextOf(client).tokens.has('system:config')).toBe(true);
+  });
+
+  // verifies: REQ-SYS-039, REQ-API-013
+  it.each([
+    ['fetch cannot say whether the request went out', new TypeError('Failed to fetch')],
+    ['the transport says the request went out', sentError(true)],
+  ])('a drop of the login before the start raises HemUnreachableError, sends no start and keeps the cache (%s)', async (_, failure) => {
+    // The keymgmt:list login succeeds; the system:config login's challenge drops.
+    const fake = loginDevice().on('GET', '/api/auth/token', { body: vectorChallenge }, failure).always('GET', '/api/keymgmt/list', { body: LIST });
+    const client = loggedInClient(fake);
+    await client.keys.list();
+    const error = await errorOf(client.system.defragStart());
+    expect(error).toBeInstanceOf(HemUnreachableError);
+    expect((error as HemUnreachableError).operation).not.toBe('system.defragStart');
+    expect(fake.requestsTo('GET', START)).toHaveLength(0);
+    expect(contextOf(client).tokens.has('keymgmt:list')).toBe(true);
   });
 
   // verifies: REQ-API-013

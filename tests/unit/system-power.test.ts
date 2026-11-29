@@ -85,6 +85,18 @@ describe('restart semantics', () => {
   });
 
   // verifies: REQ-API-013
+  it.each([
+    ['fetch cannot say whether the request went out', new TypeError('Failed to fetch')],
+    ['the transport says the request went out', sentError(true)],
+  ])('raises HemUnreachableError when the login drops before the restart request, and sends no restart (%s)', async (_, failure) => {
+    const fake = rebootDevice({ status: 200 }).on('GET', '/api/auth/token', failure);
+    const error = await loggedInClient(fake).system.reboot().then(() => undefined, (e: unknown) => e);
+    expect(error).toBeInstanceOf(HemUnreachableError);
+    expect((error as HemUnreachableError).operation).not.toBe('system.reboot');
+    expect(fake.requestsTo('GET', '/api/system/reboot')).toHaveLength(0);
+  });
+
+  // verifies: REQ-API-013
   it('resolves with acknowledged: true when a 200 arrives but its body is cut off', async () => {
     const stream = new ReadableStream<Uint8Array>({
       pull(controller) {

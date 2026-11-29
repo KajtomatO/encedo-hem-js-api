@@ -144,7 +144,7 @@ export function readDefragReport(spec: OperationSpec, r: ResponseObject): Defrag
 /** The 503 of both defrag routes has two readings (OAS 357, 4008-4014, 4116-4120): the error names both. */
 const RAM_503 = 'not enough free RAM for the reclaim check now (about 144 KB) — retry later; or the device is remotely locked (soft brick, OAS 357)';
 const CHECK_409 = 'a software install or disk format is in progress, the device is not initialised, or the key storage is not ready';
-const START_409 = `the device is in a self-test failure state (FLS), or ${CHECK_409}`;
+const START_409 = `the device is in a self-test failure state (FLS), ${CHECK_409}; or records fail their check and the device could not allocate the report (OAS 4061-4062)`;
 
 /** The device's error with the meaning of its status for this route. */
 function withMeaning(error: unknown, meaning409: string): unknown {
@@ -199,8 +199,9 @@ export async function defragStart(context: BindingContext, options?: CallOptions
   try {
     response = await invokeRaw(context, spec, {}, options);
   } catch (error) {
-    // implements: REQ-API-013 — the request went out and the connection dropped.
-    if (error instanceof HemUnreachableError && error.requestSent !== false) {
+    // implements: REQ-API-013 — the start request itself went out and the connection dropped; a drop
+    // of the login or of a check-in before it is an error, since no reclaim was requested.
+    if (error instanceof HemUnreachableError && error.requestSent !== false && error.operation === spec.name) {
       // A 200 whose body was cut off: nothing to reclaim, no restart (OAS 4068-4072), the tokens stay.
       if (error.status === 200) return { started: false, acknowledged: true };
       // A 202 whose body was cut off, or no status at all: 200 cannot be told from 202, so it counts as a restart.
