@@ -96,16 +96,11 @@ cancelled: null
   (`itLater`, body kept): 150 (ECB, GCM ×2, agreed-key cipher), 110 (update
   ×2), 100 (duplicate import, second delete), 140 (P-256 DER), 120 (SECP
   derive target) — the list must be empty at this gate.
-- STEP-M4A-060: the trace scanner does not scan `scripts/`, although
-  REQUIREMENTS-MANAGEMENT.md §4.2 and ARCHITECTURE.md §9 say the
-  virtual-HEM tooling there is scanned; the `implements:` tags in
-  `scripts/` are not counted. For REQ-TEST-015 (`scripts/playground.sh`)
-  and REQ-BUILD-008 (`scripts/playground-init.mjs`, `scripts/live-local.sh`)
-  these are the only code tags, so TRACE.md shows them with no code (the
-  matrix is incomplete for them until this is fixed); REQ-TEST-007,
-  REQ-TEST-008, REQ-TEST-012 and REQ-TEST-014 also have tags elsewhere.
-  Add `scripts` to the scanner (as §4.2 requires) before the gate's
-  matrix, or drop the `scripts/` sentence of §4.2 and §9.
+- STEP-M4A-060: the trace scanner did not scan `scripts/`, although
+  REQUIREMENTS-MANAGEMENT.md §4.2 and ARCHITECTURE.md §9 say so. Fixed
+  after the step: `scripts` is scanned since the matrix regenerated after
+  STEP-M4A-060, and REQ-TEST-015 and REQ-BUILD-008 now show their code
+  tags. Nothing to decide; listed so the user sees the late fix.
 - STEP-M4A-060: the global setup runs in each device project
   (`integration`, `attended`, `disposable`) instead of once at the root,
   because Vitest gives a root-level global setup an empty project name and
