@@ -1106,12 +1106,96 @@ pairing id and delete it to undo the pairing.
 
 ### CSR fields as bytes
 
-**Done for provisioning (STEP-M4A-050); planned for the rest
-(STEP-M4A-220).** The CSRs that firmware 1.3.1 returns (provisioning with
-`gen_csr`, the CSR generation of the configuration write, attestation) are
-base64 DER PKCS#10; 1.0.0 returns them as bytes (REQ-API-004) instead of
-the base64 text of the development branch. `ProvisionResult.csr` is a
-`Uint8Array` already (item above).
+**Done (STEP-M4A-050 for provisioning, STEP-M4A-220 for the rest).** The
+CSRs that firmware 1.3.1 returns (provisioning with `gen_csr`, the CSR
+generation of the configuration write, attestation) are base64 DER PKCS#10
+v1, not PEM (OAS 444, 9697, 10696, 10723); 1.0.0 returns them as bytes
+(REQ-API-004) instead of the base64 or PEM text of the development branch:
+`ProvisionResult.csr`, `CsrResult.csr` and `AttestationMaterial.csr` are
+`Uint8Array`. A `csr` that is not base64 raises `HemProtocolError`.
+`system.generateCsr` raises `HemProtocolError` whose message names the cause
+("no stored TLS key, or the CSR failed") when the device answers 200 without
+a CSR (OAS 2312-2315).
 
 *What to change:* read the CSR as DER bytes; encode it as PEM yourself if
-you need text.
+you need text (base64 of the bytes between `-----BEGIN CERTIFICATE
+REQUEST-----` lines).
+
+### `system.attestation`: every build, any valid token, a checked `genuine`
+
+**Done (STEP-M4A-220).** Firmware 1.3.1 serves attestation on every build,
+EPA included (OAS 398-400, 2571-2597), so `system.attestation` is no longer
+a mass-storage-only call: a 404 now means a malformed path and raises
+`HemNotFoundError`, not `HemUnsupportedError`. On an initialised device it
+accepts any valid token (OAS 2599-2600): a cached token is reused, and with
+none the session logs in for `keymgmt:list` instead of `system:config`
+(REQ-AUTH-030). `genuine` is `<SKID>.<TS>.<SIG>` with a raw `r || s` P-256
+signature (DER on firmware 1.2.2, OAS 436, 2614-2619); a reply whose
+`genuine` is not three base64 segments raises `HemProtocolError`.
+`AttestationMaterial.csr` is DER bytes (item above); an EPA never sends
+`key`, and an EPA without its attestation key answers 409
+(`HemDeviceStateError`).
+
+*What to change:* drop a `HemUnsupportedError` branch for attestation;
+verify `genuine` with the raw `r || s` form (WebCrypto ECDSA P-256 SHA-256
+takes it as is); read `csr` as bytes.
+
+### `system.writeAttestationCertificate`: 409 for an initialised device, limits checked
+
+**Done (STEP-M4A-220).** Firmware 1.3.1 answers the provisioning write of an
+initialised device, a busy one and one in a self-test failure state with
+409 (`HemDeviceStateError`; firmware 1.2.2 answered 403,
+`HemForbiddenError`); 406 means a certificate is already stored, its key is
+not the slot 0 key, or it does not fit the slots; 400 a refused `genuine`
+or an undecodable `crt` (OAS 2983-2990). The call refuses a `genuine` over
+`MAX_PROVISIONING_GENUINE_LENGTH` (150) characters — a nonce-bound token —
+and a `crt` over `MAX_ATTESTATION_CERTIFICATE_BYTES` (628) bytes with
+`HemValidationError` before sending (OAS 2992-3014, 11133-11156).
+
+*What to change:* catch `HemDeviceStateError` where you caught
+`HemForbiddenError`; pass the nonce-less token of `system.attestation`.
+
+### `system.wipe`: a refusal is 400, the factory form is `{ mode: 'factory' }`
+
+**Done (STEP-M4A-220).** Firmware 1.3.1 refuses a wipe with 400
+(`HemBadRequestError`), not 406 (`HemOperationFailedError`), and adds a
+second form, `wipeout: "factory"`, which on a PPA also formats the internal
+disk (OAS 2318-2328, 10547-10558). `system.wipe` takes `WipeOptions`
+(`CallOptions` plus `mode`, one of `WIPE_MODES`): without `mode` or with
+`'classic'` it sends `{wipeout: true}` as before; `{ mode: 'factory' }`
+sends `{wipeout: "factory"}`; any other `mode` is refused with
+`HemValidationError` before sending. On 1.3.1 a classic wipe keeps the PPA's
+TLS boot files and web UI, so HTTPS starts again after it; the wipe works
+in a fault state and over plain HTTP.
+
+*What to change:* catch `HemBadRequestError` for a refused wipe; pass
+`{ mode: 'factory' }` only for a change of owner with another domain, and
+restore the web UI and TLS material afterwards.
+
+### `system.recoverTls`: a version read first, an EPA refused, one token
+
+**Done (STEP-M4A-220).** The bundle that TLS recovery installs has a key
+encrypted to the PPA secure element, which an EPA does not have
+(OAS 2280-2285). `system.recoverTls` now reads `system.version()` first and
+raises `HemUnsupportedError` for an EPA build (`hwv` `EPA rev …`) before the
+attestation and any relay request; on the development branch the EPA case
+depended on a 404 of the attestation, which 1.3.1 no longer sends (item
+above). The attestation leg runs under the `system:config` token of the
+write that follows, so the recovery needs one login. The token presented to
+the relay carries the 1.3.1 raw `r || s` signature; whether the provisioning
+cloud accepts it is checked on a physical device (M4B).
+
+*What to change:* nothing on a PPA; expect `HemUnsupportedError` on an EPA,
+which gets its TLS material through `system.bootstrapEpa` before it is
+initialised.
+
+### `system.importTls`: `emp` at most 128 bytes
+
+**Done (STEP-M4A-220).** The device refuses an `emp` over 128 bytes with
+400 (OAS 10432-10438); `system.importTls` refuses it with
+`HemValidationError` (parameter `emp`) before sending. The bundle form is
+PPA only (OAS 2283-2285), and on a PPA that is not initialised the call is
+the HTTPS bootstrap, accepted once per power-up (409 afterwards,
+OAS 2170-2189).
+
+*What to change:* nothing for a P-256 SubjectPublicKeyInfo (91 bytes).

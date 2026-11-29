@@ -249,24 +249,28 @@ explicitly named calls; no option on another call can trigger them, and
 
 ```ts
 await hem.system.updateConfig({ origin: 'https://app.example.com', trustedBackend: false }); // only the given settings are sent
-const { csr } = await hem.system.generateCsr();                         // from the device's stored TLS key
-const { rebootRequired } = await hem.system.importTls({ crt: derChain }); // or { emp, key, crt } for a device without TLS material
+const { csr } = await hem.system.generateCsr();                         // DER bytes, from the device's stored TLS key
+const { rebootRequired } = await hem.system.importTls({ crt: derChain }); // or { emp, key, crt } (PPA only) for a device without TLS material
 await hem.system.selftest();                                            // about 5 s; updates the latched fault state
-await hem.system.attestation();                                         // mass-storage hardware: secure-element material
+const { genuine, crt } = await hem.system.attestation();                // every build, any valid token; DER bytes
 ```
 
-`importTls` is the working way to renew the device certificate: firmware
-1.2.2 does not install certificates delivered by check-in. It works over
-plain HTTP, which a device without TLS material needs, and the new
-material is served after a reboot. Changing `storageDisk0Size` reformats
-the storage.
+`importTls` renews the device certificate explicitly; on firmware 1.3.1 a
+certificate delivered by check-in (`newcrt`) replaces it too. The bundle
+form `{ emp, key, crt }` works only on a PPA. It works over plain HTTP,
+which a device without TLS material needs, and the new material is served
+after a reboot; on a PPA that is not initialised it is the HTTPS bootstrap,
+accepted once per power-up. Changing `storageDisk0Size` reformats the
+storage. An EPA that is not initialised gets its TLS key and its
+attestation-key seed through `hem.system.bootstrapEpa({ tls, att })`.
 
-A wiped device has no TLS material and serves plain HTTP only;
-`hem.system.recoverTls()` restores it the way hem-tool's recovery does:
-the device's attestation token goes to the Encedo provisioning cloud
-(`tlsRecoveryRelay` replaces it), the bundle it issues, with the private
-key encrypted to the secure element, is written to the device unchanged,
-and a reboot brings HTTPS back.
+A PPA whose TLS material is gone — after the upgrade from firmware 1.2.2,
+or after a factory wipe — serves plain HTTP only; `hem.system.recoverTls()`
+restores it the way hem-tool's recovery does: the device's attestation
+token goes to the Encedo provisioning cloud (`tlsRecoveryRelay` replaces
+it), the bundle it issues, with the private key encrypted to the secure
+element, is written to the device unchanged, and a reboot brings HTTPS
+back. An EPA is refused before any request to the cloud.
 
 `hem.auth.changePassphrase(newPassphrase)` rotates the device's user key to
 the one derived from the new passphrase. On firmware 1.3.1 a user session
@@ -277,8 +281,11 @@ with the master passphrase sets a new user passphrase without the old one
 `HemBadRequestError` and leaves the key unchanged; it is not retried
 automatically, since it spends the attempt's single-use nonce. After a 401
 the call runs once more with a new login and a new nonce. `hem.system.wipe()` erases every key and the
-configuration and reboots the device factory-fresh; it cannot be undone,
-and the client is logged out afterwards.
+configuration and reboots the device not initialised; it cannot be undone,
+it works over plain HTTP and in a fault state, and the client is logged out
+afterwards. On a PPA the classic wipe keeps the TLS boot files and the web
+UI; `hem.system.wipe({ mode: 'factory' })` also formats the internal disk,
+so the web UI must be uploaded again and TLS material restored.
 
 **Power control** — `hem.system.reboot()`, `hem.system.shutdown()`
 (scope `system:shutdown`), `hem.system.rebootIntoUsbMode()` and

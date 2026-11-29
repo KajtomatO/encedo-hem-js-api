@@ -44,11 +44,11 @@ builds are out of scope (see the end).
 | `getSystemCheckin` | `GET /api/system/checkin` | `system.getCheckin` | M1 | Also step 1 of `system.checkin` and of clock recovery. |
 | `postSystemCheckin` | `POST /api/system/checkin` | `system.postCheckin` | M1 | Also step 2 of `system.checkin` and of clock recovery. |
 | `getSystemConfig` | `GET /api/system/config` | `system.config` | M2 | Also read by `auth.beginPairing` (scope `auth:ext:pair`) and by the user passphrase change. |
-| `postSystemConfig` | `POST /api/system/config` | `system.updateConfig`, `system.generateCsr`, `system.importTls`, `auth.changePassphrase`, `system.wipe` | M3 | One endpoint, five calls: the dangerous uses (wipe, user-key rotation) are dedicated calls (REQ-API-012). |
-| `getSystemConfigAttestation` | `GET /api/system/config/attestation` | `system.attestation` | M3 | Mass-storage hardware only on 1.2.2; every build on 1.3.1 (STEP-M4A-220). |
+| `postSystemConfig` | `POST /api/system/config` | `system.updateConfig`, `system.generateCsr`, `system.importTls`, `system.recoverTls`, `auth.changePassphrase`, `system.wipe`, `system.bootstrapEpa` | M3 | One endpoint, seven calls (the factory wipe and the EPA bootstrap since M4): the dangerous uses (wipe in both forms, user-key rotation) are dedicated calls (REQ-API-012); TLS recovery writes the cloud's bundle; the EPA bootstrap is the not-initialised mode of an EPA (STEP-M4A-220). |
+| `getSystemConfigAttestation` | `GET /api/system/config/attestation` | `system.attestation` | M3 | Every build on 1.3.1, any valid token (mass-storage hardware only on 1.2.2); `csr`, `key` and `crt` as DER bytes (STEP-M4A-220). |
 | `postSystemConfigAttestation` | `POST /api/system/config/attestation` | pending (STEP-M4A-230) | M4 | Signed attestation token: proof of possession over a caller challenge. |
 | `getSystemConfigAttestationNonce` | `GET /api/system/config/attestation/{nonce}` | pending (STEP-M4A-230) | M4 | Attestation with a caller nonce; to be listed under the attestation call. |
-| `postSystemConfigProvisioning` | `POST /api/system/config/provisioning` | `system.writeAttestationCertificate` | M3 | Mass-storage hardware only; factory step. |
+| `postSystemConfigProvisioning` | `POST /api/system/config/provisioning` | `system.writeAttestationCertificate` | M3 | Mass-storage hardware (PPA) only; factory step; `genuine` and `crt` lengths checked before sending (STEP-M4A-220). |
 | `getSystemUpgradeUsbmode` | `GET /api/system/upgrade/usbmode` | `system.rebootIntoUsbMode` | M3 | Restarts the device. |
 | `getSystemUpgradeCheckFw` | `GET /api/system/upgrade/check_fw` | `system.checkFirmware` | M3 | Polled until the verification ends. |
 | `getSystemUpgradeInstallFw` | `GET /api/system/upgrade/install_fw` | `system.installFirmware` | M3 | Restarts the device. |

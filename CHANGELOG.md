@@ -370,6 +370,29 @@ surface is frozen again and only grows within 1.x.
   `UnlockOptions` with `plainPath` to send the plain
   `GET /api/storage/unlock` (mode from the token scope); the TSDoc states
   that an unlock is not lasting and drops the 1.2.2 handler defect.
+- **Changed — TLS, CSR, wipe, provisioning certificate and attestation on
+  firmware 1.3.1** (OAS 2155-2556, 2561-2689, 2968-3081): `CsrResult.csr` and
+  `AttestationMaterial.csr` are DER bytes (base64 DER on the wire, not PEM),
+  and a 200 without a CSR names its cause; `system.attestation` runs on every
+  build with any valid token (a 404 is no longer `HemUnsupportedError`) and
+  refuses a `genuine` without its three segments; `system.wipe` takes
+  `WipeOptions` with `mode: 'factory'` (`WIPE_MODES`) and maps the device's
+  refusal 400 to `HemBadRequestError`; `system.writeAttestationCertificate`
+  documents the 1.3.1 statuses (409 for an initialised device) and refuses a
+  `genuine` over `MAX_PROVISIONING_GENUINE_LENGTH` (150) characters or a
+  certificate over `MAX_ATTESTATION_CERTIFICATE_BYTES` (628) bytes;
+  `system.importTls` refuses an `emp` over 128 bytes and documents the bundle
+  form as PPA only, the whole-request rejection and the once-per-power-up
+  bootstrap; `system.recoverTls` reads the version first and refuses an EPA
+  build before any relay request, and needs one token. Migration notes in
+  `docs/MIGRATION-1.0.md`.
+- **Added — the EPA bootstrap:** `system.bootstrapEpa({ tls, att })` sends
+  the HTTPS material and/or the attestation-key seed of an EPA that is not
+  initialised, without a token, with every parameter rule checked before
+  sending and the seed and private key kept off every error; it returns the
+  CSR of the derived attestation key as bytes and `match`
+  (`EpaBootstrap`, `EpaBootstrapResult`); a device reporting mass storage (a
+  PPA) is refused before sending.
 - **Tests — a simulated authenticator** (`tests/support/sim-authenticator.ts`,
   Web Crypto only): its own X25519 keys per run, the pairing reply and the
   check of the device's confirmation code, opening the `authreq` and sealing
