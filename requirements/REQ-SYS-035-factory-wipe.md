@@ -3,7 +3,7 @@ id: REQ-SYS-035
 title: Factory wipe on explicit request
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 46 HTTPS listener, 2318-2328 `wipeout`, 10547-10558 `wipeout` field); https://github.com/KajtomatO/encedo-hem-c-api (its factory wipe, 2.0.0)
 depends_on: ["REQ-SYS-016", "REQ-API-012"]
 supersedes: null
@@ -32,15 +32,20 @@ serving HTTPS through its proxy after a factory wipe
 printed, not asserted. Introduced in M4.
 
 **Acceptance criteria:**
-- [ ] Unit: the call without a form sends `{wipeout: true}`; with the factory
+- [x] Unit: the call without a form sends `{wipeout: true}`; with the factory
       form `{wipeout: "factory"}`; any other form value raises
-      `HemValidationError` and nothing is sent.
-- [ ] The TSDoc states what the factory form removes on PPA, that it equals
+      `HemValidationError` and nothing is sent. — STEP-M4A-220 (2026-11-29): `wipe({ mode })`;
+      `tests/unit/wipe-passphrase.test.ts`.
+- [x] The TSDoc states what the factory form removes on PPA, that it equals
       the classic wipe on EPA, and that a PPA afterwards needs TLS material
-      again.
-- [ ] Live on a disposable local virtual-HEM module: a factory wipe succeeds
+      again. — STEP-M4A-220 (2026-11-29): `SystemApi.wipe`; `tests/unit/tls-wipe-attestation-docs.node.test.ts`.
+- [x] Live on a disposable local virtual-HEM module: a factory wipe succeeds
       and the module comes back reporting not initialised; the `https`
-      member of the plain-HTTP status is recorded, not asserted.
+      member of the plain-HTTP status is recorded, not asserted. — STEP-M4A-220 (2026-11-29), run 20261129T181412Z, hem-playground f475f49, both policy legs:
+      `tests/disposable/12-factory-wipe.test.ts` — acknowledged in about
+      150 ms, not initialised within 0.2 s, re-provisioned afterwards; the
+      status is read through the proxy's HTTPS (no plain-HTTP port is
+      published, D-15) and carries no `https` member (recorded).
 - [ ] (M4B) not run on the physical unit unless the user decides to (it
       removes the web UI); if run, the plain-HTTP status afterwards is
       recorded.

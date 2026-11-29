@@ -3,7 +3,7 @@ id: REQ-SYS-014
 title: TLS certificate and key import
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 46 HTTPS listener, 540-543 `/tmp` boot copies and check-in renewal, 2170-2189 PPA bootstrap, 2280-2306 TLS import, 10422-10459 `SystemConfigTlsImport`, 1935-1949 check-in `newcrt`); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-018"]
 supersedes: null
@@ -46,13 +46,16 @@ re-approved: user decision 2026-11-29 (standing approval).
 - [x] The result reports `reboot_required`.
 - [x] The call works on an `http:` client, since a device without TLS
       material serves only plain HTTP.
-- [ ] A bundle whose `key` does not match `^[A-Za-z0-9+/]{22}==\.[A-Za-z0-9+/=]{88}$`,
+- [x] A bundle whose `key` does not match `^[A-Za-z0-9+/]{22}==\.[A-Za-z0-9+/=]{88}$`,
       or whose `emp` or `crt` bytes are empty, raises `HemValidationError`
-      before sending (unit test).
-- [ ] The TSDoc states: bundle mode PPA only; certificate-only mode needs the
+      before sending (unit test). — STEP-M4A-220 (2026-11-29): the strict segment check of
+      STEP-M4A-040 admits a subset of the pattern; `emp` over 128 bytes is
+      refused too ([OAS] 10432-10438); `tests/unit/system-config-write.test.ts`.
+- [x] The TSDoc states: bundle mode PPA only; certificate-only mode needs the
       stored `DNS:<hostname>` key; whole-request rejection; reboot needed;
       the not-initialised PPA bootstrap accepted once per power-up (409);
       survival of a classic wipe on PPA; check-in renewal as the alternative.
+      — STEP-M4A-220 (2026-11-29): `SystemApi.importTls`; `tests/unit/tls-wipe-attestation-docs.node.test.ts`.
 - [ ] (M4B) attended: a certificate is installed on the physical unit and
       served after a reboot, if the user chooses to — carried from M3B —
       user decision 2026-11-29.

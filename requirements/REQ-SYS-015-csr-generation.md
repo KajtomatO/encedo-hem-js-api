@@ -3,7 +3,7 @@ id: REQ-SYS-015
 title: Certificate signing request
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 444 PKCS#10 v1, 2308-2316 `gen_csr`, 10660-10665 `gen_csr` field, 10693-10705 `csr` and `genuine`)
 depends_on: ["REQ-AUTH-005", "REQ-API-004"]
 supersedes: null
@@ -39,12 +39,15 @@ revised in M4 for firmware 1.3.1 — re-approved: user decision 2026-11-29
       message also names the cause "no stored TLS key or CSR failure".
 - [x] The call cannot be combined with a TLS import, because the device
       ignores `gen_csr` in that case [OAS] 10660-10665.
-- [ ] `csr` is returned as the decoded DER bytes; `genuine` is passed through
-      as a string when present and is absent otherwise (unit test).
-- [ ] Live on the local virtual HEM (rewritten from the open M3B box — user
+- [x] `csr` is returned as the decoded DER bytes; `genuine` is passed through
+      as a string when present and is absent otherwise (unit test). —
+      STEP-M4A-220 (2026-11-29): `CsrResult.csr: Uint8Array`; `tests/unit/system-config-write.test.ts`.
+- [x] Live on the local virtual HEM (rewritten from the open M3B box — user
       decision 2026-11-29): the returned CSR is DER (an ASN.1 SEQUENCE) and
       whether `genuine` is present is recorded; if the module does not
       generate CSRs, the difference is logged in
-      `docs/FW-1.3.1-DIFFERENCES.md` and the (M4B) criterion settles it.
+      `docs/FW-1.3.1-DIFFERENCES.md` and the (M4B) criterion settles it. —
+      STEP-M4A-220 (2026-11-29), run 20261129T181412Z, hem-playground f475f49, both policy legs: `tests/integration/csr-attestation.test.ts`, a 357-byte DER
+      SEQUENCE, `genuine` absent (D-24).
 - [ ] (M4B) the physical unit returns a CSR and a `genuine` token; both are
       recorded.

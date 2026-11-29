@@ -3,7 +3,7 @@ id: REQ-API-012
 title: Destructive actions reachable only through dedicated calls
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point M3.2; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 2318-2325 and 10545-10558 wipeout, 2235 factory mode PPA only, 4016-4040 defrag/start)
 depends_on: []
 supersedes: null
@@ -37,9 +37,11 @@ re-approved: user decision 2026-11-29 (standing approval).
       is rejected with `HemValidationError`.
 - [ ] Each of the six actions is its own named method.
 - [x] No other method has an option that turns it into one of these actions.
-- [ ] The factory mode is chosen only by an explicit argument of the wipe
+- [x] The factory mode is chosen only by an explicit argument of the wipe
       call; the call without it sends `wipeout: true` and nothing else, and
       its documentation states that the factory mode formats the internal
-      disk on PPA ([OAS] 2318-2320).
+      disk on PPA ([OAS] 2318-2320). — STEP-M4A-220 (2026-11-29): `system.wipe({ mode: 'factory' })`
+      (`WipeOptions`, `WIPE_MODES`); `tests/unit/wipe-passphrase.test.ts`,
+      `tests/unit/tls-wipe-attestation-docs.node.test.ts`.
 - [ ] The reclaim check and the reclaim start are separate methods; no
       option of the check starts a reclaim.

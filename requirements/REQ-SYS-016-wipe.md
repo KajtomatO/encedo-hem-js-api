@@ -3,7 +3,7 @@ id: REQ-SYS-016
 title: Device wipe
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §5; start_point M3.2; start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 46 HTTPS listener, 452-463 upgrade from 1.2.2, 540-543 classic wipe keeps `/tmp`, 2163-2168 no FLS check, 2318-2328 `wipeout`, 10547-10558 `wipeout` field)
 depends_on: ["REQ-API-012", "REQ-API-013"]
 supersedes: null
@@ -40,11 +40,14 @@ re-approved: user decision 2026-11-29 (standing approval).
       is requested.
 - [x] A dropped connection after the request is handled per REQ-API-013.
 - [x] After the call the session's credential and token cache are empty.
-- [ ] A 400 (wipe refused) raises `HemBadRequestError`; the 1.2.2 mapping
-      of 406 is gone from the TSDoc.
-- [ ] The TSDoc states the 1.3.1 facts above (reboot after 2 s, works in an
+- [x] A 400 (wipe refused) raises `HemBadRequestError`; the 1.2.2 mapping
+      of 406 is gone from the TSDoc. — STEP-M4A-220 (2026-11-29): `tests/unit/wipe-passphrase.test.ts`,
+      `tests/unit/tls-wipe-attestation-docs.node.test.ts`.
+- [x] The TSDoc states the 1.3.1 facts above (reboot after 2 s, works in an
       FLS state and over `http:`, PPA keeps the TLS boot files and the web
-      UI) and points at the factory form.
+      UI) and points at the factory form. — STEP-M4A-220 (2026-11-29): `SystemApi.wipe`;
+      `tests/unit/tls-wipe-attestation-docs.node.test.ts`; the wipe on an
+      `http:` client in `tests/unit/wipe-passphrase.test.ts`.
 - [x] Live on a disposable local virtual-HEM module (rewritten from the open M3B
       box — user decision 2026-11-29: the virtual HEM settles it): the
       wipe succeeds, the module comes back reporting not initialised, and

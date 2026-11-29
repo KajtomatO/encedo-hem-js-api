@@ -3,7 +3,7 @@ id: REQ-SYS-019
 title: Write the attestation certificate
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; start_point M3.2; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 2968-3080 operation, 2976-2977 PPA only, 2979-2981 access, 2983-2990 check order, 2992-3001 `genuine` check, 3003-3006 `crt` check, 3008-3014 slot write order, 2905-2907 nonce-bound tokens refused, 11133-11156 `SystemProvisioningBody`)
 depends_on: ["REQ-API-012", "REQ-API-011"]
 supersedes: null
@@ -38,16 +38,21 @@ re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
 - [x] The body is `{genuine, crt}`; no `Authorization` header is sent.
-- [ ] A 409 (initialised, busy or FLS) raises `HemDeviceStateError`; a 406
+- [x] A 409 (initialised, busy or FLS) raises `HemDeviceStateError`; a 406
       (already provisioned, key mismatch, certificate too large for the
       slots, write failure) raises `HemOperationFailedError`; a 400 raises
-      `HemBadRequestError`.
+      `HemBadRequestError`. — STEP-M4A-220 (2026-11-29): `tests/unit/system-selftest-attestation.test.ts`
+      (also 500 `HemDeviceError`).
 - [x] The call is never repeated automatically.
-- [ ] A `genuine` longer than 150 characters or a certificate longer than
+- [x] A `genuine` longer than 150 characters or a certificate longer than
       628 bytes raises `HemValidationError` before sending, with a message
-      that names the nonce-less token or the slot size (unit test).
-- [ ] Live on the local virtual HEM: on an initialised module the call
+      that names the nonce-less token or the slot size (unit test). —
+      STEP-M4A-220 (2026-11-29): `MAX_PROVISIONING_GENUINE_LENGTH`, `MAX_ATTESTATION_CERTIFICATE_BYTES`;
+      `tests/unit/system-selftest-attestation.test.ts`.
+- [x] Live on the local virtual HEM: on an initialised module the call
       raises `HemDeviceStateError`; the answer of a module that is not
-      initialised is recorded in `docs/FW-1.3.1-DIFFERENCES.md`.
+      initialised is recorded in `docs/FW-1.3.1-DIFFERENCES.md`. — STEP-M4A-220 (2026-11-29), run 20261129T181412Z, hem-playground f475f49, both policy legs:
+      409 on the initialised module (`tests/disposable/15-tls-import-recovery.test.ts`),
+      406 after the factory wipe (`tests/disposable/12-factory-wipe.test.ts`, D-26).
 - [ ] (M4B) not exercised unless the user provides a PPA in factory state
       and decides to — carried from M3B — user decision 2026-11-29.

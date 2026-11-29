@@ -3,7 +3,7 @@ id: REQ-SYS-042
 title: EPA bootstrap of a device that is not initialised
 status: approved
 priority: should
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound; EPA-specific behaviour handled where the OAS defines replies, no EPA slot addressing helpers); ref/api/hem-api-1.3.1.yaml (OAS 26-35 builds, 2163-2168 busy 409, 2170-2176 bootstrap mode, 2191-2227 EPA `tls` / `att` and check order, 2495-2498 406, 2518-2523 409, 10461-10536 `SystemConfigBootstrapTlsEpa`, `SystemConfigBootstrapAtt`, `SystemConfigBootstrapRequest`, `SystemConfigBootstrapReply`)
 depends_on: ["REQ-SYS-017", "REQ-API-004", "REQ-API-009", "REQ-API-012"]
 supersedes: null
@@ -48,19 +48,24 @@ Claude under the standing approval and is on the STEP-M4A-290 review list.
 Introduced in M4.
 
 **Acceptance criteria:**
-- [ ] Unit (substituted `fetch`): `tls` and `att` are sent with base64 of
+- [x] Unit (substituted `fetch`): `tls` and `att` are sent with base64 of
       the given bytes and no `Authorization` header; a reply
       `{"att":{"csr":…,"match":true}}` returns the CSR bytes and `match`;
-      an empty 200 returns an empty result.
-- [ ] Unit: each parameter rule above is checked before sending (seed of 31
+      an empty 200 returns an empty result. — STEP-M4A-220 (2026-11-29): `system.bootstrapEpa`;
+      `tests/unit/epa-bootstrap.test.ts`.
+- [x] Unit: each parameter rule above is checked before sending (seed of 31
       bytes, epoch 65536 and 1.5, `att.crt` of 2049 bytes, `pkey` of 129
-      bytes, neither object given).
-- [ ] Unit: 409 raises `HemDeviceStateError`, 406 `HemOperationFailedError`,
+      bytes, neither object given). — STEP-M4A-220 (2026-11-29): `tests/unit/epa-bootstrap.test.ts`.
+- [x] Unit: 409 raises `HemDeviceStateError`, 406 `HemOperationFailedError`,
       400 `HemBadRequestError`; no error object or log line contains the
-      seed or the private key bytes.
-- [ ] The TSDoc states that the call is for EPA only, the once-per-power-up
+      seed or the private key bytes. — STEP-M4A-220 (2026-11-29): the description is
+      `sensitive` (no body, no cause on an error); the library writes no log
+      lines; `tests/unit/epa-bootstrap.test.ts`.
+- [x] The TSDoc states that the call is for EPA only, the once-per-power-up
       rule, that `tls` failures are silent, and points PPA users at
-      REQ-SYS-014.
+      REQ-SYS-014. — STEP-M4A-220 (2026-11-29): `SystemApi.bootstrapEpa` (a device that
+      reports mass storage is refused before sending, a Claude choice on the
+      STEP-M4A-290 review list); `tests/unit/tls-wipe-attestation-docs.node.test.ts`.
 - [ ] (M4B) only if the user provides an EPA module that is not initialised:
       a bootstrap with `att` returns a CSR — otherwise this criterion stays
       open with that reason.

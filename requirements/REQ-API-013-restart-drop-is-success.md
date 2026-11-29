@@ -3,7 +3,7 @@ id: REQ-API-013
 title: Dropped connection after a restart request is not an error
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 298-308 connection close, 341 defrag 202, 3113-3124 usbmode, 3239-3250 install_fw, 3876-3877 reboot, 3912-3931 shutdown, 2318-2321 wipeout, 4026, 4069, 4075 defrag/start)
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -39,7 +39,9 @@ decision 2026-11-29 (standing approval).
 - [ ] For each of firmware install, reboot, shutdown, wipe (classic and
       factory), USB mode and reclaim start: a `fetch` that rejects after the
       request was dispatched resolves the call, and so does the documented
-      success reply (200; 202 for the reclaim start).
+      success reply (200; 202 for the reclaim start). Wipe in both forms
+      done — STEP-M4A-220 (2026-11-29): `tests/unit/wipe-passphrase.test.ts`,
+      `tests/unit/conformance.test.ts`; the reclaim start waits for STEP-M4A-240.
 - [x] The result states whether the device acknowledged with a response or
       the connection simply dropped.
 - [x] An error status (401, 403, 406, 409) is still an error.

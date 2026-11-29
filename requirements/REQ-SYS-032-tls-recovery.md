@@ -3,7 +3,7 @@ id: REQ-SYS-032
 title: TLS recovery through the provisioning cloud
 status: needs-reverify
 priority: should
-revision: 4
+revision: 5
 source: user decision 2026-11-03 ("refer to hem-tool recovery"); user decision 2026-11-29 (standing approval; M3B cancelled); https://github.com/KajtomatO/encedo-hem-c-api; https://github.com/KajtomatO/encedo-hem-tool; ref/api/hem-api-1.3.1.yaml (OAS 46 HTTPS listener, 436 raw `r||s` genuine, 452-463 upgrade from 1.2.2, 2170-2189 PPA bootstrap, 2280-2292 bundle mode PPA only, 2318-2325 wipe forms, 2614-2619 `genuine` format, 10140-10144 `hwv`)
 depends_on: ["REQ-SYS-018", "REQ-SYS-014", "REQ-SYS-029", "REQ-SYS-002", "REQ-AUTH-016"]
 supersedes: null
@@ -64,11 +64,13 @@ approval).
       it works on an `http:` client and does not reboot by itself.
 - [x] With in-memory fakes, the bundle the relay returned is the `tls`
       value the device received, byte for byte.
-- [ ] Unit: on a device whose version reports an EPA build the call raises
+- [x] Unit: on a device whose version reports an EPA build the call raises
       `HemUnsupportedError` and makes no relay request and no configuration
-      write.
-- [ ] The TSDoc states when recovery is needed on 1.3.1, the raw `r || s`
-      token, the once-per-power-up bootstrap and the EPA refusal.
+      write. — STEP-M4A-220 (2026-11-29): `tests/unit/tls-recovery.test.ts` (no attestation
+      either; the attestation runs under the write's `system:config` token).
+- [x] The TSDoc states when recovery is needed on 1.3.1, the raw `r || s`
+      token, the once-per-power-up bootstrap and the EPA refusal. —
+      STEP-M4A-220 (2026-11-29): `SystemApi.recoverTls`; `tests/unit/tls-wipe-attestation-docs.node.test.ts`.
 - [ ] (M4B) attended: after the physical unit's upgrade to 1.3.1 and its
       wipe, the recovery with the 1.3.1 `genuine` token is accepted by the
       provisioning cloud and HTTPS is served after a reboot, as hem-tool

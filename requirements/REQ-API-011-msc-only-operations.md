@@ -3,7 +3,7 @@ id: REQ-API-011
 title: Clear error for operations the hardware build does not provide
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point G20; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 26-35 builds, 78 PPA-only routes on EPA, 107 and 3485 EPA uploads, 346 404 meaning, 2624, 2784, 2919, 3091 operations of all builds, 2979, 3151, 3206, 3228, 3278, 3366, 7812, 7877, 7929, 7963, 8110, 8161, 8200, 8293 PPA-only operations); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -43,9 +43,12 @@ stays unit-tested. Introduced in M2; revised in M4 for firmware 1.3.1 —
 re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The documentation of each PPA-only operation states that it needs a
+- [x] The documentation of each PPA-only operation states that it needs a
       PPA (mass-storage) build (checked together with REQ-API-007); the
-      attestation and USB-mode operations no longer carry that note.
+      attestation and USB-mode operations no longer carry that note. —
+      STEP-M4A-220 (2026-11-29): attestation no longer `mscOnly`; `tests/unit/operation-docs.node.test.ts`
+      (every `mscOnly` operation's note), `tests/unit/tls-wipe-attestation-docs.node.test.ts`
+      (no note on attestation and USB mode).
 - [x] A 404 from each PPA-only operation other than the two uploads (the
       provisioning write included, [OAS] 2979) raises `HemUnsupportedError`
       (unit test per operation) — STEP-M4A-020 (2026-11-29): eleven calls in
