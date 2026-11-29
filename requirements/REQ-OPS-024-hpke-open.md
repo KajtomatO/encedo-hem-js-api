@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-024
 title: HPKE open
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 7488-7588, 7500-7513, 7553-7578, 12655-12701); https://github.com/KajtomatO/encedo-hem-c-api

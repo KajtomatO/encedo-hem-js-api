@@ -1,7 +1,7 @@
 ---
 id: REQ-API-009
 title: Secrets never logged, stored or put into error messages
-status: needs-reverify
+status: verified
 priority: must
 revision: 8
 source: start_point G13; ARCHITECTURE.md §1; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 6144, 6435, 6575, 6739, 5572, 6872-7005, 7006-7332, 7488 operations that return secret material)

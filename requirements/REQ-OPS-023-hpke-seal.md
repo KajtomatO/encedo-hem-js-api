@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-023
 title: HPKE seal
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 252-257, 7333-7486, 7347-7397, 7450-7477, 12541-12653); https://github.com/KajtomatO/encedo-hem-c-api
