@@ -3,7 +3,7 @@ id: REQ-TEST-015
 title: One recorded hem-playground pin for local and CI live runs
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; decision 6 — CI and local runs are pinned to a specific hem-playground commit or tag before the final release, reference commit f475f49 until then); user note 2026-11-29; https://github.com/encedo/hem-playground (commit f475f49f0d85c915977a7e0544720f994b75ea17 reports "Encedo nGINE FW v1.3.1-sim")
 depends_on: ["REQ-TEST-007", "REQ-BUILD-008"]
 supersedes: null
@@ -42,9 +42,9 @@ decision 2026-11-29 (standing approval).
 - [ ] The pin file exists; the local script and `live.yml` both read it,
       and neither names a hem-playground ref of its own (unit test over
       both files).
-- [ ] The local script refuses a pin that is not 40 hex characters, and
+- [x] The local script refuses a pin that is not 40 hex characters, and
       stops when the checked-out `HEAD` differs from the pin (unit test or
-      run log).
+      run log). — STEP-M4A-060 (2026-11-29): `tests/unit/live-scripts.node.test.ts` runs `scripts/playground.sh pin` with five bad pins (exit 1) and a pin with a tag (the commit); the HEAD check and the commit log line are in the script, and the baseline log names f475f49f0d85c915977a7e0544720f994b75ea17 per leg.
 - [ ] Every live run log names the checked-out commit (run log at the M4A
       gate).
 - [ ] Before the 1.0.0 release gate the pin is reviewed and set to a

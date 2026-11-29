@@ -3,7 +3,7 @@ id: REQ-SYS-016
 title: Device wipe
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; start_point M3.2; start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 46 HTTPS listener, 452-463 upgrade from 1.2.2, 540-543 classic wipe keeps `/tmp`, 2163-2168 no FLS check, 2318-2328 `wipeout`, 10547-10558 `wipeout` field)
 depends_on: ["REQ-API-012", "REQ-API-013"]
 supersedes: null
@@ -45,10 +45,10 @@ re-approved: user decision 2026-11-29 (standing approval).
 - [ ] The TSDoc states the 1.3.1 facts above (reboot after 2 s, works in an
       FLS state and over `http:`, PPA keeps the TLS boot files and the web
       UI) and points at the factory form.
-- [ ] Live on a disposable local virtual-HEM module (rewritten from the open M3B
+- [x] Live on a disposable local virtual-HEM module (rewritten from the open M3B
       box — user decision 2026-11-29: the virtual HEM settles it): the
       wipe succeeds, the module comes back reporting not initialised, and
-      the harness initialises it again.
+      the harness initialises it again. — STEP-M4A-060 (2026-11-29): `tests/disposable/10-wipe-reinit.test.ts` (baseline run 20261129T045940Z, hem-playground f475f49, both policy legs): wipe acknowledged in about 155 ms, status initialised false (clock unset) within 0.2 s, check-in and provisioning again with the saved personalisation and policy, both roles log in.
 - [ ] (M4B) attended and destructive: after the physical unit's upgrade to
       1.3.1, the wipe over plain HTTP brings it to not initialised; whether
       HTTPS is served after the wipe and after the re-initialisation is

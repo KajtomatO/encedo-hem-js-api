@@ -3,7 +3,7 @@ id: REQ-AUTH-022
 title: Device provisioning
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §5; start_point M3.2; https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/KajtomatO/encedo-hem-c-api (device init on 1.3.1, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; breaking changes allowed in 1.0.0; M3B cancelled; virtual HEM policy; standing approval); OAS 157-166, 920-1056, 9504-9563, 9565-9704 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-021", "REQ-AUTH-003", "REQ-API-004", "REQ-API-005", "REQ-API-012", "REQ-API-020"]
 supersedes: null
@@ -113,7 +113,7 @@ on the STEP-M4A-290 review list. Re-approved: user decision 2026-11-29
       is done, visible in `system.status()`) and that the call does not wait
       for it — STEP-M4A-050 (2026-11-29): `AuthApi.provision` TSDoc in
       `src/api/auth-api.ts` (OAS 157-166, 966-969), also in the README.
-- [ ] Live on a disposable local virtual HEM: a module the run created is provisioned
+- [x] Live on a disposable local virtual HEM: a module the run created is provisioned
       through this call after a check-in; afterwards a login with the user
       passphrase and one with the master passphrase succeed, and a second
       provisioning is refused with `HemDeviceStateError`. This settles the
@@ -122,7 +122,7 @@ on the STEP-M4A-290 review list. Re-approved: user decision 2026-11-29
       "attended and destructive, only if the user chooses to: the claim
       layout and the signing key of the init JWT are confirmed against a
       device, and a login with the user passphrase works afterwards" (M3B
-      cancelled, user decision 2026-11-29).
+      cancelled, user decision 2026-11-29). — STEP-M4A-060 (2026-11-29): `scripts/playground-init.mjs` on two fresh modules and the re-provisioning of `tests/disposable/10-wipe-reinit.test.ts` (baseline run 20261129T045940Z, hem-playground f475f49, both policy legs): provisioned after a check-in in about 260 ms, tokenIssued true (the configuration read afterwards needs no login), 409 inside the format window of about 4.1 s; user login role user, master login role master; the second provisioning HemDeviceStateError 409.
 - [ ] (M4B) attended and destructive, physical 1.3.1 device after its
       upgrade and wipe: the device is provisioned through this call and a
       login with the user passphrase works afterwards — carried from M3B —

@@ -3,7 +3,7 @@ id: REQ-TEST-004
 title: Disruptive tests run attended, or in the disposable class against the run's own module
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: CLAUDE.md; ARCHITECTURE.md §8; ARCHITECTURE.md §1; user decision 2026-11-29 (standing approval; decision 5 — disruptive tests run automatically only against a disposable loopback module the run itself created, behind EHEM_TEST_DISPOSABLE=1 and a parsed-loopback-host guard; on hosted or physical modules they stay attended); ref/api/hem-api-1.3.1.yaml (OAS 852 auth/init, 2228-2235 wipeout, 3082-3088 usbmode, 3218-3224 install_fw, 3350 install_ui, 3858-3865 reboot, 3908-3915 shutdown, 4016-4026 defrag/start, 544-547 the API reboots); https://github.com/KajtomatO/encedo-hem-c-api (the same disposable class for its 2.0.0)
 depends_on: ["REQ-TEST-003", "REQ-TEST-012"]
 supersedes: null
@@ -70,14 +70,14 @@ other three rev-4 criteria still hold for the attended class and keep
 their ticks.
 
 **Acceptance criteria:**
-- [ ] Attended tests live under `tests/attended/` and are excluded from
+- [x] Attended tests live under `tests/attended/` and are excluded from
       the default, integration and disposable commands and from every CI
       workflow, `live.yml` included (unit test over the vitest
-      configuration, `package.json` and `.github/workflows/`).
-- [ ] Disposable tests live under `tests/disposable/`, in a project of
+      configuration, `package.json` and `.github/workflows/`). — STEP-M4A-060 (2026-11-29): `tests/unit/harness.node.test.ts` "attended tests": the attended project only includes `tests/attended/`, no other project, npm command, `scripts/live-local.sh` or workflow under `.github/workflows/` (all files, so `live.yml` of STEP-M4A-280 too) names it.
+- [x] Disposable tests live under `tests/disposable/`, in a project of
       their own, excluded from the default and integration commands and
       from `ci.yml`; every file opens with the guarded `describe` of
-      REQ-TEST-012 (unit test over the configuration and the files).
+      REQ-TEST-012 (unit test over the configuration and the files). — STEP-M4A-060 (2026-11-29): `tests/unit/harness.node.test.ts` "disposable tests": project `disposable` (`tests/disposable/**/*.test.ts`), `npm run test:disposable`, not in the default, check, unit or integration commands nor in `ci.yml`; every file imports and opens with `describeDisposable` and uses no other describe.
 - [x] Each attended test checks the opt-in variable and skips without it
       (`describeAttended` in the test harness).
 - [x] No script, hook or CI job sets `EHEM_ALLOW_DISRUPTIVE`.
@@ -91,6 +91,6 @@ their ticks.
       appears only under `tests/attended/`, `tests/disposable/` and in the
       init helper script, which REQ-TEST-012 guards (grep-style unit test,
       extending `tests/unit/harness.node.test.ts`).
-- [ ] In a local run against a fresh module, the disposable suite runs
+- [x] In a local run against a fresh module, the disposable suite runs
       after the integration suite and the shutdown test, if present, runs
-      last (run log in the STEP-M4A-060 evidence).
+      last (run log in the STEP-M4A-060 evidence). — STEP-M4A-060 (2026-11-29): baseline run 20261129T045940Z, hem-playground f475f49, both policy legs: per leg the integration suite (15 files, device-policy last) then the disposable suite in name order — 10-wipe-reinit, 20-master-role, 30-reboot, 90-shutdown (last; the module answers 502 through the proxy afterwards, D-04); `DeviceSequencer` in `vitest.integration.config.ts`.

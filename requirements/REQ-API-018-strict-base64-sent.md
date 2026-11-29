@@ -3,7 +3,7 @@ id: REQ-API-018
 title: Base64 text sent to the device is strict canonical base64
 status: approved
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 362-376 encodings, 416-417 strict base64 since 1.2.2)
 depends_on: ["REQ-API-004"]
 supersedes: null
@@ -66,5 +66,5 @@ caller input. Introduced in M4.
       so a new binding's field is checked too. The TLS-recovery bundle, relayed
       from the Encedo backend like the check-in reply, is the other
       exception.
-- [ ] Live on the local virtual HEM, whose decoder is strict: the live suite
-      runs without a 400 caused by base64 form.
+- [x] Live on the local virtual HEM, whose decoder is strict: the live suite
+      runs without a 400 caused by base64 form. — STEP-M4A-060 (2026-11-29, handed over by STEP-M4A-040): baseline run 20261129T045940Z, hem-playground f475f49, both policy legs: no `HemValidationError` in any log; every 400 in the logs is a deliberate probe (an AES256 algorithm on an AES128 key, an uncompressed P-384 peer, two derive targets the device does not take, a signature with an ECDH-only key), none caused by base64 form.

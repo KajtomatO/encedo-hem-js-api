@@ -3,7 +3,7 @@ id: REQ-TEST-012
 title: Disposable-module guard — disruptive live tests and the init helper run only against a loopback module with an explicit opt-in
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: "user decision 2026-11-29 (standing approval; decision 5 — disruptive tests automatically only against a disposable loopback module the run itself created, behind EHEM_TEST_DISPOSABLE=1 and a parsed-loopback-host guard: WHATWG URL, userinfo, query, fragment and non-loopback hosts refused); https://github.com/encedo/hem-playground (local and hosted modules report the same `-sim` firmware); ref/api/hem-api-1.3.1.yaml (OAS 1622-1634 version readable without a token in any state); https://github.com/KajtomatO/encedo-hem-c-api (the same guard and refusal vectors for its 2.0.0, there on libcurl's parser)"
 depends_on: ["REQ-TEST-003", "REQ-TEST-008", "REQ-TEST-010"]
 supersedes: null
@@ -66,7 +66,7 @@ not resolve `*.localhost` to loopback by itself, hence the address check.
 Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] Unit (node): with the opt-in `"1"` and a lookup returning loopback
+- [x] Unit (node): with the opt-in `"1"` and a lookup returning loopback
       addresses the function accepts `https://test.localhost`,
       `https://test.localhost:8443/`, `https://127.0.0.1/`,
       `http://localhost:8080`, `https://[::1]/`, `https://[::1]:443/`,
@@ -83,17 +83,17 @@ Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
       and `''`. It pins the parser facts the rule relies on: the
       `hostname` of `https://localhost:x@evil/` is `evil`, of
       `https://LOCALHOST/` is `localhost`, of `https://127.1/` is
-      `127.0.0.1`, of `https://[::1]/` is `[::1]`.
-- [ ] Unit (node): every accepted URL is refused with the opt-in unset,
+      `127.0.0.1`, of `https://[::1]/` is `[::1]`. — STEP-M4A-060 (2026-11-29): `disposableUrlRefusal` / `resolvesToLoopbackOnly` / `disposableRefusal` in `tests/support/target-guard.ts`; every vector and the parser facts in `tests/unit/live-guards.node.test.ts`.
+- [x] Unit (node): every accepted URL is refused with the opt-in unset,
       `''`, `'0'`, `'yes'`, `'true'`, `'1 '` or `' 1'`, and with a lookup
-      that returns one non-loopback address beside loopback ones.
-- [ ] Unit (node): the disposable global setup and the init helper, given a
+      that returns one non-loopback address beside loopback ones. — STEP-M4A-060 (2026-11-29): `tests/unit/live-guards.node.test.ts` (all seven opt-in values, a lookup with 192.0.2.10 beside 127.0.0.1).
+- [x] Unit (node): the disposable global setup and the init helper, given a
       refused environment, end with the reason while a spy on `node:https`,
-      `node:http` and `fetch` records no call.
-- [ ] Every file under `tests/disposable/` opens with the guarded
+      `node:http` and `fetch` records no call. — STEP-M4A-060 (2026-11-29): `tests/unit/live-guards.node.test.ts`: the disposable setup without the opt-in and with a non-loopback lookup records no node:http(s), dns or fetch call and provides the reason; the init helper exits 2 for four refused environments with a network spy that records nothing (a control run shows the spy works).
+- [x] Every file under `tests/disposable/` opens with the guarded
       `describe`, and the init helper calls the guard before its first
-      request (grep-style unit test).
+      request (grep-style unit test). — STEP-M4A-060 (2026-11-29): `tests/unit/harness.node.test.ts` "disposable tests" (the guarded describe; the init helper's guard before the library import and its first request).
 - [ ] In the local live script and in the CI live job the disposable tests
       run, not skipped, on both policy legs (counts in the run log).
-- [ ] `tests/README.md` documents `EHEM_TEST_DISPOSABLE`, the host rule,
-      the address check and the disposable project.
+- [x] `tests/README.md` documents `EHEM_TEST_DISPOSABLE`, the host rule,
+      the address check and the disposable project. — STEP-M4A-060 (2026-11-29): "Environment", "Guards" item 2 and "The disposable project".

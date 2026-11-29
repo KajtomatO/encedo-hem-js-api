@@ -76,6 +76,29 @@ cancelled: null
   1.3.1.
 - STEP-M4A-050: `ProvisionResult.tokenIssued` (new) reports a reply without
   token; the provisioning `ip` is also checked for octets 0..255.
+- STEP-M4A-060: the local virtual HEM is `https://test.localhost:18443`,
+  Caddy published on `127.0.0.1:18443` **and** `[::1]:18443` (on the dev
+  host `test.localhost` resolves to `::1` only and Node does not fall back
+  to IPv4), Compose project `hem-js`, app image `hem-js-playground:latest`
+  (never re-tags the C SDK's image); the port check admits exactly those two
+  addresses. REQ-TEST-007 box 2 is ticked with that note although its text
+  (and REQ-BUILD-008's) says `127.0.0.1`; the REQ wording may be widened to
+  "loopback (127.0.0.1, ::1)".
+- STEP-M4A-060: the raw-ECDH live tests already assert the policy branch
+  (Z with `raw_ecdh_enabled`, 403 without) so both legs are green; the
+  device policy is read from the raw configuration reply until
+  `DeviceConfig.policy` (STEP-M4A-080).
+- STEP-M4A-060: live tests of behaviour later steps implement are `todo`
+  (`itLater`, body kept): 150 (ECB, GCM ×2, agreed-key cipher), 110 (update
+  ×2), 100 (duplicate import, second delete), 140 (P-256 DER), 120 (SECP
+  derive target) — the list must be empty at this gate.
+- STEP-M4A-060: the trace scanner does not scan `scripts/` (ARCHITECTURE.md
+  §9 says the virtual-HEM tooling there is scanned); the `implements:` tags
+  in `scripts/` are not counted (their REQs have tags in `tests/support/`
+  too). Add `scripts` to the scanner, or drop the §9 sentence.
+- STEP-M4A-060: one local live run contacts `api.encedo.com` about six
+  times per leg (init check-in, re-init after the wipe, reboot recovery,
+  the check-in tests, the login-session sync).
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

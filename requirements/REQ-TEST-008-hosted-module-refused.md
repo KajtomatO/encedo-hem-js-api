@@ -3,7 +3,7 @@ id: REQ-TEST-008
 title: The hosted playground modules are never a test target
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; decision 5 — the hosted modules *.playground.ence.do are never a test target, refused by default by the harness); https://github.com/encedo/hem-playground (the hosted modules run the same simulator and report the same "-sim" firmware string as a local one)
 depends_on: ["REQ-TEST-003"]
 supersedes: null
@@ -41,15 +41,15 @@ hosted module, so a mis-sourced environment is a real risk. Introduced in
 M4. Approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] Unit (node): the refusal function refuses
+- [x] Unit (node): the refusal function refuses
       `https://x.playground.ence.do`, `https://X.Playground.Ence.Do/`,
       `https://x.playground.ence.do./`, `https://playground.ence.do`,
       `https://a@x.playground.ence.do/`, `https://x.playground.ence.do:8443/`
       and accepts `https://test.localhost`, `https://my.ence.do`,
       `https://playground.ence.do.example/` and
-      `https://evil/?h=.playground.ence.do`.
-- [ ] Unit (node): the global setup of the device projects and the init
+      `https://evil/?h=.playground.ence.do`. — STEP-M4A-060 (2026-11-29): `hostedRefusal` in `tests/support/target-guard.ts`; the vectors (and the user's own hosted module) in `tests/unit/live-guards.node.test.ts`.
+- [x] Unit (node): the global setup of the device projects and the init
       helper, given `EHEM_TEST_URL=https://x.playground.ence.do`, fail with
       the refusal while a spy on `node:https`, `node:http`, `node:dns` and
-      `fetch` records no call.
-- [ ] `tests/README.md` states the rule and that no variable lifts it.
+      `fetch` records no call. — STEP-M4A-060 (2026-11-29): `tests/unit/live-guards.node.test.ts`: `runGlobalSetup` in each project (also with the opt-ins and a passphrase set) rejects with the refusal while spies on node:http, node:https, node:dns, node:dns/promises and fetch record nothing; the init helper exits 2 with a network spy preloaded that records nothing.
+- [x] `tests/README.md` states the rule and that no variable lifts it. — STEP-M4A-060 (2026-11-29): "Guards, in the order of the global setup", item 1.

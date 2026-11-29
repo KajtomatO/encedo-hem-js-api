@@ -3,7 +3,7 @@ id: REQ-TEST-007
 title: Unattended live runs use a fresh local virtual HEM started for the run
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — M4A live runs on a local disposable hem-playground module run by Docker Compose, a fresh module per run, contact with api.encedo.com allowed); https://github.com/encedo/hem-playground (reference commit f475f49, reporting "Encedo nGINE FW v1.3.1-sim"); ref/api/hem-api-1.3.1.yaml (OAS 863-866 auth/init needs a set clock, 1800-1812 check-in in any state, 157-166 the busy window after init); https://github.com/KajtomatO/encedo-hem-c-api (the same target for its 2.0.0)
 depends_on: ["REQ-TEST-003", "REQ-TEST-004"]
 supersedes: REQ-TEST-005
@@ -59,17 +59,17 @@ successor of REQ-TEST-005 for the virtual HEM (the physical unit:
 REQ-TEST-009). Approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The repository has a script that brings a fresh module up (checkout
+- [x] The repository has a script that brings a fresh module up (checkout
       at the pinned commit, own Compose project, fresh volumes), exports
       the root certificate to a git-ignored file, and brings it down again
-      with its volumes removed; `tests/README.md` documents it.
-- [ ] The script refuses to start when the Compose model publishes a port
+      with its volumes removed; `tests/README.md` documents it. — STEP-M4A-060 (2026-11-29): `scripts/playground.sh up|down|reset|root|status` (pin checkout, Compose project `hem-js`, fresh volumes, `tmp/playground/caddy-root.crt`, `down -v`), documented in `tests/README.md`.
+- [x] The script refuses to start when the Compose model publishes a port
       on any address other than `127.0.0.1` (unit test over the script's
-      check, or a run log in the step evidence).
-- [ ] The script clears every `EHEM_*` variable it did not set before it
-      starts a suite (unit test of the environment it builds).
-- [ ] A local run of the integration suite against a fresh module,
+      check, or a run log in the step evidence). — STEP-M4A-060 (2026-11-29): `scripts/compose-ports-check.mjs` on `docker compose config` before build and start; vectors in `tests/unit/live-scripts.node.test.ts`. It admits 127.0.0.1 **and ::1**: on the dev host `test.localhost` resolves to ::1 only, so Caddy is published on both loopback addresses (port 18443) — a deviation from the text "127.0.0.1", on the STEP-M4A-290 review list.
+- [x] The script clears every `EHEM_*` variable it did not set before it
+      starts a suite (unit test of the environment it builds). — STEP-M4A-060 (2026-11-29): `scripts/live-local.sh` removes every inherited `EHEM_*`, `VIRTUAL_*` and `NODE_EXTRA_CA_CERTS`; `tests/unit/live-scripts.node.test.ts` runs `--print-env` under a polluted environment and checks the exact variables of each step.
+- [x] A local run of the integration suite against a fresh module,
       initialised by the helper, passes, with the module's `fwv` and the
       playground commit in the run log (STEP-M4A-060 baseline; final run
-      at the M4A gate).
-- [ ] After the run the module's containers and volumes are gone (run log).
+      at the M4A gate). — STEP-M4A-060 (2026-11-29): baseline run 20261129T045940Z, hem-playground f475f49, both policy legs: 60 passed and 10 todo (later steps) on each leg, module fwv "Encedo nGINE FW v1.3.1-sim" and commit f475f49f0d85c915977a7e0544720f994b75ea17 in the run log; the final run is the M4A gate.
+- [x] After the run the module's containers and volumes are gone (run log). — STEP-M4A-060 (2026-11-29): baseline run 20261129T045940Z, hem-playground f475f49, both policy legs: "down: no container and no volume of project hem-js left" after each leg.

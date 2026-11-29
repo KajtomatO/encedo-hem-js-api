@@ -3,7 +3,7 @@ id: REQ-AUTH-021
 title: Provisioning challenge
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §5; user decision 2026-11-29 (firmware 1.3.x only; breaking changes allowed in 1.0.0; M3B cancelled; standing approval); OAS 852-918, 9228-9235, 9408-9433 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -45,13 +45,13 @@ and carried to M4B for the physical unit. Re-approved: user decision
       2026-11-29; "already initialised" was a 406) — STEP-M4A-050 (2026-11-29):
       `initError` in `src/api/auth-api.ts`; `tests/unit/provisioning.test.ts`
       (409 and 403 of the challenge, also inside `auth.provision`).
-- [ ] Live on a disposable local virtual HEM: on a module the run created, the
+- [x] Live on a disposable local virtual HEM: on a module the run created, the
       challenge is refused with 403 before a check-in and obtained after it;
       on the same module after provisioning it is refused with
       `HemDeviceStateError`. Rewritten 2026-11-29 from the (M3B) box
       "attended, and only if the user chooses to wipe and provision a
       device: the challenge is obtained from a factory-fresh device" (M3B
-      cancelled, user decision 2026-11-29).
+      cancelled, user decision 2026-11-29). — STEP-M4A-060 (2026-11-29): init helper on each fresh module and `tests/disposable/10-wipe-reinit.test.ts` after the wipe (baseline run 20261129T045940Z, hem-playground f475f49, both policy legs): HemForbiddenError 403 before the check-in, the challenge (eid, spk, jti, exp, genuine) after it, HemDeviceStateError 409 at the challenge of a second provisioning.
 - [ ] (M4B) attended, physical 1.3.1 device after its upgrade and wipe: the
       challenge is obtained and carries a non-empty `genuine` token —
       carried from M3B — user decision 2026-11-29.

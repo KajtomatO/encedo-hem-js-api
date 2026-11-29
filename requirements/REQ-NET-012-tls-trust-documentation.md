@@ -3,7 +3,7 @@ id: REQ-NET-012
 title: Custom TLS trust through the caller's fetch documented
 status: needs-reverify
 priority: must
-revision: 8
+revision: 9
 source: start_point §6 Q4; start_point G6; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-10-07 (methods built on REQ-NET-013); user decision 2026-11-29 (standing approval; firmware 1.3.x only; the Node.js transport kept); ref/api/hem-api-1.3.1.yaml (OAS 46 TLS 1.3 only and cipher suites, 48 handshake failure, 330 HSTS, 452-463 TLS material after the upgrade, 540-543 certificate replaced by check-in); https://github.com/encedo/hem-playground (Caddy's local CA in front of the local virtual HEM)
 depends_on: ["REQ-NET-001"]
 supersedes: null
@@ -56,10 +56,10 @@ approval). Introduced in M1.
 - [ ] It notes that a device upgraded from 1.2.2 has no HTTPS until it is
       wiped and initialised again, and what HSTS then means for the
       plain-HTTP wipe [OAS] 330, 452-463.
-- [ ] Live on the local virtual HEM: the suite reaches the module through
+- [x] Live on the local virtual HEM: the suite reaches the module through
       `createNodeFetch({ ca })` with Caddy's root as the only trust anchor
       (the README's method), and a call without it (and without
-      `NODE_EXTRA_CA_CERTS`) fails with `HemUnreachableError`.
+      `NODE_EXTRA_CA_CERTS`) fails with `HemUnreachableError`. — STEP-M4A-060 (2026-11-29): `tests/integration/reach.test.ts` (baseline run 20261129T045940Z, hem-playground f475f49, both policy legs): the module reached with `createNodeFetch({ ca })` and the exported Caddy root as the only anchor; the default transport without it (NODE_EXTRA_CA_CERTS unset by the run) HemUnreachableError (UNABLE_TO_GET_ISSUER_CERT_LOCALLY); every live transport uses the root (`deviceTransport()`).
 - [x] (M1B) the documented method is used against the device, and the
       certificate's issuer, subject and validity are recorded — 2026-10-07:
       both README methods reached the device. Certificate: subject

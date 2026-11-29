@@ -3,7 +3,7 @@ id: REQ-TEST-016
 title: Differences between the virtual HEM and the reference are logged and settled on hardware
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — the virtual HEM is the M4A test vehicle, the physical 1.3.1 unit validates the release candidate in M4B); ref/api/README.md (the virtual HEM is a test vehicle, not a source; differences go to docs/FW-1.3.1-DIFFERENCES.md); https://github.com/encedo/hem-playground; https://github.com/KajtomatO/encedo-hem-c-api (its difference log of the same simulator against the same reference)
 depends_on: ["REQ-TEST-007", "REQ-TEST-009"]
 supersedes: null
@@ -48,12 +48,12 @@ replies differs. Without a log such gaps would read as verified.
 Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] `docs/FW-1.3.1-DIFFERENCES.md` exists with the row format above,
-      started from the baseline live run of STEP-M4A-060.
-- [ ] Every live test skipped on the simulator names a row of the log, and
+- [x] `docs/FW-1.3.1-DIFFERENCES.md` exists with the row format above,
+      started from the baseline live run of STEP-M4A-060. — STEP-M4A-060 (2026-11-29): rows D-01..D-15 with the baseline run section; observed rows from that run.
+- [x] Every live test skipped on the simulator names a row of the log, and
       every row whose effect is a skipped or adapted test names that test
-      (unit test cross-checking the two).
-- [ ] The README test section and `KNOWN-ISSUES.md` point to the log.
+      (unit test cross-checking the two). — STEP-M4A-060 (2026-11-29): `tests/unit/differences-log.node.test.ts` (with negative cases); no live test is skipped on the simulator yet, four adapted tests name their rows (D-01, D-03, D-04, D-10).
+- [x] The README test section and `KNOWN-ISSUES.md` point to the log. — STEP-M4A-060 (2026-11-29): README "Device tests", KNOWN-ISSUES.md introduction, `tests/README.md`; checked by `tests/unit/differences-log.node.test.ts`.
 - [ ] (M4B) every *open* row is settled on the physical unit or carried
       forward by a recorded user decision; none is left open at the 1.0.0
       release gate.

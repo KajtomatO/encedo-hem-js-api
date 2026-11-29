@@ -3,7 +3,7 @@ id: REQ-BUILD-008
 title: Live CI job against a virtual HEM the job starts itself
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: "user decision 2026-11-29 (standing approval; decisions 4–6: unattended live runs on a local disposable hem-playground module in M4A, a fresh self-hosted module per CI job on Linux with the policy matrix 0x0 / 0x7, disruptive tests only against the job's own loopback module behind EHEM_TEST_DISPOSABLE=1, api.encedo.com contact allowed, the hosted *.playground.ence.do modules never a target, the live job on workflow_dispatch and v* tags only, hem-playground pinned before the M4B gate, reference commit f475f49 until then); ref/api/hem-api-1.3.1.yaml (OAS 380-384 device policy, 863-905 auth/init needs a set clock); https://github.com/encedo/hem-playground; https://github.com/KajtomatO/encedo-hem-c-api (the same job shape, prototyped and replayed locally for its 2.0.0)"
 depends_on: ["REQ-BUILD-005", "REQ-BUILD-007", "REQ-TEST-003", "REQ-TEST-004", "REQ-API-009"]
 supersedes: null
@@ -88,11 +88,11 @@ repeatable; the pin is reviewed before the release gate (user note
       upload; the teardown under `always()`.
 - [ ] `ci.yml` and its check are unchanged: pushes and pull requests run
       no live test (REQ-BUILD-005).
-- [ ] The init helper, on a fresh local module, checks in, initialises with
+- [x] The init helper, on a fresh local module, checks in, initialises with
       the given policy, waits for the format and reads the policy back
       (exit 0); on an initialised module, a non-loopback host or without
       `EHEM_TEST_DISPOSABLE=1` it exits non-zero without an init; its
-      output carries no passphrase.
+      output carries no passphrase. — STEP-M4A-060 (2026-11-29): `scripts/playground-init.mjs` (baseline run 20261129T045940Z, hem-playground f475f49, both policy legs): exit 0 with check-in, provisioning, format wait and policy read back on both legs; exit 1 "not a fresh module" on an initialised module (a second run on the same module, 2026-11-29); exit 2 for a non-loopback host, without the opt-in and for a hosted module, before any network use (`tests/unit/live-guards.node.test.ts`, network spy preloaded); the leak check found neither passphrase in its log.
 - [ ] A local replay of the committed job on the dev host — fresh clone of
       hem-playground at the pinned commit, a fresh module per policy, both
       legs green on both suites, leak check clean — with per-suite results

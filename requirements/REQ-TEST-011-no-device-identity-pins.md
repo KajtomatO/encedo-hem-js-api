@@ -3,7 +3,7 @@ id: REQ-TEST-011
 title: Live tests assume no device identity beyond what the target reports
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — the same live suite runs on the local virtual HEM, in CI and on the physical 1.3.1 unit); ref/api/hem-api-1.3.1.yaml (OAS 1565-1568 `hostname` in status depends on the `Host` header, 1644-1647 bootloader fields and release CIDs depend on the build, 40-43 factory addresses and host names by build); https://github.com/KajtomatO/encedo-hem-c-api (the same rule and `EHEM_TEST_HOSTNAME` for its 2.0.0)
 depends_on: ["REQ-TEST-003", "REQ-TEST-006", "REQ-TEST-010"]
 supersedes: null
@@ -54,18 +54,18 @@ alone. The C client of the same API adopted the same rule for its port to
 (standing approval).
 
 **Acceptance criteria:**
-- [ ] `EHEM_TEST_HOSTNAME` is read by `tests/support/device-env.ts`,
+- [x] `EHEM_TEST_HOSTNAME` is read by `tests/support/device-env.ts`,
       covered by its unit test, and documented there and in
-      `tests/README.md`.
-- [ ] No file under `tests/integration/`, `tests/attended/` or
+      `tests/README.md`. — STEP-M4A-060 (2026-11-29): `DeviceEnv.hostname`; vectors in `tests/unit/harness.node.test.ts` "device environment"; `tests/README.md` "Environment".
+- [x] No file under `tests/integration/`, `tests/attended/` or
       `tests/disposable/` compares with `my.ence.do` or with a firmware
       version other than through the gate (grep-style unit test; comments
-      are allowed).
-- [ ] A review of every live test file for inventory, build-variant and
+      are allowed). — STEP-M4A-060 (2026-11-29): `tests/unit/harness.node.test.ts` "no device-identity pins in live tests" (comments stripped; a negative case for each pattern); `reach.test.ts` lost its `fwv` 1.2.2 pin and `keys-secp-mode.test.ts` its 1.2.2 record (a todo for STEP-M4A-120).
+- [x] A review of every live test file for inventory, build-variant and
       timing assumptions, each finding fixed or justified (list in the
-      STEP-M4A-060 evidence).
-- [ ] Live on the local virtual HEM: the host-name test passes once with
+      STEP-M4A-060 evidence). — STEP-M4A-060 (2026-11-29): the list is in the STEP-M4A-060 evidence (fixed: reach, keys-secp-mode, device-policy, the wipe test's storage settings; justified: the rest).
+- [x] Live on the local virtual HEM: the host-name test passes once with
       `EHEM_TEST_HOSTNAME` unset and once set to the module's configured
-      host name, and a control run with a wrong name fails (run log).
+      host name, and a control run with a wrong name fails (run log). — STEP-M4A-060 (2026-11-29): run hostname-20261129T050534Z on a fresh module (f475f49): `config-logger.test.ts` host-name test passed with EHEM_TEST_HOSTNAME unset (printed test.localhost) and with test.localhost, and failed with wrong.example (control).
 - [ ] (M4B) the live suite runs on the physical unit with no source edit,
       only environment variables.

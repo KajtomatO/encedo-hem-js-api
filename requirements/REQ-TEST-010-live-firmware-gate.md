@@ -3,7 +3,7 @@ id: REQ-TEST-010
 title: The live suites refuse a target whose firmware is not 1.3.x
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; decision 2 — firmware 1.3.x only); ref/api/hem-api-1.3.1.yaml (OAS 1622-1634 version needs no token and works in any state and over plain HTTP, 10145-10147 `fwv`, 14 the firmware name); https://github.com/KajtomatO/encedo-hem-c-api (the same gate and vectors for its 2.0.0)
 depends_on: ["REQ-TEST-003", "REQ-TEST-008", "REQ-SYS-002"]
 supersedes: null
@@ -56,18 +56,18 @@ with skips. The C client of the same API uses the same gate and vectors
 approval).
 
 **Acceptance criteria:**
-- [ ] Unit (node): the rule accepts `Encedo nGINE FW v1.3.0`, `… v1.3.1`,
+- [x] Unit (node): the rule accepts `Encedo nGINE FW v1.3.0`, `… v1.3.1`,
       `… v1.3.1-sim`, `… v1.3.2-sim`, `… v1.3.1-DIAG-DEBUG` and refuses
       `… v1.2.2-DIAG`, `… v1.4.0`, `… v1.30.0`, `… v11.3.1`, `v1.3`,
-      `v1.3.1.4`, `''` and `garbage`.
-- [ ] Unit (node): the global setup, against a fake transport serving a
+      `v1.3.1.4`, `''` and `garbage`. — STEP-M4A-060 (2026-11-29): `firmwareIs13x` in `tests/support/target-guard.ts`; every vector in `tests/unit/live-guards.node.test.ts`.
+- [x] Unit (node): the global setup, against a fake transport serving a
       1.2.2 `fwv`, throws with the refusal message after exactly one
       request, `GET /api/system/version` without `Authorization`; with
       `EHEM_TEST_ANY_FIRMWARE=1` it sends no version request and writes the
       stderr line; with an unreachable target it throws with the transport
-      error.
-- [ ] Live on the local virtual HEM: the gate logs the module's `fwv` once
-      per run and the suites run (run log).
+      error. — STEP-M4A-060 (2026-11-29): `tests/unit/live-guards.node.test.ts`: 1.2.2-DIAG → refusal after exactly `GET /api/system/version` without Authorization; `EHEM_TEST_ANY_FIRMWARE=1` → no request and the stderr line (any other value keeps the gate); an unreachable target → HemUnreachableError.
+- [x] Live on the local virtual HEM: the gate logs the module's `fwv` once
+      per run and the suites run (run log). — STEP-M4A-060 (2026-11-29): baseline run 20261129T045940Z, hem-playground f475f49, both policy legs: `[gate] target fwv "Encedo nGINE FW v1.3.1-sim"` once per device project (integration, disposable) of each leg, then the suites ran.
 - [ ] (M4B) after the upgrade the physical unit passes the gate with its
       own `fwv` (recorded in REQ-TEST-009).
-- [ ] `tests/README.md` documents the gate, the rule and the override.
+- [x] `tests/README.md` documents the gate, the rule and the override. — STEP-M4A-060 (2026-11-29): "Guards, in the order of the global setup", item 3.

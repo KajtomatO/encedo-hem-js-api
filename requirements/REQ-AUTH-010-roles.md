@@ -3,7 +3,7 @@ id: REQ-AUTH-010
 title: User and master roles
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point G12; user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; virtual HEM policy); OAS 224-230, 252-257, 707-711, 2048-2049, 2232-2233 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-001"]
 supersedes: null
@@ -40,11 +40,11 @@ passphrase the run knows (user decision 2026-11-29, decisions 3 and 5).
 - [x] (M1B) a login with the user passphrase reports the user role —
       2026-10-09: `auth.role` is `{ kind: 'user' }` after the login; the
       token's `sub` is `U`.
-- [ ] Live on a disposable local virtual HEM: on a module the run provisioned, a
+- [x] Live on a disposable local virtual HEM: on a module the run provisioned, a
       login with the master passphrase reports the master role, a
       `system:config` call (configuration read) succeeds with it, and a
       key-management call (key list) is refused with `HemForbiddenError`.
       Rewritten 2026-11-29 from the (M3B) box "a login with the master
       passphrase reports the master role and an administrative scope is
       granted", carried from M1B; the virtual HEM settles it (M3B
-      cancelled, user decision 2026-11-29).
+      cancelled, user decision 2026-11-29). — STEP-M4A-060 (2026-11-29): `tests/disposable/20-master-role.test.ts` (baseline run 20261129T045940Z, hem-playground f475f49, both policy legs): role master, configuration read, key list HemForbiddenError 403; also the master login after the re-initialisation in `10-wipe-reinit.test.ts`.
