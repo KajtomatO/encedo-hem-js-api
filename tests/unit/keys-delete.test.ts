@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { HemOperationFailedError, HemValidationError } from '../../src/index.js';
+import { HemNotFoundError, HemOperationFailedError, HemValidationError } from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
 
 const KID = '0123456789abcdef0123456789abcdef';
-const EMPTY_PAGE = { offset: 0, total: 0, listed: 0, list: [] };
+const EMPTY_PAGE = { offset: 0, deleted: 0, invalid: 0, total: 0, listed: 0, list: [] };
 
 describe('keys.delete', () => {
   // verifies: REQ-KEY-007
@@ -19,10 +19,21 @@ describe('keys.delete', () => {
     expect(request?.body).toBeUndefined();
   });
 
+  // verifies: REQ-KEY-007, REQ-API-002
+  it('raises HemNotFoundError for 404 (no record with this key id, also a second delete)', async () => {
+    const fake = loginDevice().on('DELETE', `/api/keymgmt/delete/${KID}`, { status: 404 });
+    const error = await loggedInClient(fake).keys.delete(KID).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemNotFoundError);
+    expect((error as HemNotFoundError).status).toBe(404);
+  });
+
   // verifies: REQ-KEY-007
-  it('raises HemOperationFailedError for 406 (key not present)', async () => {
+  it('raises HemOperationFailedError for 406 with a message naming a storage error', async () => {
     const fake = loginDevice().on('DELETE', `/api/keymgmt/delete/${KID}`, { status: 406 });
-    await expect(loggedInClient(fake).keys.delete(KID)).rejects.toThrow(HemOperationFailedError);
+    const error = await loggedInClient(fake).keys.delete(KID).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemOperationFailedError);
+    expect((error as HemOperationFailedError).message).toMatch(/storage error/);
+    expect((error as HemOperationFailedError).message).not.toMatch(/not (found|present)/);
   });
 
   // verifies: REQ-KEY-007

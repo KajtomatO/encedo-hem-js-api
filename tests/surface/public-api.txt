@@ -223,6 +223,7 @@ FirmwareVersion.minor	readonly minor:number
 FirmwareVersion.patch	readonly patch:number
 HASH_ALGORITHMS	export declare const HASH_ALGORITHMS:readonly["SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512"]
 HEM_API_VERSION	export declare const HEM_API_VERSION="1.3.1"
+HPKE_KEY_TYPES	export declare const HPKE_KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","CURVE25519","CURVE448","MLKEM512","MLKEM768","MLKEM1024"]
 HashAlgorithm	export type HashAlgorithm=(typeof HASH_ALGORITHMS)[number]
 HealthReport	export interface HealthReport
 HealthReport.clockSet	readonly clockSet:boolean
@@ -351,14 +352,17 @@ HmacVerifyParams.mac	mac:Uint8Array
 HmacVerifyParams.msg	msg:Uint8Array
 HmacVerifyParams.peer	peer?:KeyPeer|undefined
 IMPORTABLE_KEY_TYPES	export declare const IMPORTABLE_KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","SECP256K1","CURVE25519","CURVE448","ED25519","ED448","MLKEM512","MLKEM768","MLKEM1024","MLDSA44","MLDSA65","MLDSA87"]
+IMPORT_KEY_MODES	export declare const IMPORT_KEY_MODES:readonly["ECDH","ExDSA","ECDH,ExDSA"]
+IMPORT_PUBKEY_BYTES	export declare const IMPORT_PUBKEY_BYTES:Readonly<Record<ImportableKeyType,number>>
 IdentityProof	export interface IdentityProof
 IdentityProof.eid	readonly eid:Uint8Array
 IdentityProof.mac	readonly mac:Uint8Array
 IdentityProof.nonce	readonly nonce:Uint8Array
+ImportKeyMode	export type ImportKeyMode=(typeof IMPORT_KEY_MODES)[number]
 ImportKeyParams	export interface ImportKeyParams
 ImportKeyParams.descr	descr?:Uint8Array|undefined
 ImportKeyParams.label	label:string
-ImportKeyParams.mode	mode?:KeyMode|undefined
+ImportKeyParams.mode	mode?:ImportKeyMode|undefined
 ImportKeyParams.pubkey	pubkey:Uint8Array
 ImportKeyParams.type	type:ImportableKeyType
 ImportableKeyType	export type ImportableKeyType=(typeof IMPORTABLE_KEY_TYPES)[number]
@@ -369,12 +373,14 @@ InitChallenge.genuine	readonly genuine?:string
 InitChallenge.jti	readonly jti:string
 InitChallenge.spk	readonly spk:string
 KEY_ALGORITHMS	export declare const KEY_ALGORITHMS:readonly string[]
-KEY_FLAGS	export declare const KEY_FLAGS:readonly["ATT","PKEY","ECDH","ExDSA","CERT","PQC"]
-KEY_MODES	export declare const KEY_MODES:readonly["ECDH","ExDSA","ECDH,ExDSA"]
-KEY_TYPES	export declare const KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","SECP256K1","CURVE25519","CURVE448","ED25519","ED448","SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512","AES128","AES192","AES256","MLKEM512","MLKEM768","MLKEM1024","MLDSA44","MLDSA65","MLDSA87"]
+KEY_FLAGS	export declare const KEY_FLAGS:readonly["ATT","PKEY","ECDH","ECDH_RAW","ExDSA","CERT","PQC","HPKE"]
+KEY_MODES	export declare const KEY_MODES:readonly["ECDH","ExDSA","ECDH,ExDSA","ECDH_RAW","ECDH_RAW,ExDSA","HPKE"]
+KEY_TYPES	export declare const KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","SECP256K1","CURVE25519","CURVE448","ED25519","ED448","SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512","SHA1","AES128","AES192","AES256","MLKEM512","MLKEM768","MLKEM1024","MLDSA44","MLDSA65","MLDSA87"]
 KeyDetails	export interface KeyDetails
+KeyDetails.created	readonly created?:number
 KeyDetails.der	readonly der?:Uint8Array
 KeyDetails.descr	readonly descr?:Uint8Array
+KeyDetails.label	readonly label?:string
 KeyDetails.pubkey	readonly pubkey?:Uint8Array
 KeyDetails.type	readonly type?:KeyTypeInfo
 KeyDetails.updated	readonly updated:number
@@ -389,6 +395,7 @@ KeyFlag	export type KeyFlag=(typeof KEY_FLAGS)[number]
 KeyMode	export type KeyMode=(typeof KEY_MODES)[number]
 KeyPage	export interface KeyPage
 KeyPage.deleted	readonly deleted:number
+KeyPage.invalid	readonly invalid:number
 KeyPage.keys	readonly keys:readonly KeyEntry[]
 KeyPage.listed	readonly listed:number
 KeyPage.offset	readonly offset:number

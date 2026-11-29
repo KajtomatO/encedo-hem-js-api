@@ -15,7 +15,7 @@ function entry(kid: string, label: string): Record<string, unknown> {
 
 describe('test-key labels', () => {
   // verifies: REQ-TEST-006
-  it('are EHEMTEST-<unix seconds>-<n>, unique within a run and never longer than 32 characters', () => {
+  it('are EHEMTEST-<unix seconds>-<n>, unique within a run and never longer than 64 characters (OAS 11397-11404)', () => {
     const keys = new TestKeys(loggedInClient(loginDevice()), NOW);
     const a = keys.label();
     const b = keys.label();
@@ -23,8 +23,8 @@ describe('test-key labels', () => {
     expect(b).toBe('EHEMTEST-1700000000-2');
     expect(a.startsWith(TEST_LABEL_PREFIX)).toBe(true);
     expect(keys.label(32)).toHaveLength(32);
-    expect(keys.label(32)).toMatch(/^EHEMTEST-1700000000-4x+$/);
-    expect(() => keys.label(33)).toThrow(RangeError);
+    expect(keys.label(64)).toMatch(/^EHEMTEST-1700000000-4x{43}$/);
+    expect(() => keys.label(65)).toThrow(RangeError);
     expect(() => keys.label(10)).toThrow(RangeError);
   });
 

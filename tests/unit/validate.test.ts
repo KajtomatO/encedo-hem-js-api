@@ -7,10 +7,12 @@ import {
   validateBase64,
   validateBodySize,
   validateDescription,
+  validateKeyDescription,
   validateKid,
   validateLabel,
   validateMessage,
   validateOptionalBytes,
+  validateSearchPattern,
   validateText,
 } from '../../src/codec/validate.js';
 import { HemValidationError } from '../../src/errors.js';
@@ -83,6 +85,42 @@ describe('description', () => {
   // verifies: REQ-API-005
   it('rejects a value that is not a Uint8Array', () => {
     expect(validationError(() => validateDescription('text')).parameter).toBe('descr');
+  });
+
+  // verifies: REQ-KEY-014
+  it('refuses the reserved EXTAID prefix in a key description, and only the prefix (OAS 478-483, 11406-11415)', () => {
+    const text = (value: string): Uint8Array => new TextEncoder().encode(value);
+    for (const validate of [validateDescription, validateKeyDescription]) {
+      const error = validationError(() => validate(text('EXTAID0123456789')));
+      expect(error.parameter).toBe('descr');
+      expect(error.message).toMatch(/EXTAID/);
+      expect(validationError(() => validate(text('EXTAID'))).parameter).toBe('descr');
+      for (const ordinary of ['EXTAI', 'xEXTAID', 'extaid', 'EXTA ID']) expect(validate(text(ordinary)), ordinary).toEqual(text(ordinary));
+    }
+    expect(validationError(() => validateKeyDescription(text('EXTAIDx'), 'config.descr')).parameter).toBe('config.descr');
+  });
+
+  // verifies: REQ-API-005, REQ-API-019
+  it('takes an optional key description of 1 to 128 bytes; absent stays absent, empty is refused', () => {
+    expect(validateKeyDescription(undefined)).toBeUndefined();
+    expect(validateKeyDescription(bytes(1))).toEqual(bytes(1));
+    expect(validateKeyDescription(bytes(128))).toEqual(bytes(128));
+    expect(validationError(() => validateKeyDescription(bytes(0))).parameter).toBe('descr');
+    expect(validationError(() => validateKeyDescription(bytes(129))).parameter).toBe('descr');
+    expect(validationError(() => validateKeyDescription('text')).parameter).toBe('descr');
+  });
+});
+
+describe('search pattern', () => {
+  // verifies: REQ-KEY-003, REQ-API-005, REQ-KEY-014
+  it('is 1 to 128 bytes and may start with EXTAID (OAS 4424, 4472-4475)', () => {
+    expect(validateSearchPattern(bytes(1))).toEqual(bytes(1));
+    expect(validateSearchPattern(bytes(128))).toEqual(bytes(128));
+    const extaid = new TextEncoder().encode('EXTAID');
+    expect(validateSearchPattern(extaid)).toBe(extaid);
+    expect(validationError(() => validateSearchPattern(bytes(0))).parameter).toBe('descr');
+    expect(validationError(() => validateSearchPattern(bytes(129))).parameter).toBe('descr');
+    expect(validationError(() => validateSearchPattern('AQ==')).parameter).toBe('descr');
   });
 });
 

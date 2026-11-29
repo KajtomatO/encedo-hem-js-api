@@ -3,12 +3,17 @@ import { describe, expect, it } from 'vitest';
 import {
   DERIVABLE_KEY_TYPES,
   type DeriveKeyParams,
+  HemBadRequestError,
+  HemDeviceStateError,
   HemOperationFailedError,
   HemProtocolError,
   HemTlsRequiredError,
   HemValidationError,
   IMPORTABLE_KEY_TYPES,
+  IMPORT_KEY_MODES,
+  IMPORT_PUBKEY_BYTES,
   type ImportKeyParams,
+  type ImportableKeyType,
   KEY_TYPES,
 } from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
@@ -17,6 +22,12 @@ const KID = '0123456789abcdef0123456789abcdef';
 const PEER_KID = 'fedcba9876543210fedcba9876543210';
 const NEW_KID = '00112233445566778899aabbccddeeff';
 const PUBKEY = Uint8Array.from([0x02, 0xaa, 0xbb]);
+/** A compressed P-256 point: the exact length the import takes for SECP256R1 (OAS 5021-5031). */
+const P256 = Uint8Array.from([0x02, ...new Uint8Array(32).fill(0xaa)]);
+const P256_B64 = 'Aqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq';
+/** A public key of the exact length of `type`, filled with 0x02. */
+const keyFor = (type: ImportableKeyType): Uint8Array => new Uint8Array(IMPORT_PUBKEY_BYTES[type]).fill(2);
+const EXTAID = new TextEncoder().encode('EXTAID-pairing');
 
 describe('keys.update', () => {
   // verifies: REQ-KEY-006
@@ -54,6 +65,15 @@ describe('keys.update', () => {
     expect(fake.requests).toHaveLength(0);
   });
 
+  // verifies: REQ-KEY-014
+  it('refuses a new description starting with EXTAID, naming descr, without any request', async () => {
+    const fake = loginDevice();
+    const error = await loggedInClient(fake).keys.update({ kid: KID, label: 'k', descr: EXTAID }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('descr');
+    expect(fake.requests).toHaveLength(0);
+  });
+
   // verifies: REQ-KEY-006
   it('raises HemOperationFailedError for 406 (unknown key id)', async () => {
     const fake = loginDevice().on('POST', '/api/keymgmt/update', { status: 406 });
@@ -65,29 +85,86 @@ describe('keys.import', () => {
   // verifies: REQ-KEY-008
   it('posts {label, pubkey, type} with scope keymgmt:imp and returns the key id in lower case', async () => {
     const fake = loginDevice().on('POST', '/api/keymgmt/import', { body: { kid: NEW_KID.toUpperCase() } });
-    const kid = await loggedInClient(fake).keys.import({ label: 'peer', pubkey: PUBKEY, type: 'SECP256R1' });
+    const kid = await loggedInClient(fake).keys.import({ label: 'peer', pubkey: P256, type: 'SECP256R1' });
     expect(kid).toBe(NEW_KID);
     expect(loginScopes(fake)).toEqual(['keymgmt:imp']);
     const [request] = operationRequests(fake);
     expect(request?.method).toBe('POST');
     expect(request?.url.href).toBe('https://my.ence.do/api/keymgmt/import');
-    expect(request?.json()).toEqual({ label: 'peer', pubkey: 'Aqq7', type: 'SECP256R1', mode: 'ECDH' });
+    expect(request?.json()).toEqual({ label: 'peer', pubkey: P256_B64, type: 'SECP256R1', mode: 'ECDH' });
   });
 
   // verifies: REQ-KEY-008
   it('adds mode and descr when given', async () => {
     const fake = loginDevice().on('POST', '/api/keymgmt/import', { body: { kid: NEW_KID } });
-    await loggedInClient(fake).keys.import({ label: 'peer', pubkey: PUBKEY, type: 'SECP256K1', mode: 'ECDH,ExDSA', descr: Uint8Array.from([7]) });
-    expect(operationRequests(fake)[0]?.json()).toEqual({ label: 'peer', pubkey: 'Aqq7', type: 'SECP256K1', mode: 'ECDH,ExDSA', descr: 'Bw==' });
+    await loggedInClient(fake).keys.import({ label: 'peer', pubkey: P256, type: 'SECP256K1', mode: 'ECDH,ExDSA', descr: Uint8Array.from([7]) });
+    expect(operationRequests(fake)[0]?.json()).toEqual({ label: 'peer', pubkey: P256_B64, type: 'SECP256K1', mode: 'ECDH,ExDSA', descr: 'Bw==' });
   });
 
   // verifies: REQ-KEY-008
-  it.each(IMPORTABLE_KEY_TYPES)('accepts type %s, with mode ECDH by default for SECP* only', async (type) => {
+  it.each(IMPORTABLE_KEY_TYPES)('accepts type %s with a key of its exact length, with mode ECDH by default for SECP* only', async (type) => {
     const fake = loginDevice().on('POST', '/api/keymgmt/import', { body: { kid: NEW_KID } });
-    await loggedInClient(fake).keys.import({ label: 'k', pubkey: PUBKEY, type });
-    const expected: Record<string, string> = { label: 'k', pubkey: 'Aqq7', type };
+    await loggedInClient(fake).keys.import({ label: 'k', pubkey: keyFor(type), type });
+    const request = operationRequests(fake)[0];
+    const expected: Record<string, unknown> = { label: 'k', pubkey: expect.any(String), type };
     if (type.startsWith('SECP')) expected['mode'] = 'ECDH';
-    expect(operationRequests(fake)[0]?.json()).toEqual(expected);
+    expect(request?.json()).toEqual(expected);
+    expect(atob((request?.json() as { pubkey: string }).pubkey)).toHaveLength(IMPORT_PUBKEY_BYTES[type]);
+  });
+
+  // verifies: REQ-KEY-008
+  it('takes the exact lengths of the reference (OAS 5021-5031) and sends a 2592-byte MLDSA87 key', async () => {
+    expect(IMPORT_PUBKEY_BYTES).toEqual({
+      SECP256R1: 33, SECP384R1: 49, SECP521R1: 67, SECP256K1: 33, CURVE25519: 32, CURVE448: 56, ED25519: 32, ED448: 57,
+      MLKEM512: 800, MLKEM768: 1184, MLKEM1024: 1568, MLDSA44: 1312, MLDSA65: 1952, MLDSA87: 2592,
+    });
+    expect(Object.keys(IMPORT_PUBKEY_BYTES).sort()).toEqual([...IMPORTABLE_KEY_TYPES].sort());
+    const fake = loginDevice().on('POST', '/api/keymgmt/import', { body: { kid: NEW_KID } });
+    await loggedInClient(fake).keys.import({ label: 'k', pubkey: new Uint8Array(2592), type: 'MLDSA87' });
+    expect(operationRequests(fake)).toHaveLength(1);
+  });
+
+  // verifies: REQ-KEY-008
+  it.each(IMPORTABLE_KEY_TYPES)('refuses a %s key one byte short or one byte long, naming pubkey, without any request', async (type) => {
+    const fake = loginDevice();
+    const client = loggedInClient(fake);
+    for (const length of [IMPORT_PUBKEY_BYTES[type] - 1, IMPORT_PUBKEY_BYTES[type] + 1]) {
+      const error = await client.keys.import({ label: 'k', pubkey: new Uint8Array(length), type }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(HemValidationError);
+      expect((error as HemValidationError).parameter).toBe('pubkey');
+    }
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-KEY-008
+  it('sends the caller’s mode for any type (ED25519 gains ECDH); the import modes are the three literals', async () => {
+    expect([...IMPORT_KEY_MODES]).toEqual(['ECDH', 'ExDSA', 'ECDH,ExDSA']);
+    const fake = loginDevice().always('POST', '/api/keymgmt/import', { body: { kid: NEW_KID } });
+    const client = loggedInClient(fake);
+    await client.keys.import({ label: 'k', pubkey: keyFor('ED25519'), type: 'ED25519', mode: 'ECDH' });
+    await client.keys.import({ label: 'k', pubkey: keyFor('MLKEM768'), type: 'MLKEM768', mode: 'ExDSA' });
+    expect(operationRequests(fake).map((r) => (r.json() as { mode?: string }).mode)).toEqual(['ECDH', 'ExDSA']);
+  });
+
+  // verifies: REQ-KEY-008, REQ-KEY-014
+  it.each(['HPKE', 'ECDH_RAW', 'ECDH_RAW,ExDSA', 'ExDSA,ECDH'])('refuses mode %s, naming mode, without any request', async (mode) => {
+    const fake = loginDevice();
+    const error = await loggedInClient(fake).keys.import({ label: 'k', pubkey: P256, type: 'SECP256R1', mode } as unknown as ImportKeyParams).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('mode');
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-KEY-014
+  it('refuses a description starting with EXTAID and sends one with EXTAID later', async () => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/import', { body: { kid: NEW_KID } });
+    const client = loggedInClient(fake);
+    const error = await client.keys.import({ label: 'k', pubkey: keyFor('CURVE25519'), type: 'CURVE25519', descr: EXTAID }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('descr');
+    expect(fake.requests).toHaveLength(0);
+    await client.keys.import({ label: 'k', pubkey: keyFor('CURVE25519'), type: 'CURVE25519', descr: new TextEncoder().encode('xEXTAID') });
+    expect(operationRequests(fake)).toHaveLength(1);
   });
 
   // verifies: REQ-KEY-008
@@ -100,13 +177,15 @@ describe('keys.import', () => {
   it.each([
     [{ label: 'k', pubkey: PUBKEY, type: 'AES256' }, 'type'],
     [{ label: 'k', pubkey: PUBKEY, type: 'SHA2-256' }, 'type'],
+    [{ label: 'k', pubkey: PUBKEY, type: 'SHA1' }, 'type'],
     [{ label: 'k', pubkey: PUBKEY, type: 'secp256r1' }, 'type'],
     [{ label: 'k', pubkey: new Uint8Array(0), type: 'ED25519' }, 'pubkey'],
     [{ label: 'k', pubkey: 'AQID', type: 'ED25519' }, 'pubkey'],
-    [{ label: 'k', pubkey: PUBKEY, type: 'SECP256R1', mode: 'ExDSA,ECDH' }, 'mode'],
-    [{ label: 'x'.repeat(65), pubkey: PUBKEY, type: 'ED25519' }, 'label'],
-    [{ label: 'k', pubkey: PUBKEY, type: 'ED25519', descr: new Uint8Array(129) }, 'descr'],
-    [{ label: 'k', pubkey: PUBKEY, type: 'ED25519', descr: new Uint8Array(0) }, 'descr'],
+    [{ label: 'k', pubkey: PUBKEY, type: 'SECP256R1' }, 'pubkey'],
+    [{ label: 'k', pubkey: P256, type: 'SECP256R1', mode: 'ExDSA,ECDH' }, 'mode'],
+    [{ label: 'x'.repeat(65), pubkey: P256, type: 'ED25519' }, 'label'],
+    [{ label: 'k', pubkey: keyFor('ED25519'), type: 'ED25519', descr: new Uint8Array(129) }, 'descr'],
+    [{ label: 'k', pubkey: keyFor('ED25519'), type: 'ED25519', descr: new Uint8Array(0) }, 'descr'],
   ])('refuses %j naming %s without any request', async (params, parameter) => {
     const fake = loginDevice();
     const error = await loggedInClient(fake).keys.import(params as unknown as ImportKeyParams).catch((e: unknown) => e);
@@ -115,26 +194,32 @@ describe('keys.import', () => {
     expect(fake.requests).toHaveLength(0);
   });
 
-  // verifies: REQ-KEY-008
-  it('applies no size limit of its own to the public key (an 800-byte ML-KEM key is sent)', async () => {
-    const fake = loginDevice().on('POST', '/api/keymgmt/import', { body: { kid: NEW_KID } });
-    await loggedInClient(fake).keys.import({ label: 'kem', pubkey: new Uint8Array(800), type: 'MLKEM512' });
-    expect(operationRequests(fake)).toHaveLength(1);
+  // verifies: REQ-KEY-008, REQ-API-002
+  it('raises HemDeviceStateError for 409 with a message naming a key already stored among the causes (OAS 5114-5118)', async () => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/import', { status: 409 });
+    const error = await loggedInClient(fake).keys.import({ label: 'k', pubkey: keyFor('ED25519'), type: 'ED25519' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemDeviceStateError);
+    expect((error as HemDeviceStateError).message).toMatch(/already stored/);
+    expect((error as HemDeviceStateError).status).toBe(409);
+    expect((error as HemDeviceStateError).operation).toBe('keys.import');
   });
 
   // verifies: REQ-KEY-008
-  it('raises HemOperationFailedError for 406 with a message naming a duplicate key among the causes', async () => {
-    const fake = loginDevice().on('POST', '/api/keymgmt/import', { status: 406 });
-    const error = await loggedInClient(fake).keys.import({ label: 'k', pubkey: PUBKEY, type: 'ED25519' }).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(HemOperationFailedError);
-    expect((error as HemOperationFailedError).message).toMatch(/duplicate/);
-    expect((error as HemOperationFailedError).status).toBe(406);
-    expect((error as HemOperationFailedError).operation).toBe('keys.import');
+  it('raises HemBadRequestError for 400 (a key the device refuses) and a plain HemOperationFailedError for 406', async () => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/import', { status: 400 }, { status: 406 });
+    const client = loggedInClient(fake);
+    const refused = await client.keys.import({ label: 'k', pubkey: new Uint8Array(32), type: 'CURVE25519' }).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(HemBadRequestError);
+    expect((refused as HemBadRequestError).message).toMatch(/public-key check/);
+    const failed = await client.keys.import({ label: 'k', pubkey: keyFor('CURVE25519'), type: 'CURVE25519' }).catch((e: unknown) => e);
+    expect(failed).toBeInstanceOf(HemOperationFailedError);
+    // The 1.2.2 re-message of a 406 (duplicate, wrong length, unknown type) is gone.
+    expect((failed as HemOperationFailedError).message).not.toMatch(/duplicate|wrong key length|unknown type/);
   });
 
   it('rejects a reply without a valid key id', async () => {
     const fake = loginDevice().on('POST', '/api/keymgmt/import', { body: { kid: 'xyz' } });
-    await expect(loggedInClient(fake).keys.import({ label: 'k', pubkey: PUBKEY, type: 'ED25519' })).rejects.toThrow(HemProtocolError);
+    await expect(loggedInClient(fake).keys.import({ label: 'k', pubkey: keyFor('ED25519'), type: 'ED25519' })).rejects.toThrow(HemProtocolError);
   });
 });
 
@@ -168,8 +253,29 @@ describe('keys.derive', () => {
   });
 
   // verifies: REQ-KEY-009
-  it('lists exactly the creatable types without MLKEM* and MLDSA* as derivable', () => {
-    expect([...DERIVABLE_KEY_TYPES]).toEqual(KEY_TYPES.filter((type) => !type.startsWith('MLKEM') && !type.startsWith('MLDSA')));
+  it('lists exactly the creatable types without MLKEM*, MLDSA* and (until the derive redesign) SHA1 as derivable', () => {
+    expect([...DERIVABLE_KEY_TYPES]).toEqual(KEY_TYPES.filter((type) => !type.startsWith('MLKEM') && !type.startsWith('MLDSA') && type !== 'SHA1'));
+  });
+
+  // verifies: REQ-KEY-014
+  it('refuses a description starting with EXTAID, naming descr, without any request', async () => {
+    const fake = loginDevice();
+    const error = await loggedInClient(fake).keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: PEER_KID }, descr: EXTAID }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('descr');
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-KEY-009
+  it('takes the six create modes; HPKE only for a NIST or X25519 / X448 target', async () => {
+    const fake = loginDevice().always('POST', '/api/keymgmt/derive', { body: { kid: NEW_KID } });
+    const client = loggedInClient(fake);
+    await client.keys.derive({ kid: KID, label: 'k', type: 'CURVE25519', peer: { extKid: PEER_KID }, mode: 'HPKE' });
+    await client.keys.derive({ kid: KID, label: 'k', type: 'SECP256R1', peer: { extKid: PEER_KID }, mode: 'ECDH_RAW,ExDSA' });
+    expect(operationRequests(fake).map((r) => (r.json() as { mode: string }).mode)).toEqual(['HPKE', 'ECDH_RAW,ExDSA']);
+    const error = await client.keys.derive({ kid: KID, label: 'k', type: 'SECP256K1', peer: { extKid: PEER_KID }, mode: 'HPKE' }).catch((e: unknown) => e);
+    expect((error as HemValidationError).parameter).toBe('mode');
+    expect(operationRequests(fake)).toHaveLength(2);
   });
 
   // verifies: REQ-KEY-009, REQ-API-005, REQ-API-019
@@ -216,7 +322,7 @@ describe('update, import and derive over plain HTTP', () => {
     const fake = loginDevice();
     const client = loggedInClient(fake, { url: 'http://192.168.7.1' });
     await expect(client.keys.update({ kid: KID, label: 'k', descr: new Uint8Array(0) })).rejects.toThrow(HemTlsRequiredError);
-    await expect(client.keys.import({ label: 'k', pubkey: PUBKEY, type: 'ED25519' })).rejects.toThrow(HemTlsRequiredError);
+    await expect(client.keys.import({ label: 'k', pubkey: keyFor('ED25519'), type: 'ED25519' })).rejects.toThrow(HemTlsRequiredError);
     await expect(client.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: PEER_KID } })).rejects.toThrow(HemTlsRequiredError);
     expect(fake.requests).toHaveLength(0);
   });

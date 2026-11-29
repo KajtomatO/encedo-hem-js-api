@@ -38,9 +38,12 @@ const conformanceClient = (fake: FakeFetch, extra: Partial<HemClientOptions> = {
 const PROVISION_CONFIG = { user: 'u', email: 'e@x', hostname: 'h', origin: '*', trustedTime: true, trustedBackend: false, allowKeysearch: true };
 const SELFTEST = { last_selftest_ts: 0, last_fls_state: 0, last_entropytest_ts: 3, last_kat_ts: 4, fls_state: 0, selftest_ts: 5, cc_mode: 0, fls_raw: 0, repo_stats: { total: 1, deleted: 0, invalid: 0, fragmented: 0, freeslots: 9 } };
 const ENTRY = { kid: KID, created: 1, type: 'PKEY,AES256', label: 'k', updated: 2 };
-const ENVELOPE = { offset: 0, deleted: 0, total: 1, listed: 1, list: [ENTRY] };
+// The 1.3.1 envelope: `invalid` is required (OAS 11338).
+const ENVELOPE = { offset: 0, deleted: 0, invalid: 0, total: 1, listed: 1, list: [ENTRY] };
 const ENTRY_RESULT = { kid: KID, created: 1, label: 'k', updated: 2, type: { raw: 'PKEY,AES256', flags: ['PKEY'], algorithm: 'AES256', unknown: [] } };
-const PAGE_RESULT = { offset: 0, total: 1, listed: 1, deleted: 0, keys: [ENTRY_RESULT] };
+const PAGE_RESULT = { offset: 0, total: 1, listed: 1, deleted: 0, invalid: 0, keys: [ENTRY_RESULT] };
+/** An Ed25519 public key of the exact length the import takes (OAS 5021-5031). */
+const ED_PUB = new Uint8Array(32).fill(2);
 const ALLOWED_HEADERS = ['content-type', 'authorization', 'content-disposition'];
 
 /** A fake device answering every M1 operation and every login. */
@@ -266,9 +269,9 @@ const samples: Record<string, Sample> = {
     result: undefined,
   },
   'keys.import /api/keymgmt/import': {
-    run: (c) => c.keys.import({ label: 'k', pubkey: Uint8Array.from([2, 3]), type: 'ED25519' }),
+    run: (c) => c.keys.import({ label: 'k', pubkey: ED_PUB, type: 'ED25519' }),
     path: '/api/keymgmt/import',
-    body: { label: 'k', pubkey: 'AgM=', type: 'ED25519' },
+    body: { label: 'k', pubkey: 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=', type: 'ED25519' },
     result: NEW_KID,
   },
   'keys.derive /api/keymgmt/derive': {
@@ -650,7 +653,7 @@ const RELAYED = new Set(['system.postCheckin /api/system/checkin', 'system.recov
 /** Extra calls that put the optional base64 fields into the bodies. */
 const OPTIONAL_FIELD_RUNS: ((client: HemClient) => Promise<unknown>)[] = [
   (c) => c.keys.create({ label: 'k', type: 'AES256', descr: Uint8Array.from([1, 2, 3, 4, 5]) }),
-  (c) => c.keys.import({ label: 'k', pubkey: Uint8Array.from([2, 3]), type: 'ED25519', descr: Uint8Array.from([0xfb, 0xff]) }),
+  (c) => c.keys.import({ label: 'k', pubkey: ED_PUB, type: 'ED25519', descr: Uint8Array.from([0xfb, 0xff]) }),
   (c) => c.keys.search({ descr: Uint8Array.from([0xfb]), match: 'suffix' }),
   (c) => c.crypto.encrypt({ kid: KID, msg: Uint8Array.from([0xff]), alg: 'AES256-GCM', aad: Uint8Array.from([0xfe]), peer: { pubkey: Uint8Array.from([0xfb, 0xef]) }, ctx: Uint8Array.from([1]) }),
   (c) => c.crypto.sign({ kid: KID, msg: Uint8Array.from([1, 2]), alg: 'Ed448', ctx: Uint8Array.from([0xff, 0xfe]) }),
@@ -750,9 +753,14 @@ const LIMITS: Limit[] = [
   { name: 'descr on create: 1 byte, not 0', parameter: 'descr', atLimit: (c) => c.keys.create({ label: 'k', type: 'AES256', descr: bytes(1) }), pastLimit: (c) => c.keys.create({ label: 'k', type: 'AES256', descr: bytes(0) }) },
   { name: 'descr on update: 128 bytes, not 129', parameter: 'descr', atLimit: (c) => c.keys.update({ kid: KID, label: 'k', descr: bytes(128) }), pastLimit: (c) => c.keys.update({ kid: KID, label: 'k', descr: bytes(129) }) },
   { name: 'label on update: 64 characters, not 65', parameter: 'label', atLimit: (c) => c.keys.update({ kid: KID, label: chars(64), descr: bytes(0) }), pastLimit: (c) => c.keys.update({ kid: KID, label: chars(65), descr: bytes(0) }) },
-  { name: 'import pubkey: 1 byte, not 0', parameter: 'pubkey', atLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(1), type: 'ED25519' }), pastLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(0), type: 'ED25519' }) },
-  { name: 'import descr: 128 bytes, not 129', parameter: 'descr', atLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(1), type: 'ED25519', descr: bytes(128) }), pastLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(1), type: 'ED25519', descr: bytes(129) }) },
-  { name: 'import descr: 1 byte, not 0', parameter: 'descr', atLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(1), type: 'ED25519', descr: bytes(1) }), pastLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(1), type: 'ED25519', descr: bytes(0) }) },
+  { name: 'import pubkey: 32 bytes for ED25519, not 33', parameter: 'pubkey', atLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(32), type: 'ED25519' }), pastLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(33), type: 'ED25519' }) },
+  { name: 'import pubkey: 32 bytes for ED25519, not 31', parameter: 'pubkey', atLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(32), type: 'ED25519' }), pastLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(31), type: 'ED25519' }) },
+  { name: 'import pubkey: 2592 bytes for MLDSA87, not 2593', parameter: 'pubkey', atLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(2592), type: 'MLDSA87' }), pastLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(2593), type: 'MLDSA87' }) },
+  { name: 'import descr: 128 bytes, not 129', parameter: 'descr', atLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(32), type: 'ED25519', descr: bytes(128) }), pastLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(32), type: 'ED25519', descr: bytes(129) }) },
+  { name: 'import descr: 1 byte, not 0', parameter: 'descr', atLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(32), type: 'ED25519', descr: bytes(1) }), pastLimit: (c) => c.keys.import({ label: 'k', pubkey: bytes(32), type: 'ED25519', descr: bytes(0) }) },
+  { name: 'list offset: 999999999, not 1000000000', parameter: 'offset', atLimit: (c) => c.keys.list({ offset: 999_999_999 }), pastLimit: (c) => c.keys.list({ offset: 1_000_000_000 }) },
+  { name: 'search offset: 65535, not 65536', parameter: 'offset', atLimit: (c) => c.keys.search({ descr: bytes(1), offset: 65_535 }), pastLimit: (c) => c.keys.search({ descr: bytes(1), offset: 65_536 }) },
+  { name: 'search descr: 128 bytes, not 129', parameter: 'descr', atLimit: (c) => c.keys.search({ descr: bytes(128) }), pastLimit: (c) => c.keys.search({ descr: bytes(129) }) },
   { name: 'derive descr: 128 bytes, not 129', parameter: 'descr', atLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: KID }, descr: bytes(128) }), pastLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: KID }, descr: bytes(129) }) },
   { name: 'derive descr: 1 byte, not 0', parameter: 'descr', atLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: KID }, descr: bytes(1) }), pastLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: KID }, descr: bytes(0) }) },
   { name: 'derive peer: one form, not both', parameter: 'peer', atLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: KID } }), pastLimit: (c) => c.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: KID, pubkey: bytes(1) } as never }) },

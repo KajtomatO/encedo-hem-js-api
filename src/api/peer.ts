@@ -15,11 +15,17 @@ import { HemValidationError } from '../errors.js';
  */
 export type KeyPeer = { readonly extKid: string; readonly pubkey?: undefined } | { readonly pubkey: Uint8Array; readonly extKid?: undefined };
 
-/** Raw public-key bytes: a non-empty `Uint8Array`; no limit of the library's own beyond the request body limit. */
+/**
+ * Raw public-key bytes: a non-empty `Uint8Array`, of exactly `bytes` bytes
+ * when given (the key import takes one exact length per type,
+ * OAS 5021-5031). Without `bytes` no limit of the library's own applies
+ * beyond the request body limit.
+ */
 // implements: REQ-KEY-008
-export function validatePubkey(value: unknown, parameter = 'pubkey'): Uint8Array {
+export function validatePubkey(value: unknown, parameter = 'pubkey', { bytes }: { bytes?: number } = {}): Uint8Array {
   if (!(value instanceof Uint8Array)) throw new HemValidationError(`Invalid ${parameter}: must be a Uint8Array`, { parameter });
   if (value.length === 0) throw new HemValidationError(`Invalid ${parameter}: must not be empty`, { parameter });
+  if (bytes !== undefined && value.length !== bytes) throw new HemValidationError(`Invalid ${parameter}: must be exactly ${bytes} bytes for this key type (is ${value.length})`, { parameter });
   return value;
 }
 

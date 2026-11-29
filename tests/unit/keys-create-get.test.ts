@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  HPKE_KEY_TYPES,
   HemClient,
+  HemDeviceStateError,
   HemForbiddenError,
+  HemNotFoundError,
   HemOperationFailedError,
   HemProtocolError,
   HemTlsRequiredError,
   HemValidationError,
+  KEY_MODES,
   KEY_TYPES,
+  type KeyMode,
   type KeyType,
 } from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
@@ -54,6 +59,51 @@ describe('keys.create', () => {
   });
 
   // verifies: REQ-KEY-001
+  it('has the 24 type names of the reference, SHA1 included, and the six mode literals', () => {
+    // OAS 11417-11420, 11485-11497.
+    expect([...KEY_TYPES].sort()).toEqual(
+      [
+        'SECP256R1', 'SECP384R1', 'SECP521R1', 'SECP256K1', 'CURVE25519', 'CURVE448', 'ED25519', 'ED448', 'MLKEM512', 'MLKEM768', 'MLKEM1024',
+        'MLDSA44', 'MLDSA65', 'MLDSA87', 'SHA2-256', 'SHA2-384', 'SHA2-512', 'SHA3-256', 'SHA3-384', 'SHA3-512', 'SHA1', 'AES128', 'AES192', 'AES256',
+      ].sort(),
+    );
+    expect([...KEY_MODES]).toEqual(['ECDH', 'ExDSA', 'ECDH,ExDSA', 'ECDH_RAW', 'ECDH_RAW,ExDSA', 'HPKE']);
+    expect([...HPKE_KEY_TYPES]).toEqual(['SECP256R1', 'SECP384R1', 'SECP521R1', 'CURVE25519', 'CURVE448', 'MLKEM512', 'MLKEM768', 'MLKEM1024']);
+  });
+
+  // verifies: REQ-KEY-001
+  it('sends the caller’s mode for every type it is given for: all 24 types × the six modes (HPKE only for the HPKE types)', async () => {
+    const fake = loginDevice().always('POST', '/api/keymgmt/create', { body: { kid: KID } });
+    const client = loggedInClient(fake);
+    const sent: { type: KeyType; mode: KeyMode }[] = [];
+    for (const type of KEY_TYPES) {
+      for (const mode of KEY_MODES) {
+        if (mode === 'HPKE' && !(HPKE_KEY_TYPES as readonly string[]).includes(type)) continue;
+        await client.keys.create({ label: 'k', type, mode });
+        sent.push({ type, mode });
+      }
+    }
+    expect(sent).toHaveLength(24 * 5 + 8);
+    expect(operationRequests(fake).map((r) => r.json())).toEqual(sent.map(({ type, mode }) => ({ label: 'k', type, mode })));
+  });
+
+  // verifies: REQ-KEY-001
+  it.each(KEY_TYPES.filter((type) => !(HPKE_KEY_TYPES as readonly string[]).includes(type)))('refuses mode HPKE for %s with HemValidationError and no request', async (type) => {
+    const fake = loginDevice();
+    const error = await loggedInClient(fake).keys.create({ label: 'k', type, mode: 'HPKE' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('mode');
+    expect((error as HemValidationError).message).toMatch(/HPKE/);
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-KEY-001
+  it('raises HemDeviceStateError for 409 (the user part of the key storage is full)', async () => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/create', { status: 409 });
+    await expect(loggedInClient(fake).keys.create({ label: 'k', type: 'AES256' })).rejects.toThrow(HemDeviceStateError);
+  });
+
+  // verifies: REQ-KEY-001
   it('keeps an explicit mode of a SECP* key', async () => {
     const fake = loginDevice().on('POST', '/api/keymgmt/create', { body: { kid: KID } });
     await loggedInClient(fake).keys.create({ label: 'k', type: 'SECP521R1', mode: 'ExDSA' });
@@ -66,6 +116,10 @@ describe('keys.create', () => {
     [{ label: 'k', type: 'aes256' }, 'type'],
     [{ label: 'k', type: 'SECP256R1', mode: 'ExDSA,ECDH' }, 'mode'],
     [{ label: 'k', type: 'SECP256R1', mode: 'ecdh' }, 'mode'],
+    [{ label: 'k', type: 'SECP256R1', mode: 'ECDH,ECDH_RAW' }, 'mode'],
+    [{ label: 'k', type: 'SECP256R1', mode: 'ExDSA,ECDH_RAW' }, 'mode'],
+    [{ label: 'k', type: 'SECP256R1', mode: '' }, 'mode'],
+    [{ label: 'k', type: 'GENERIC_DER' }, 'type'],
     [{ label: '', type: 'AES256' }, 'label'],
     [{ label: 'x'.repeat(65), type: 'AES256' }, 'label'],
     [{ label: 'naïve', type: 'AES256' }, 'label'],
@@ -84,6 +138,27 @@ describe('keys.create', () => {
     const fake = loginDevice().on('POST', '/api/keymgmt/create', { body: { kid: KID } });
     await loggedInClient(fake).keys.create({ label: 'L'.repeat(64), type: 'AES256', descr: new Uint8Array(128) });
     expect(operationRequests(fake)).toHaveLength(1);
+  });
+
+  // verifies: REQ-KEY-014
+  it('refuses a description starting with EXTAID, naming descr, with no request', async () => {
+    const fake = loginDevice();
+    const extaid = new TextEncoder().encode('EXTAID0123');
+    const error = await loggedInClient(fake).keys.create({ label: 'k', type: 'CURVE25519', descr: extaid }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('descr');
+    expect((error as HemValidationError).message).toMatch(/EXTAID/);
+    expect(await loggedInClient(fake).keys.create({ label: 'k', type: 'AES256', descr: new TextEncoder().encode('EXTAID') }).catch((e: unknown) => e)).toBeInstanceOf(HemValidationError);
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-KEY-014
+  it('sends EXTAI and a description with EXTAID after byte 0', async () => {
+    const fake = loginDevice().always('POST', '/api/keymgmt/create', { body: { kid: KID } });
+    const client = loggedInClient(fake);
+    await client.keys.create({ label: 'k', type: 'AES256', descr: new TextEncoder().encode('EXTAI') });
+    await client.keys.create({ label: 'k', type: 'AES256', descr: new TextEncoder().encode('xEXTAID') });
+    expect(operationRequests(fake).map((r) => (r.json() as { descr: string }).descr)).toEqual(['RVhUQUk=', 'eEVYVEFJRA==']);
   });
 
   // verifies: REQ-API-019
@@ -117,24 +192,60 @@ describe('keys.get', () => {
   });
 
   // verifies: REQ-KEY-002, REQ-KEY-005
-  it('returns updated, and type, pubkey, der and descr (bytes) when present', async () => {
+  it('returns updated, and created, type, label, descr, pubkey and der (bytes) when present', async () => {
     const fake = loginDevice()
-      .on('GET', `/api/keymgmt/get/${KID}`, { body: { updated: 1700000001 } }, { body: { updated: 7, type: 'SECP256R1', pubkey: 'AgEC', der: 'MAA=', descr: 'aGk=', extra: true } });
+      .on('GET', `/api/keymgmt/get/${KID}`, { body: { updated: 1700000001 } }, { body: { created: 6, updated: 7, type: 'SECP256R1', label: 'l', pubkey: 'AgEC', der: 'MAA=', descr: 'aGk=', extra: true } });
     const client = loggedInClient(fake);
     expect(await client.keys.get(KID)).toEqual({ updated: 1700000001 });
     expect(await client.keys.get(KID)).toEqual({
+      created: 6,
       updated: 7,
       type: { raw: 'SECP256R1', flags: [], algorithm: 'SECP256R1', unknown: [] },
+      label: 'l',
       pubkey: Uint8Array.from([2, 1, 2]),
       der: Uint8Array.from([0x30, 0]),
       descr: Uint8Array.from([0x68, 0x69]),
     });
   });
 
+  // verifies: REQ-KEY-002, REQ-KEY-005
+  it('maps the three reference examples: a P-256 pair, the TLS certificate record and an AES key (OAS 4587-4612)', async () => {
+    const pair = { created: 1794823000, type: 'ATT,PKEY,ECDH,ExDSA,SECP256R1', label: 'k1', descr: 'aGVsbG8=', updated: 1794823000, pubkey: 'A3k1Zm9vYmFyYmF6cXV4cXV1eHh5enp5MTIzNDU2Nzg5' };
+    const der = 'MIIBlTCCATygAwIBAgIUWIxeARXMuL1zzl7p/2G64FKZtwAw';
+    const cert = { created: 1794822410, type: 'CERT,GENERIC_DER', label: 'TLS Certificate', descr: 'RE5TOm15LmVuY2UuZG8=', updated: 1794822410, der };
+    const aes = { created: 1794823050, type: 'ATT,AES256', label: 'data key', updated: 1794823050 };
+    const fake = loginDevice().on('GET', `/api/keymgmt/get/${KID}`, { body: pair }, { body: cert }, { body: aes });
+    const client = loggedInClient(fake);
+    const p256 = await client.keys.get(KID);
+    expect(p256).toMatchObject({ created: 1794823000, updated: 1794823000, label: 'k1', descr: new TextEncoder().encode('hello') });
+    expect(p256.type).toEqual({ raw: 'ATT,PKEY,ECDH,ExDSA,SECP256R1', flags: ['ATT', 'PKEY', 'ECDH', 'ExDSA'], algorithm: 'SECP256R1', unknown: [] });
+    expect(p256.pubkey).toHaveLength(33);
+    expect(p256.der).toBeUndefined();
+    const certificate = await client.keys.get(KID);
+    expect(certificate).toMatchObject({ label: 'TLS Certificate', descr: new TextEncoder().encode('DNS:my.ence.do') });
+    expect(certificate.type).toEqual({ raw: 'CERT,GENERIC_DER', flags: ['CERT'], algorithm: 'GENERIC_DER', unknown: [] });
+    expect(certificate.der?.[0]).toBe(0x30);
+    expect(certificate.pubkey).toBeUndefined();
+    const key = await client.keys.get(KID);
+    expect(key).toEqual({ created: 1794823050, updated: 1794823050, label: 'data key', type: { raw: 'ATT,AES256', flags: ['ATT'], algorithm: 'AES256', unknown: [] } });
+  });
+
+  // verifies: REQ-KEY-002, REQ-API-002
+  it('raises HemNotFoundError for 404 (no record with this key id)', async () => {
+    const fake = loginDevice().on('GET', `/api/keymgmt/get/${KID}`, { status: 404 });
+    const error = await loggedInClient(fake).keys.get(KID).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemNotFoundError);
+    expect((error as HemNotFoundError).code).toBe('NOT_FOUND');
+  });
+
   // verifies: REQ-KEY-002
-  it('raises HemOperationFailedError for 406 (key not found)', async () => {
+  it('raises HemOperationFailedError for 406 with a message naming a storage read error', async () => {
     const fake = loginDevice().on('GET', `/api/keymgmt/get/${KID}`, { status: 406 });
-    await expect(loggedInClient(fake).keys.get(KID)).rejects.toThrow(HemOperationFailedError);
+    const error = await loggedInClient(fake).keys.get(KID).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemOperationFailedError);
+    expect((error as HemOperationFailedError).status).toBe(406);
+    expect((error as HemOperationFailedError).message).toMatch(/storage read error/);
+    expect((error as HemOperationFailedError).message).not.toMatch(/not found/);
   });
 
   // verifies: REQ-API-005

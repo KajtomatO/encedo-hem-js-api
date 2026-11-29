@@ -10,8 +10,8 @@ import { type CreateKeyParams, type HemClient, HemNotFoundError, HemOperationFai
 /** Reserved label prefix of test keys, shared with the C client on the same device. */
 export const TEST_LABEL_PREFIX = 'EHEMTEST';
 
-/** The largest label the device accepts. */
-const MAX_LABEL_LENGTH = 32;
+/** The largest label the device accepts (OAS 11397-11404). */
+const MAX_LABEL_LENGTH = 64;
 
 /** Whether a listed key is a test key, by its label. */
 export function isTestKey(key: Pick<KeyEntry, 'label'>): boolean {
@@ -32,7 +32,7 @@ export class TestKeys {
 
   /**
    * A fresh label `EHEMTEST-<unix seconds>-<n>`, unique within the run. With
-   * `length`, padded with `x` to exactly that many characters (at most 32).
+   * `length`, padded with `x` to exactly that many characters (at most 64).
    */
   label(length?: number): string {
     this.#counter += 1;

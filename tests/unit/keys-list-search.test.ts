@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HemClient, HemProtocolError, HemTlsRequiredError, HemValidationError } from '../../src/index.js';
+import { HemClient, HemNotFoundError, HemProtocolError, HemTlsRequiredError, HemValidationError } from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 import { loginVector as v } from '../support/vectors.js';
@@ -13,7 +13,10 @@ const record = (n: number, descr?: string) => ({
   updated: 1700000100 + n,
   ...(descr === undefined ? {} : { descr }),
 });
-const envelope = (offset: number, total: number, list: unknown[], deleted = 0) => ({ offset, deleted, total, listed: list.length, list });
+/** A 1.3.1 envelope (OAS 11338): a listing's `listed` counts the entries plus the unreadable records. */
+const envelope = (offset: number, total: number, list: unknown[], deleted = 0, invalid = 0) => ({ offset, deleted, invalid, total, listed: list.length + invalid, list });
+/** A 1.3.1 search envelope: unreadable records take no slot, so `listed` is the entry count (OAS 11347-11361). */
+const searchEnvelope = (offset: number, total: number, list: unknown[], invalid = 0) => ({ offset, deleted: 0, invalid, total, listed: list.length, list });
 
 describe('keys.list', () => {
   // verifies: REQ-KEY-004
@@ -25,6 +28,7 @@ describe('keys.list', () => {
       total: 2,
       listed: 2,
       deleted: 1,
+      invalid: 0,
       keys: [
         {
           kid: kid(1),
@@ -51,7 +55,26 @@ describe('keys.list', () => {
   });
 
   // verifies: REQ-KEY-004
-  it('chooses the path from the parameters, for any offset and any count from 1 to 15', async () => {
+  it('reads the 1.3.1 counters: invalid when present, 0 when the reply omits it; listed is the slot count', async () => {
+    // OAS 11347-11361: two unreadable records took slots on this page and are absent from list.
+    const fake = loginDevice()
+      .on('GET', '/api/keymgmt/list', { body: envelope(0, 5, [record(1), record(2), record(3)], 4, 2) })
+      .on('GET', '/api/keymgmt/list', { body: { offset: 0, deleted: 0, total: 1, listed: 1, list: [record(1)] } });
+    const client = loggedInClient(fake);
+    const page = await client.keys.list();
+    expect({ offset: page.offset, total: page.total, listed: page.listed, deleted: page.deleted, invalid: page.invalid, keys: page.keys.length }).toEqual({
+      offset: 0,
+      total: 5,
+      listed: 5,
+      deleted: 4,
+      invalid: 2,
+      keys: 3,
+    });
+    expect((await client.keys.list()).invalid).toBe(0);
+  });
+
+  // verifies: REQ-KEY-004
+  it('chooses the path from the parameters, for any offset up to 999999999 and any count from 1 to 15', async () => {
     const fake = loginDevice().always('GET', /^\/api\/keymgmt\/list/, { body: envelope(0, 0, []) });
     const client = loggedInClient(fake);
     await client.keys.list();
@@ -59,19 +82,21 @@ describe('keys.list', () => {
     await client.keys.list({ offset: 30 });
     for (let count = 1; count <= 15; count += 1) await client.keys.list({ offset: 7, count });
     await client.keys.list({ count: 5 });
+    await client.keys.list({ offset: 999_999_999 });
+    await client.keys.list({ offset: 999_999_999, count: 15 });
     const paths = operationRequests(fake).map((r) => r.path);
     expect(paths.slice(0, 3)).toEqual(['/api/keymgmt/list', '/api/keymgmt/list/0', '/api/keymgmt/list/30']);
     expect(paths.slice(3, 18)).toEqual(Array.from({ length: 15 }, (_, i) => `/api/keymgmt/list/7/${i + 1}`));
-    expect(paths[18]).toBe('/api/keymgmt/list/0/5');
+    expect(paths.slice(18)).toEqual(['/api/keymgmt/list/0/5', '/api/keymgmt/list/999999999', '/api/keymgmt/list/999999999/15']);
     expect(loginScopes(fake)).toEqual(['keymgmt:list']);
   });
 
   // verifies: REQ-KEY-004
-  it.each([{ count: 16 }, { count: 0 }, { count: 2.5 }, { offset: -1 }, { offset: 1.5 }, { offset: Number.NaN }])(
+  it.each([{ count: 16 }, { count: 0 }, { count: 2.5 }, { offset: -1 }, { offset: 1.5 }, { offset: Number.NaN }, { offset: 1_000_000_000 }, { offset: 1_000_000_000, count: 5 }, { offset: '3' }])(
     'rejects %j with HemValidationError and no request',
     async (params) => {
       const fake = loginDevice();
-      await expect(loggedInClient(fake).keys.list(params)).rejects.toThrow(HemValidationError);
+      await expect(loggedInClient(fake).keys.list(params as never)).rejects.toThrow(HemValidationError);
       expect(fake.requests).toHaveLength(0);
     },
   );
@@ -98,11 +123,34 @@ describe('keys.listAll', () => {
   });
 
   // verifies: REQ-KEY-004
-  it('stops at an empty page even when total says more', async () => {
+  it('stops at a page that uses no slot even when total says more', async () => {
     const fake = loginDevice()
       .on('GET', '/api/keymgmt/list/0/15', { body: envelope(0, 9, [record(1)]) })
       .on('GET', '/api/keymgmt/list/1/15', { body: envelope(1, 9, []) });
     expect((await loggedInClient(fake).keys.listAll()).map((k) => k.kid)).toEqual([kid(1)]);
+  });
+
+  // verifies: REQ-KEY-004
+  it('advances by listed over a page holding unreadable records: no record is read twice', async () => {
+    // OAS 4149-4152: two CRC-failed records take slots 13 and 14 of the first page; the next page starts at 0 + 15.
+    const fake = loginDevice()
+      .on('GET', '/api/keymgmt/list/0/15', { body: envelope(0, 20, Array.from({ length: 13 }, (_, i) => record(i)), 0, 2) })
+      .on('GET', '/api/keymgmt/list/15/15', { body: envelope(15, 20, Array.from({ length: 5 }, (_, i) => record(15 + i))) });
+    const keys = await loggedInClient(fake).keys.listAll();
+    expect(keys.map((key) => key.kid)).toEqual([...Array.from({ length: 13 }, (_, i) => kid(i)), ...Array.from({ length: 5 }, (_, i) => kid(15 + i))]);
+    expect(new Set(keys.map((key) => key.kid)).size).toBe(keys.length);
+    expect(operationRequests(fake).map((r) => r.path)).toEqual(['/api/keymgmt/list/0/15', '/api/keymgmt/list/15/15']);
+  });
+
+  // verifies: REQ-KEY-004
+  it('does not stop at a page of only unreadable records (empty list, listed > 0)', async () => {
+    const fake = loginDevice()
+      .on('GET', '/api/keymgmt/list/0/15', { body: envelope(0, 21, Array.from({ length: 15 }, (_, i) => record(i))) })
+      .on('GET', '/api/keymgmt/list/15/15', { body: envelope(15, 21, [], 0, 3) })
+      .on('GET', '/api/keymgmt/list/18/15', { body: envelope(18, 21, [record(18), record(19), record(20)]) });
+    const keys = await loggedInClient(fake).keys.listAll();
+    expect(keys.map((key) => key.kid)).toEqual([...Array.from({ length: 15 }, (_, i) => kid(i)), kid(18), kid(19), kid(20)]);
+    expect(operationRequests(fake).map((r) => r.path)).toEqual(['/api/keymgmt/list/0/15', '/api/keymgmt/list/15/15', '/api/keymgmt/list/18/15']);
   });
 
   it('makes one request for an empty repository', async () => {
@@ -141,12 +189,16 @@ describe('keys.search', () => {
     ]);
   });
 
-  // verifies: REQ-KEY-003
+  // verifies: REQ-KEY-003, REQ-API-005
   it.each([
     [{ descr: new Uint8Array(129) }, 'descr'],
     [{ descr: new Uint8Array(0) }, 'descr'],
+    [{ descr: 'text' }, 'descr'],
     [{ descr: new Uint8Array(1), limit: 16 }, 'limit'],
+    [{ descr: new Uint8Array(1), limit: 0 }, 'limit'],
     [{ descr: new Uint8Array(1), offset: -1 }, 'offset'],
+    [{ descr: new Uint8Array(1), offset: 65_536 }, 'offset'],
+    [{ descr: new Uint8Array(1), offset: 2.5 }, 'offset'],
     [{ descr: new Uint8Array(1), match: 'exact' }, 'match'],
   ])('rejects %j with HemValidationError naming %s and no request', async (params, parameter) => {
     const fake = loginDevice();
@@ -156,20 +208,42 @@ describe('keys.search', () => {
     expect(fake.requests).toHaveLength(0);
   });
 
-  // verifies: REQ-KEY-003
-  it('accepts a 128-byte needle', async () => {
-    const fake = loginDevice().on('POST', '/api/keymgmt/search', { body: envelope(0, 0, []) });
-    await loggedInClient(fake).keys.search({ descr: new Uint8Array(128) });
-    expect(operationRequests(fake)).toHaveLength(1);
+  // verifies: REQ-KEY-003, REQ-API-005, REQ-KEY-014
+  it('sends a 128-byte pattern, an offset of 65535 and a pattern starting with EXTAID (not a description: the way to find pairing records)', async () => {
+    const fake = loginDevice().always('POST', '/api/keymgmt/search', { body: searchEnvelope(0, 0, []) });
+    const client = loggedInClient(fake);
+    await client.keys.search({ descr: new Uint8Array(128) });
+    await client.keys.search({ descr: new TextEncoder().encode('EXTAID'), match: 'prefix', offset: 65_535 });
+    const [long, pairing] = operationRequests(fake).map((r) => r.json() as { descr: string; offset?: number });
+    expect(long?.descr).toBe(`${'A'.repeat(171)}=`);
+    expect(pairing).toEqual({ descr: '^RVhUQUlE', offset: 65_535 });
   });
 
   // verifies: REQ-KEY-003
-  it('gives an empty result for a 200 with an empty list and for a 404', async () => {
-    const fake = loginDevice().on('POST', '/api/keymgmt/search', { body: envelope(0, 0, []) }, { status: 404 });
+  it('gives the device’s empty page for no match: total is the storage size, not the number of matches', async () => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/search', { body: searchEnvelope(0, 7, []) });
+    expect(await loggedInClient(fake).keys.search({ descr: Uint8Array.from([1]) })).toEqual({ offset: 0, total: 7, listed: 0, deleted: 0, invalid: 0, keys: [] });
+  });
+
+  // verifies: REQ-KEY-003, REQ-API-002
+  it('does not remap a 404 (a route mismatch on 1.3.1) to an empty result: it raises HemNotFoundError', async () => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/search', { status: 404 });
     const client = loggedInClient(fake);
-    const empty = { offset: 0, total: 0, listed: 0, deleted: 0, keys: [] };
-    expect(await client.keys.search({ descr: Uint8Array.from([1]) })).toEqual(empty);
-    expect(await client.keys.search({ descr: Uint8Array.from([1]) })).toEqual(empty);
+    const error = await client.keys.search({ descr: Uint8Array.from([1]) }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemNotFoundError);
+    expect((error as HemNotFoundError).status).toBe(404);
+    const fake2 = loginDevice().on('POST', '/api/keymgmt/search', { status: 404 });
+    await expect(loggedInClient(fake2).keys.findByDescription(Uint8Array.from([1]))).rejects.toThrow(HemNotFoundError);
+  });
+
+  // verifies: REQ-KEY-003
+  it('reads invalid of a search page (counted from the start of the storage, no slot) and tolerates its absence', async () => {
+    const fake = loginDevice()
+      .on('POST', '/api/keymgmt/search', { body: searchEnvelope(0, 9, [record(1, 'AQ==')], 2) })
+      .on('POST', '/api/keymgmt/search', { body: { offset: 0, deleted: 0, total: 9, listed: 1, list: [record(1, 'AQ==')] } });
+    const client = loggedInClient(fake);
+    expect(await client.keys.search({ descr: Uint8Array.from([1]) })).toMatchObject({ listed: 1, invalid: 2 });
+    expect(await client.keys.search({ descr: Uint8Array.from([1]) })).toMatchObject({ listed: 1, invalid: 0 });
   });
 
   it('does not map a 404 of another operation to an empty result', async () => {
@@ -185,14 +259,31 @@ describe('keys.findByDescription', () => {
     const exact = 'b206cm9vdA=='; // base64 of "om:root"
     const longer = 'b206cm9vdDI='; // "om:root2"
     const fake = loginDevice()
-      .on('POST', '/api/keymgmt/search', { body: envelope(0, 17, [...Array.from({ length: 14 }, (_, i) => record(i, longer)), record(14, exact)]) })
-      .on('POST', '/api/keymgmt/search', { body: envelope(15, 17, [record(15, longer), record(16, exact)]) });
+      .on('POST', '/api/keymgmt/search', { body: searchEnvelope(0, 17, [...Array.from({ length: 14 }, (_, i) => record(i, longer)), record(14, exact)]) })
+      .on('POST', '/api/keymgmt/search', { body: searchEnvelope(15, 17, [record(15, longer), record(16, exact)]) });
     const found = await loggedInClient(fake).keys.findByDescription(wanted);
     expect(found.map((k) => k.kid)).toEqual([kid(14), kid(16)]);
     expect(operationRequests(fake).map((r) => r.json())).toEqual([
       { descr: '^b206cm9vdA==', offset: 0, limit: 15 },
       { descr: '^b206cm9vdA==', offset: 15, limit: 15 },
     ]);
+  });
+
+  // verifies: REQ-KEY-003
+  it('continues past a short page and stops only on an empty page or when the offset reaches total', async () => {
+    const wanted = Uint8Array.from([7]);
+    const fake = loginDevice()
+      // A short page (3 of 15) with total 40: not the end.
+      .on('POST', '/api/keymgmt/search', { body: searchEnvelope(0, 40, [record(1, 'Bw=='), record(2, 'Bw=='), record(3, 'Bwg=')], 1) })
+      .on('POST', '/api/keymgmt/search', { body: searchEnvelope(3, 40, [record(4, 'Bw==')]) })
+      .on('POST', '/api/keymgmt/search', { body: searchEnvelope(4, 40, []) });
+    const found = await loggedInClient(fake).keys.findByDescription(wanted);
+    expect(found.map((k) => k.kid)).toEqual([kid(1), kid(2), kid(4)]);
+    expect(operationRequests(fake).map((r) => (r.json() as { offset: number }).offset)).toEqual([0, 3, 4]);
+
+    const ends = loginDevice().on('POST', '/api/keymgmt/search', { body: searchEnvelope(0, 2, [record(1, 'Bw=='), record(2, 'Bw==')]) });
+    expect((await loggedInClient(ends).keys.findByDescription(wanted)).map((k) => k.kid)).toEqual([kid(1), kid(2)]);
+    expect(operationRequests(ends)).toHaveLength(1);
   });
 });
 
