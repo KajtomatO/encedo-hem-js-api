@@ -1,7 +1,7 @@
 ---
 id: REQ-API-019
 title: Empty optional binary inputs refused before sending
-status: approved
+status: verified
 priority: must
 revision: 3
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 11662-11679 hkdf_ctx / hkdf_salt, 12404 kdf info, 12612 HPKE info, 12617 HPKE aad, 12730 ML-DSA ctx, 11499-11503 and 11573-11574 key descriptions, 478-480 key update)

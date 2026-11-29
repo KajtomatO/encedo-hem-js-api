@@ -1,7 +1,7 @@
 ---
 id: REQ-API-004
 title: Binary values exchanged as byte arrays
-status: needs-reverify
+status: verified
 priority: must
 revision: 8
 source: start_point G18; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 360-378 encodings, 9697, 10696, 10723 CSRs)

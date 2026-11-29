@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-036
 title: Attestation bound to a caller nonce
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound); ref/api/hem-api-1.3.1.yaml (OAS 398-400 new route, 2891-2966 operation, 2895-2903 `genuine` with nonce, 2905-2907 provisioning refuses it, 2909-2914 routing and check order, 8993-9006 `SystemAttestationNonce`, 10736-10743 `genuine`); https://github.com/KajtomatO/encedo-hem-c-api (its nonce attestation, 2.0.0)

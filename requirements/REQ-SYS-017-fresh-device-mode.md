@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-017
 title: Operations that work with and without a token
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point M3.1; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 258-261 uploads, 1723 selftest, 2170-2173 bootstrap, 2048-2049 config read, 2599-2600 and 2897 attestation GET, 2708-2710 attestation POST, 3100-3103 upgrade GET routes, 3489-3491 uploads, 3872-3874 reboot, 3923-3925 shutdown, 3970-3973 defrag, 6886-6889 random)

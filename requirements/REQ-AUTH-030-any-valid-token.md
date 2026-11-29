@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-030
 title: Operations that accept any valid token
-status: approved
+status: verified
 priority: must
 revision: 5
 source: user decision 2026-11-29 (firmware 1.3.x only; every non-DIAG operation bound; standing approval); OAS 252-257, 616, 6886-6889 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (any-token rule, 2.0.0); ARCHITECTURE.md §6 quirk 20
