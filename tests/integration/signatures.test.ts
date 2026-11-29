@@ -2,7 +2,7 @@
 // signatures are also verified locally with Web Crypto. Findings go to the run
 // log (prefix `[sig]`).
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import type { HemClient } from '../../src/index.js';
+import { type HemClient, HemNotFoundError } from '../../src/index.js';
 import { describeDevice, deviceClient } from '../support/integration-env.js';
 import { TestKeys } from '../support/test-keys.js';
 
@@ -15,6 +15,8 @@ const buf = (bytes: Uint8Array): Uint8Array<ArrayBuffer> => new Uint8Array(bytes
 const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 const MSG = new TextEncoder().encode('EHEMTEST signatures 2026-10-27');
 const OTHER = new TextEncoder().encode('EHEMTEST another message');
+/** A random KID that names no stored key. */
+const randomKid = (): string => hex(crypto.getRandomValues(new Uint8Array(16)));
 
 // ----- P-256 helpers: decompress an X9.63 public key, convert a DER ECDSA signature to r||s -----
 
@@ -98,6 +100,21 @@ describeDevice('signatures and MACs on the device', () => {
     expect(await client.crypto.hmacVerify({ kid: hmacKid, msg: MSG, mac: altered })).toBe(false);
     expect(await client.crypto.hmacVerify({ kid: hmacKid, msg: OTHER, mac })).toBe(false);
     log('hmacVerify', { macBytes: mac.length, ownMac: true, alteredMac: false, otherMessage: false });
+  }, 60_000);
+
+  // verifies: REQ-OPS-004, REQ-OPS-005
+  it('raises HemNotFoundError for an unknown KID in stored-key mode, and records the asymmetric-key outcome', async () => {
+    const mac = await client.crypto.hmac({ kid: hmacKid, msg: MSG });
+    const unknown = randomKid();
+    const error = await client.crypto.hmacVerify({ kid: unknown, msg: MSG, mac }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemNotFoundError);
+    // The reference answers verified: false (OAS 5491-5494), the virtual HEM 404: either is accepted until M4B.
+    const asymmetric = await client.crypto.hmacVerify({ kid: edKid, msg: MSG, mac }).then(
+      (verified) => ({ outcome: 'verdict', verified }),
+      (e: unknown) => ({ outcome: (e as Error).name, status: (e as { status?: number }).status }),
+    );
+    log('hmacVerify with an asymmetric key in stored-key mode', asymmetric);
+    expect([JSON.stringify({ outcome: 'verdict', verified: false }), JSON.stringify({ outcome: 'HemNotFoundError', status: 404 })]).toContain(JSON.stringify(asymmetric));
   }, 60_000);
 
   // verifies: REQ-OPS-006, REQ-OPS-007

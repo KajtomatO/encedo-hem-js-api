@@ -1,12 +1,12 @@
 // Live: ML-KEM encaps/decaps and ML-DSA sign/verify on EHEMTEST keys only, plus
-// the probe of what a failed ML-DSA verification looks like through the Node
-// transport (ARCHITECTURE.md §6 quirk 3, §11 risk 2). Findings go to the run log
-// (prefix `[pqc]`).
+// the raw reply of a failed ML-DSA verification (ARCHITECTURE.md §6 quirk 3,
+// fixed in 1.3.1: 200 verified: false) and the fail-closed verdict for every
+// ML-DSA parameter set. Findings go to the run log (prefix `[pqc]`).
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { invoke } from '../../src/api/core.js';
+import { invoke, invokeRaw } from '../../src/api/core.js';
 import { CRYPTO_MLDSA_VERIFY, CRYPTO_MLKEM_DECAPS } from '../../src/api/crypto.js';
 import { contextOf } from '../../src/client.js';
-import { type HemClient, HemError } from '../../src/index.js';
+import { type HemClient, HemError, HemNotFoundError } from '../../src/index.js';
 import { describeDevice, deviceClient } from '../support/integration-env.js';
 import { TestKeys } from '../support/test-keys.js';
 
@@ -76,27 +76,55 @@ describeDevice('ML-KEM and ML-DSA on the device', () => {
     log('ML-DSA with context', { signatureBytes: withCtx.signature.length, verifiesWithCtx: ctxOk, verifiesWithoutCtx: ctxMissing });
   }, 120_000);
 
-  // verifies: REQ-OPS-014
-  it('a bad signature: records what the Node transport reports, and that the library answers false', async () => {
+  // verifies: REQ-OPS-004, REQ-OPS-014
+  it('a bad signature: the device answers 200 verified: false, and the library returns false', async () => {
     const signed = await client.crypto.mldsaSign({ kid: dsaKid, msg: MSG });
     const bad = Uint8Array.from(signed.signature);
     bad[100] = (bad[100] as number) ^ 0x01;
     const t0 = Date.now();
-    const raw = await invoke(contextOf(client), CRYPTO_MLDSA_VERIFY, { params: { kid: dsaKid }, body: { kid: dsaKid, msg: b64(MSG), sign: b64(bad) } }).then(
-      () => ({ kind: 'success' as const }),
-      (error: unknown) => ({
-        kind: 'error' as const,
-        name: (error as Error).name,
-        status: error instanceof HemError ? error.status : undefined,
-        message: (error as Error).message,
-        cause: error instanceof HemError && error.cause instanceof Error ? `${error.cause.name}: ${error.cause.message}` : undefined,
-      }),
+    // The raw reply, below the verdict reader: firmware 1.2.2 put an internal code into the status line here (quirk 3).
+    const raw = await invokeRaw(contextOf(client), CRYPTO_MLDSA_VERIFY, { params: { kid: dsaKid }, body: { kid: dsaKid, msg: b64(MSG), sign: b64(bad) } }).then(
+      (response) => ({ kind: 'reply' as const, status: response.status, body: response.text() }),
+      (error: unknown) => ({ kind: 'error' as const, name: (error as Error).name, status: error instanceof HemError ? error.status : undefined }),
     );
-    log('bad ML-DSA signature through the transport', { ...raw, ms: Date.now() - t0 });
+    log('bad ML-DSA signature, raw reply', { ...raw, ms: Date.now() - t0 });
+    expect(raw).toMatchObject({ kind: 'reply', status: 200 });
+    expect(JSON.parse((raw as { body: string }).body)).toEqual({ verified: false });
     const wrongMessage = await client.crypto.mldsaVerify({ kid: dsaKid, msg: new TextEncoder().encode('EHEMTEST other'), sign: signed.signature });
     const result = await client.crypto.mldsaVerify({ kid: dsaKid, msg: MSG, sign: bad });
     log('library mldsaVerify', { badSignature: result, wrongMessage });
     expect(result).toBe(false);
     expect(wrongMessage).toBe(false);
   }, 120_000);
+
+  // verifies: REQ-OPS-004, REQ-OPS-014
+  it.each([
+    ['MLDSA44', 2420, 4627],
+    ['MLDSA65', 3309, 2420],
+    ['MLDSA87', 4627, 3309],
+  ] as const)('%s: good true, bad and wrong message false, another parameter set size false', async (type, size, otherSize) => {
+    const kid = type === 'MLDSA65' ? dsaKid : await client.keys.create({ label: keys.label(), type }, { timeoutMs: KEYGEN_TIMEOUT });
+    if (kid !== dsaKid) keys.track(kid);
+    const short = new TextEncoder().encode('EHEMTEST ml-dsa');
+    const { signature } = await client.crypto.mldsaSign({ kid, msg: short });
+    expect(signature).toHaveLength(size);
+    const bad = Uint8Array.from(signature);
+    bad[0] = (bad[0] as number) ^ 0x01;
+    const outcome = {
+      good: await client.crypto.mldsaVerify({ kid, msg: short, sign: signature }),
+      bad: await client.crypto.mldsaVerify({ kid, msg: short, sign: bad }),
+      wrongMessage: await client.crypto.mldsaVerify({ kid, msg: MSG, sign: signature }),
+      // OAS 7722-7728: a signature of another size is verified: false, not an error.
+      otherSize: await client.crypto.mldsaVerify({ kid, msg: short, sign: new Uint8Array(otherSize).fill(1) }),
+    };
+    log(`ML-DSA verify ${type}`, outcome);
+    expect(outcome).toEqual({ good: true, bad: false, wrongMessage: false, otherSize: false });
+  }, KEYGEN_TIMEOUT + 60_000);
+
+  // verifies: REQ-OPS-004, REQ-OPS-014
+  it('raises HemNotFoundError for an unknown KID instead of answering false', async () => {
+    const unknown = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const { signature } = await client.crypto.mldsaSign({ kid: dsaKid, msg: MSG });
+    await expect(client.crypto.mldsaVerify({ kid: unknown, msg: MSG, sign: signature })).rejects.toThrow(HemNotFoundError);
+  }, 60_000);
 });
