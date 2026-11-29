@@ -3,7 +3,7 @@ id: REQ-KEY-002
 title: Read one key
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4546-4648 get, 11218-11308 KeyObject, 286 and 4563-4566 scopes, 377-378 KIDs); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-006", "REQ-API-002", "REQ-KEY-005"]
 supersedes: null
@@ -42,27 +42,34 @@ read when present (REQ-API-006). Introduced in M1; revised in M4 for
 firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The scope used is `keymgmt:use:<kid>`, with the key id in lower case
-      in the path and in the scope, also when the caller gives upper case.
-- [ ] The result contains `updated`, and `created`, `type`, `label`,
-      `descr` (bytes), `pubkey` (bytes) and `der` (bytes) when present —
-      unit-tested with the [OAS] examples 4587-4612 (P-256 pair, TLS
-      certificate, AES key).
-- [ ] A 404 raises the not-found class of REQ-API-002; a 406 raises
-      `HemOperationFailedError` whose message names a storage read error.
-- [ ] The documentation states the public part per record kind (list
-      above), the public-key formats ([OAS] 11296-11308), and the 404 / 406
-      meanings; no TSDoc still says that label or description come only
-      from list or search.
+- [x] The scope used is `keymgmt:use:<kid>`, with the key id in lower case in
+      the path and in the scope, also when the caller gives upper case —
+      STEP-M4A-100 (2026-11-29): `tests/unit/keys-create-get.test.ts`.
+- [x] The result contains `updated`, and `created`, `type`, `label`, `descr`
+      (bytes), `pubkey` (bytes) and `der` (bytes) when present — unit-tested
+      with the [OAS] examples 4587-4612 (P-256 pair, TLS certificate, AES key)
+      — STEP-M4A-100 (2026-11-29): `tests/unit/keys-create-get.test.ts` (the
+      three examples, `KeyDetails.created` and `label` added).
+- [x] A 404 raises the not-found class of REQ-API-002; a 406 raises
+      `HemOperationFailedError` whose message names a storage read error —
+      STEP-M4A-100 (2026-11-29): `tests/unit/keys-create-get.test.ts`.
+- [x] The documentation states the public part per record kind (list above),
+      the public-key formats ([OAS] 11296-11308), and the 404 / 406 meanings;
+      no TSDoc still says that label or description come only from list or
+      search — STEP-M4A-100 (2026-11-29): TSDoc of `keys.get` and
+      `KeyDetails`.
 - [x] (M1B) a created key is read back; which fields the test device returns
       is recorded — firmware 1.2.2 record, kept as history. 2026-10-09: for
       `AES256` and `SHA2-256` keys created with a description, `get`
       returned only `updated` and `type`; no label and no description, no
       `pubkey` for these symmetric keys.
-- [ ] Live on the local virtual HEM: a key created with a label and a
+- [x] Live on the local virtual HEM: a key created with a label and a
       description is read back with both, its `type` equal to the list
-      entry's; an `ED25519` key returns a 32-byte `pubkey`; the TLS key
-      record (`PKEY,GENERIC_DER`) returns a 33-byte compressed point and no
-      `der`; the TLS certificate record returns `der`; an unknown key id →
-      not-found class.
+      entry's; an `ED25519` key returns a 32-byte `pubkey`; the TLS key record
+      (`PKEY,GENERIC_DER`) returns a 33-byte compressed point and no `der`;
+      the TLS certificate record returns `der`; an unknown key id → not-found
+      class — STEP-M4A-100 (2026-11-29), run 20261129T084519Z, both policy
+      legs: `tests/integration/keys.test.ts` (the TLS key record
+      `ATT,PKEY,GENERIC_DER`, its point starting 0x02 or 0x03; the certificate
+      DER).
 - [ ] (M4B) the same on the physical 1.3.1 device.

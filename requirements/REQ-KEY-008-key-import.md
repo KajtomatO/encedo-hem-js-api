@@ -3,7 +3,7 @@ id: REQ-KEY-008
 title: Import an external public key
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; user decision 2026-10-27 (SECP default mode); user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 5009-5130 import, 5021-5031 key formats, 5033-5040 flags and modes, 5088-5099 400, 5114-5118 409, 11540-11574 request); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-API-019", "REQ-KEY-014"]
 supersedes: null
@@ -53,22 +53,29 @@ Introduced in M2; revised in M4 for firmware 1.3.1 — re-approved: user
 decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The body is `{label, pubkey, type}` plus `descr` when given, and
-      `mode` — the caller's for any type, else `ECDH` for a `SECP*` type
-      and nothing for another type; the scope used is `keymgmt:imp`; the
-      result is the key id — unit-tested over all 14 types.
+- [x] The body is `{label, pubkey, type}` plus `descr` when given, and `mode`
+      — the caller's for any type, else `ECDH` for a `SECP*` type and nothing
+      for another type; the scope used is `keymgmt:imp`; the result is the key
+      id — unit-tested over all 14 types — STEP-M4A-100 (2026-11-29):
+      `tests/unit/keys-update-import-derive.test.ts` (each of the 14 types
+      with a key of its exact length).
 - [x] A symmetric type raises `HemValidationError` — `IMPORTABLE_KEY_TYPES`
       holds the 14 asymmetric types of the reference.
-- [ ] A public key whose length is not the exact length of its type, or a
-      mode outside the three import literals (incl. `HPKE` and
-      `ECDH_RAW`), raises `HemValidationError` with zero `fetch` calls; a
-      2592-byte `MLDSA87` key is sent.
-- [ ] A 409 raises `HemDeviceStateError` whose message names a key already
+- [x] A public key whose length is not the exact length of its type, or a mode
+      outside the three import literals (incl. `HPKE` and `ECDH_RAW`), raises
+      `HemValidationError` with zero `fetch` calls; a 2592-byte `MLDSA87` key
+      is sent — STEP-M4A-100 (2026-11-29): `IMPORT_PUBKEY_BYTES`,
+      `IMPORT_KEY_MODES`; `tests/unit/keys-update-import-derive.test.ts`,
+      `tests/unit/conformance.test.ts`.
+- [x] A 409 raises `HemDeviceStateError` whose message names a key already
       stored among the causes; a 400 raises `HemBadRequestError`; the 1.2.2
-      406 re-message is gone.
-- [ ] The documentation states the exact lengths, the device point checks,
-      the import modes and the 409 duplicate; the migration notes
-      (REQ-API-016) list the narrowed mode type and the 406 → 409 change.
+      406 re-message is gone — STEP-M4A-100 (2026-11-29):
+      `tests/unit/keys-update-import-derive.test.ts`.
+- [x] The documentation states the exact lengths, the device point checks, the
+      import modes and the 409 duplicate; the migration notes (REQ-API-016)
+      list the narrowed mode type and the 406 → 409 change — STEP-M4A-100
+      (2026-11-29): TSDoc of `keys.import` and `ImportKeyParams`; the
+      migration items "Key vocabulary" and "Key import".
 - [x] (M2B) a freshly generated X25519 public key is imported, and a second
       import of it is refused — firmware 1.2.2 record, kept as history.
       Live 2026-10-27 (STEP-M2B-010): imported as type `ECDH,CURVE25519`
@@ -79,11 +86,14 @@ decision 2026-11-29 (standing approval).
       history. Live 2026-10-27 (STEP-M2B-075): listed as `ECDH,SECP256R1`;
       the secret equals the one computed with the same key given raw
       (tests/integration/keys-secp-mode.test.ts).
-- [ ] Live on the local virtual HEM: an X25519 public key is imported and
-      read back unchanged; a second import → 409 `HemDeviceStateError`; an
-      `ED25519` key with `mode: ECDH` is listed `ECDH,ExDSA,ED25519`; a
-      P-256 key imported without `mode` serves as the stored peer of an
-      ECDH; an X25519 key of 32 zero bytes → 400 `HemBadRequestError`; a
-      real ML-KEM-768 public key imports.
+- [x] Live on the local virtual HEM: an X25519 public key is imported and read
+      back unchanged; a second import → 409 `HemDeviceStateError`; an
+      `ED25519` key with `mode: ECDH` is listed `ECDH,ExDSA,ED25519`; a P-256
+      key imported without `mode` serves as the stored peer of an ECDH; an
+      X25519 key of 32 zero bytes → 400 `HemBadRequestError`; a real
+      ML-KEM-768 public key imports — STEP-M4A-100 (2026-11-29), run
+      20261129T084519Z, both policy legs: `tests/integration/keys-m2.test.ts`,
+      `tests/integration/keys-secp-mode.test.ts` (the ML-KEM-768 key from
+      node:crypto).
 - [ ] (M4B) the X25519 duplicate and the P-256 peer cases on the physical
       1.3.1 device.

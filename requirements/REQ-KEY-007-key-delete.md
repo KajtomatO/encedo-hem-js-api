@@ -3,7 +3,7 @@ id: REQ-KEY-007
 title: Delete a key
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point §4; user decision 2026-10-06 (moved from M2A to M1B); user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4650-4728 delete, 4656-4668 record kinds and copies, 4707-4722 statuses, 289-296 TLS required)
 depends_on: ["REQ-AUTH-005", "REQ-NET-003", "REQ-API-002"]
 supersedes: null
@@ -41,17 +41,21 @@ Revised in M4 for firmware 1.3.1 — re-approved: user decision 2026-11-29
 **Acceptance criteria:**
 - [x] The scope used is `keymgmt:del`; a 200 with an empty body resolves the
       call.
-- [ ] A 404 raises the not-found class of REQ-API-002; a 406 raises
-      `HemOperationFailedError` whose message names a storage error.
+- [x] A 404 raises the not-found class of REQ-API-002; a 406 raises
+      `HemOperationFailedError` whose message names a storage error —
+      STEP-M4A-100 (2026-11-29): `tests/unit/keys-delete.test.ts`.
 - [x] A cached `keymgmt:use:<kid>` token for the deleted key is discarded.
-- [ ] The documentation warns that the call deletes system and pairing
-      records too (the list above), that space is reclaimed only by the
-      key-storage reclaim, and states the 404 / 406 meanings.
+- [x] The documentation warns that the call deletes system and pairing records
+      too (the list above), that space is reclaimed only by the key-storage
+      reclaim, and states the 404 / 406 meanings — STEP-M4A-100 (2026-11-29):
+      TSDoc of `keys.delete`.
 - [x] (M1B) a test key is deleted and no longer appears in the list —
       firmware 1.2.2 record, kept as history. 2026-10-09: gone from
       `listAll` after the delete; a second delete of the same key answered
       406 → `HemOperationFailedError`. Every key the run created was
       deleted again.
-- [ ] Live on the local virtual HEM: a test key is deleted and is gone from
-      the listing; a second delete and a get of it → not-found class.
+- [x] Live on the local virtual HEM: a test key is deleted and is gone from
+      the listing; a second delete and a get of it → not-found class —
+      STEP-M4A-100 (2026-11-29), run 20261129T084519Z, both policy legs:
+      `tests/integration/keys.test.ts`.
 - [ ] (M4B) the same on the physical 1.3.1 device.

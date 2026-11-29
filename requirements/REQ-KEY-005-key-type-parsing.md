@@ -3,7 +3,7 @@ id: REQ-KEY-005
 title: Key type presented as flags and algorithm
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 11229-11243 type table, 11264-11280 type string, 11417-11420 type names); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: []
 supersedes: null
@@ -34,25 +34,31 @@ Introduced in M1; revised in M4 for firmware 1.3.1 — re-approved: user
 decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The flags `ATT`, `PKEY`, `ECDH`, `ECDH_RAW`, `ExDSA`, `CERT`, `PQC`
-      and `HPKE`, the 24 type names (incl. `SHA1`) and `GENERIC_DER` are
-      recognised — unit-tested with every flag combination of the
-      [OAS] 11229-11243 table.
+- [x] The flags `ATT`, `PKEY`, `ECDH`, `ECDH_RAW`, `ExDSA`, `CERT`, `PQC` and
+      `HPKE`, the 24 type names (incl. `SHA1`) and `GENERIC_DER` are
+      recognised — unit-tested with every flag combination of the [OAS]
+      11229-11243 table — STEP-M4A-100 (2026-11-29):
+      `tests/unit/key-type.test.ts` (28 type strings of the table and the
+      create flag list).
 - [x] A bare algorithm name parses to that algorithm with no flags.
 - [x] An unknown token does not raise an error; the original string stays
       available.
-- [ ] A type string with an empty name (`PKEY,`) parses to its flags and no
-      algorithm.
-- [ ] The exported flag list has the eight flags; the migration notes
-      (REQ-API-016) list the two new ones.
+- [x] A type string with an empty name (`PKEY,`) parses to its flags and no
+      algorithm — STEP-M4A-100 (2026-11-29): `tests/unit/key-type.test.ts`.
+- [x] The exported flag list has the eight flags; the migration notes
+      (REQ-API-016) list the two new ones — STEP-M4A-100 (2026-11-29):
+      `KEY_FLAGS`; the migration item "Key vocabulary".
 - [x] (M1B) the type strings of every key on the test device parse; any
       token not in the reference is recorded — firmware 1.2.2 record, kept
       as history. 2026-10-09: `ATT,AES128`, `ATT,AES256`,
       `ATT,PKEY,ECDH,CURVE25519`, `ATT,SHA2-256`, `CERT,GENERIC_DER`,
       `ECDH,CURVE25519`, `PKEY,GENERIC_DER` all parsed; no token outside
       the reference.
-- [ ] Live on the local virtual HEM: the type strings of every record the
-      test run creates or finds (incl. the TLS and pairing records) parse
-      with no unknown token.
+- [x] Live on the local virtual HEM: the type strings of every record the test
+      run creates or finds (incl. the TLS and pairing records) parse with no
+      unknown token — STEP-M4A-100 (2026-11-29), run 20261129T084519Z, both
+      policy legs: `tests/integration/keys.test.ts`,
+      `tests/integration/keys-secp-mode.test.ts` (no pairing record exists on
+      the fresh module; the TLS records parse).
 - [ ] (M4B) the same on the physical 1.3.1 device; any token not in the
       [OAS] is recorded.

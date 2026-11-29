@@ -3,7 +3,7 @@ id: REQ-KEY-014
 title: Reserved EXTAID description prefix refused
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 478-483 changes, 4767-4768 create, 4915 update, 5038-5040 import, 5170-5172 derive, 11406-11415 KeymgmtDescr, 11285-11295 pairing descriptions); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-005"]
 supersedes: null
@@ -30,9 +30,16 @@ pattern is not a description: `^EXTAID` stays the way to find pairing
 records (REQ-KEY-003). Introduced in M4.
 
 **Acceptance criteria:**
-- [ ] For each of the four calls a description starting with `EXTAID`
-      raises `HemValidationError` naming `descr`, with zero `fetch` calls.
-- [ ] A description `EXTAI`, one with `EXTAID` at byte 1, and a search
-      pattern `EXTAID` are sent.
-- [ ] Live on the local virtual HEM: a key created with the description
-      `xEXTAID` is listed with it unchanged.
+- [x] For each of the four calls a description starting with `EXTAID` raises
+      `HemValidationError` naming `descr`, with zero `fetch` calls —
+      STEP-M4A-100 (2026-11-29): `validateKeyDescription` /
+      `validateDescription`; `tests/unit/keys-create-get.test.ts`,
+      `tests/unit/keys-update-import-derive.test.ts`,
+      `tests/unit/validate.test.ts`.
+- [x] A description `EXTAI`, one with `EXTAID` at byte 1, and a search pattern
+      `EXTAID` are sent — STEP-M4A-100 (2026-11-29):
+      `tests/unit/keys-create-get.test.ts`,
+      `tests/unit/keys-list-search.test.ts`, `tests/unit/validate.test.ts`.
+- [x] Live on the local virtual HEM: a key created with the description
+      `xEXTAID` is listed with it unchanged — STEP-M4A-100 (2026-11-29), run
+      20261129T084519Z, both policy legs: `tests/integration/keys.test.ts`.

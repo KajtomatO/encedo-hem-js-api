@@ -3,7 +3,7 @@ id: REQ-KEY-004
 title: Paged key listing
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point §3; start_point M1.4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4122-4329 list routes, 4127-4134 record set, 4149-4152 paging, 4205-4234 statuses, 9008-9036 offset / limit, 11332-11361 envelope); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-KEY-005", "REQ-API-006"]
 supersedes: null
@@ -45,27 +45,37 @@ unit-tested only. Introduced in M1; revised in M4 for firmware 1.3.1 —
 re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The scope used is `keymgmt:list`; any offset from 0 to 999999999 and
-      any count from 1 to 15 produce a valid request.
-- [ ] A count outside 1..15, or an offset that is negative, not an integer
-      or above 999999999, raises `HemValidationError` with zero `fetch`
-      calls.
-- [ ] A page contains `offset`, `total`, `listed`, `deleted`, `invalid`
-      (0 when the reply omits it) and the keys, each with `kid`, `type`,
-      `label`, `created`, `updated` and `descr` (bytes) when present.
-- [ ] An iteration helper walks all pages, advancing by `listed`, and stops
-      when `listed` is 0 or `offset + listed` reaches `total` — never
-      merely because a page is short; unit-tested with a page holding
-      unreadable records and with a page of only unreadable records.
-- [ ] The documentation states the record order, which system and pairing
-      records appear, and the meaning of the four counters; no TSDoc says
-      that labels and descriptions are available only here.
+- [x] The scope used is `keymgmt:list`; any offset from 0 to 999999999 and any
+      count from 1 to 15 produce a valid request — STEP-M4A-100 (2026-11-29):
+      `tests/unit/keys-list-search.test.ts`.
+- [x] A count outside 1..15, or an offset that is negative, not an integer or
+      above 999999999, raises `HemValidationError` with zero `fetch` calls —
+      STEP-M4A-100 (2026-11-29): `tests/unit/keys-list-search.test.ts`,
+      `tests/unit/conformance.test.ts`.
+- [x] A page contains `offset`, `total`, `listed`, `deleted`, `invalid` (0
+      when the reply omits it) and the keys, each with `kid`, `type`, `label`,
+      `created`, `updated` and `descr` (bytes) when present — STEP-M4A-100
+      (2026-11-29): `KeyPage.invalid`; `tests/unit/keys-list-search.test.ts`,
+      `tests/unit/conformance.test.ts`.
+- [x] An iteration helper walks all pages, advancing by `listed`, and stops
+      when `listed` is 0 or `offset + listed` reaches `total` — never merely
+      because a page is short; unit-tested with a page holding unreadable
+      records and with a page of only unreadable records — STEP-M4A-100
+      (2026-11-29): `listAll` advances by `listed`;
+      `tests/unit/keys-list-search.test.ts`.
+- [x] The documentation states the record order, which system and pairing
+      records appear, and the meaning of the four counters; no TSDoc says that
+      labels and descriptions are available only here — STEP-M4A-100
+      (2026-11-29): TSDoc of `keys.list`, `keys.listAll`, `KeyPage`.
 - [x] (M1B) all keys of the test device are listed across at least two
       pages — firmware 1.2.2 record, kept as history. 2026-10-09: 16 keys,
       pages of 15 and 1; `listAll` returned all 16, no duplicates. The
       device also reported `deleted: 727` (records marked deleted, skipped
       by the listing).
-- [ ] Live on the local virtual HEM: with more than 15 records, the helper
-      returns every record once, across at least two pages; each reply
-      carries the four counters.
+- [x] Live on the local virtual HEM: with more than 15 records, the helper
+      returns every record once, across at least two pages; each reply carries
+      the four counters — STEP-M4A-100 (2026-11-29), run 20261129T084519Z,
+      both policy legs: `tests/integration/keys.test.ts` (17 records, pages of
+      15 and 2; the search envelope lacks `invalid` on the simulator,
+      difference row D-18).
 - [ ] (M4B) the same on the physical 1.3.1 device.

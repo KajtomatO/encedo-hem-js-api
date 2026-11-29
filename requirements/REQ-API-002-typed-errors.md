@@ -3,7 +3,7 @@ id: REQ-API-002
 title: Typed errors that identify the cause of a failure
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point G14; ARCHITECTURE.md §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 334-358 status table, 434-435 status clean-up, 157-166 busy, 4627-4630, 5114-5118, 6541-6546)
 depends_on: []
 supersedes: null
@@ -85,7 +85,10 @@ decision 2026-11-29 (standing approval).
       (grep recorded at STEP-M4A-270). Partial: the class documentation is
       rewritten and held by `tests/unit/error-docs.node.test.ts`
       (STEP-M4A-020, 2026-11-29); binding TSDoc of keymgmt, crypto, auth and
-      storage still names 406 for those cases until their steps.
+      storage still names 406 for those cases until their steps. STEP-M4A-100
+      (2026-11-29): the TSDoc of `keys.create`, `get`, `delete`, `import`,
+      `list` and `search` states the 1.3.1 meanings; `keys.update` and
+      `keys.derive` follow in STEP-M4A-110 and STEP-M4A-120.
 - [x] (M1B) 401, 403 and 406 are each provoked on the real device and map as
       specified — firmware 1.2.2 record, kept as history; the 1.3.1 checks
       are the two criteria below. 2026-10-09: a wrong passphrase and a
@@ -100,5 +103,9 @@ decision 2026-11-29 (standing approval).
       KID → 404 not-found class ([OAS] 4627-4630); importing the same public
       key twice → 409 `HemDeviceStateError` ([OAS] 5114-5118); unwrap of an
       altered blob → 406 `HemOperationFailedError` ([OAS] 6541-6546).
+      Partial: 401, 403 and 404 in `tests/integration/errors.test.ts`
+      (STEP-M4A-020); the duplicate import 409 in
+      `tests/integration/keys-m2.test.ts` (STEP-M4A-100, 2026-11-29); the
+      unwrap 406 follows in STEP-M4A-150.
 - [ ] (M4B) the same five cases on the physical 1.3.1 device map as
       specified, and each error response is recorded with its status.

@@ -3,7 +3,7 @@ id: REQ-KEY-003
 title: Find keys by description
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4411-4544 search, 4420-4425 pattern, 4435-4442 access, 4450-4454 paging, 4529-4530 404, 11338-11361 envelope, 11422-11452 request); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-KEY-005"]
 supersedes: null
@@ -50,19 +50,26 @@ decision 2026-11-29 (standing approval).
 - [x] The body is `{descr}` plus `offset` and `limit` when given; the scope
       used is `keymgmt:search`; the result is a page with `total` and the
       matching keys.
-- [ ] An empty pattern or one longer than 128 bytes, an offset outside
+- [x] An empty pattern or one longer than 128 bytes, an offset outside
       0..65535 or not an integer, or a limit outside 1..15 raises
-      `HemValidationError` with zero `fetch` calls; a 128-byte pattern and
-      an `EXTAID` pattern are sent.
-- [ ] No match is the device's 200 with an empty page; a 404 is not
-      remapped and raises the not-found class of REQ-API-002 — unit test.
+      `HemValidationError` with zero `fetch` calls; a 128-byte pattern and an
+      `EXTAID` pattern are sent — STEP-M4A-100 (2026-11-29):
+      `validateSearchPattern`; `tests/unit/keys-list-search.test.ts`,
+      `tests/unit/validate.test.ts`, `tests/unit/conformance.test.ts`.
+- [x] No match is the device's 200 with an empty page; a 404 is not remapped
+      and raises the not-found class of REQ-API-002 — unit test — STEP-M4A-100
+      (2026-11-29): the 404 remap removed;
+      `tests/unit/keys-list-search.test.ts`.
 - [x] A helper returns the keys whose description equals given bytes
       exactly, by searching with a prefix and comparing the results.
-- [ ] The helper stops only on a page with no entries or when the offset
-      reaches `total`, never merely because a page is short.
-- [ ] The documentation states the pattern limits, that `total` is the
-      storage size, that a 404 is an error, and that the anonymous search
-      is not used.
+- [x] The helper stops only on a page with no entries or when the offset
+      reaches `total`, never merely because a page is short — STEP-M4A-100
+      (2026-11-29): `findByDescription` advances by `listed`;
+      `tests/unit/keys-list-search.test.ts`.
+- [x] The documentation states the pattern limits, that `total` is the storage
+      size, that a 404 is an error, and that the anonymous search is not used
+      — STEP-M4A-100 (2026-11-29): TSDoc of `keys.search`, `SearchKeysParams`,
+      `KeyPage.total`.
 - [x] (M1B) a key created with a description is found again by it —
       firmware 1.2.2 record, kept as history. 2026-10-09:
       `findByDescription` returned exactly that key.
@@ -75,9 +82,10 @@ decision 2026-11-29 (standing approval).
       `e2` = `^4g==`). The device compares decoded bytes; risk 10 does not
       hold (quirk 8 corrected). Also: a search with no match answers an
       empty list with `total` = the repository's record count (16), not 0.
-- [ ] Live on the local virtual HEM: a key created with a 128-byte
-      description is found by a prefix, a suffix and a substring pattern
-      and by `findByDescription`; a pattern that matches nothing gives an
-      empty page whose `total` is the record count.
+- [x] Live on the local virtual HEM: a key created with a 128-byte description
+      is found by a prefix, a suffix and a substring pattern and by
+      `findByDescription`; a pattern that matches nothing gives an empty page
+      whose `total` is the record count — STEP-M4A-100 (2026-11-29), run
+      20261129T084519Z, both policy legs: `tests/integration/keys.test.ts`.
 - [ ] (M4B) the same on the physical 1.3.1 device, including an unaligned
       substring pattern.

@@ -202,6 +202,29 @@ cancelled: null
   check the nonce length (the device refuses a nonce that is not 32 bytes
   with 400). `hmacSha256` now zeroes its copy of the key (login proofs
   included); nothing to decide.
+- STEP-M4A-100: three new public constants, frozen with 1.0.0:
+  `HPKE_KEY_TYPES` (the eight types create accepts `HPKE` for; derive uses
+  the same list, its derivable subset), `IMPORT_KEY_MODES` / `ImportKeyMode`
+  (the three import literals; `ImportKeyParams.mode` is retyped to it) and
+  `IMPORT_PUBKEY_BYTES` (the exact public-key length per importable type,
+  checked before sending — the C SDK only caps at 2592 bytes). The list and
+  search offset caps (999 999 999, 65 535) stay internal. The alternative
+  is fewer exports (only the type aliases) or no local length check.
+- STEP-M4A-100: `KeyDetails.type` stays optional (only `updated` is
+  required, REQ-KEY-002) although firmware 1.3.1 always sends it; the C SDK
+  requires it. `keys.get` and `keys.delete` re-message a 406 as a storage
+  error, `keys.import` a 400 as a refused public key and a 409 as "already
+  stored, storage full, or busy / not initialised" (class and status
+  unchanged). An empty `mode: ''` is refused locally although the device
+  ignores it (OAS 11494-11496).
+- STEP-M4A-100: `keys.derive` already takes the six create modes (the
+  shared `KeyMode`) with the `HPKE` type check, and refuses an `EXTAID`
+  description; `DERIVABLE_KEY_TYPES` is still without `SHA1` (STEP-M4A-120
+  owns the derive redesign). `keys.update` refuses an `EXTAID` description
+  already (REQ-KEY-014); its field-by-field semantics stay STEP-M4A-110.
+- STEP-M4A-100: the simulator leaves `invalid` out of the search envelope
+  (difference row D-18); the library reads `invalid` as optional (0), as
+  REQ-KEY-004 says, so this is a simulator finding only.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

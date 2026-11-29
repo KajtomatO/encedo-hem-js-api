@@ -3,7 +3,7 @@ id: REQ-KEY-001
 title: Generate a key on the device
 status: needs-reverify
 priority: must
-revision: 7
+revision: 8
 source: start_point §3; user decision 2026-10-27 (SECP default mode); user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4730-4881 create, 4742-4761 flags per type, 4762-4765 ECDH_RAW, 4773-4785 check order and storage, 11417-11420 type names, 11475-11507 request); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-019", "REQ-KEY-014"]
 supersedes: null
@@ -62,23 +62,30 @@ Introduced in M1; revised in M4 for firmware 1.3.1 — re-approved: user
 decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The body is `{label, type}` plus `descr` (base64) when given, and
-      `mode` — the caller's for any type, else `ECDH` for a `SECP*` type
-      and nothing for another type; the scope used is `keymgmt:gen`; the
-      result is the key id — unit-tested over all 24 types and the six
-      modes.
-- [ ] A type outside the 24, a mode outside the six literals, or `HPKE`
-      with a type outside the eight HPKE types raises `HemValidationError`
-      with zero `fetch` calls.
-- [ ] Label and description limits are enforced per REQ-API-005 (64 characters /
-      128 bytes).
-- [ ] The documentation states the flags each type gets for each mode
-      ([OAS] 4742-4761), the `SECP*` default `ECDH` supplied by the library,
-      that `SHA1` serves only the OTP operation, and that a full user part
-      of the key storage is a 409 `HemDeviceStateError` — TSDoc of
-      `keys.create`, `CreateKeyParams.mode`, README.
-- [ ] The exported mode list has the six literals of create; the migration
-      notes (REQ-API-016) list the grown type and mode lists.
+- [x] The body is `{label, type}` plus `descr` (base64) when given, and `mode`
+      — the caller's for any type, else `ECDH` for a `SECP*` type and nothing
+      for another type; the scope used is `keymgmt:gen`; the result is the key
+      id — unit-tested over all 24 types and the six modes — STEP-M4A-100
+      (2026-11-29): `tests/unit/keys-create-get.test.ts` (the 24 types × the
+      six modes, HPKE only for the eight HPKE types: 128 bodies).
+- [x] A type outside the 24, a mode outside the six literals, or `HPKE` with a
+      type outside the eight HPKE types raises `HemValidationError` with zero
+      `fetch` calls — STEP-M4A-100 (2026-11-29): `HPKE_KEY_TYPES`; the 16
+      other types refused with mode HPKE,
+      `tests/unit/keys-create-get.test.ts`.
+- [x] Label and description limits are enforced per REQ-API-005 (64 characters
+      / 128 bytes) — STEP-M4A-100 (2026-11-29):
+      `tests/unit/keys-create-get.test.ts`, the limits table of
+      `tests/unit/conformance.test.ts`.
+- [x] The documentation states the flags each type gets for each mode ([OAS]
+      4742-4761), the `SECP*` default `ECDH` supplied by the library, that
+      `SHA1` serves only the OTP operation, and that a full user part of the
+      key storage is a 409 `HemDeviceStateError` — TSDoc of `keys.create`,
+      `CreateKeyParams.mode`, README — STEP-M4A-100 (2026-11-29).
+- [x] The exported mode list has the six literals of create; the migration
+      notes (REQ-API-016) list the grown type and mode lists — STEP-M4A-100
+      (2026-11-29): `KEY_MODES`; the migration item "Key vocabulary" in
+      `docs/MIGRATION-1.0.md`.
 - [x] (M1B) an `AES256` key and a `SHA2-256` key are created on the test
       device and appear in the list — firmware 1.2.2 record, kept as
       history. 2026-10-09: listed with the types `ATT,AES256` and
@@ -89,11 +96,15 @@ decision 2026-11-29 (standing approval).
       `ATT,PKEY,ECDH,SECP256R1`, 32-byte secret against a local P-256 peer;
       with `mode: ExDSA` the key is `ATT,PKEY,ExDSA,SECP256R1`
       (tests/integration/keys-secp-mode.test.ts).
-- [ ] Live on the local virtual HEM: each of the 24 types is created and
+- [x] Live on the local virtual HEM: each of the 24 types is created and
       listed; a `SECP256R1` key without `mode` is listed
       `ATT,PKEY,ECDH,SECP256R1`; `mode: ECDH_RAW` gives
       `ATT,PKEY,ECDH,ECDH_RAW,SECP256R1`; a `CURVE25519` key with `HPKE` is
       `ATT,PKEY,HPKE,CURVE25519`; a `SHA1` key is `ATT,SHA1`; every key is
-      deleted again.
+      deleted again — STEP-M4A-100 (2026-11-29), run 20261129T084519Z, both
+      policy legs: `tests/integration/keys-secp-mode.test.ts` (the 24 types
+      with the flags of [OAS] 4742-4761; a device create without `mode` is
+      `ATT,PKEY,SECP256R1`; the `ECDH_RAW` key returns its raw secret on both
+      legs).
 - [ ] (M4B) the `SECP256R1` cases (no mode, `ECDH_RAW`) and the `SHA1` key
       on the physical 1.3.1 device give the same flags.
