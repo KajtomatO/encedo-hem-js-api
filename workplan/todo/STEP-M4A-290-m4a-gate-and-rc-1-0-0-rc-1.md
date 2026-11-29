@@ -623,6 +623,21 @@ cancelled: null
   `tests/disposable/30-reboot.test.ts` (before the upgrade files), so the
   run order is reboot, …, upgrade, USB mode, shutdown rather than the
   step notes' upgrade, USB mode, reboot, shutdown; shutdown is still last.
+- STEP-M4A-250 (finalisation, review fix): `system.checkDashboard`
+  discards a 200 or 406 that comes on its first request, before any 201 or
+  202, once, as the leftover of an earlier check that timed out or was
+  aborted (the device reports a result once, on the next call, and an
+  upload does not change that state, OAS 3312-3316, 3609-3610); the next
+  request then starts a check of the archive staged now. A task still
+  running (202) from such a check cannot be told apart from a new one: the
+  TSDoc and migration notes say to let it finish before uploading again.
+  `checkFirmware` keeps a first-request result (its 406 is sticky until the
+  next upload, OAS 3184). Alternative: only document the leftover.
+- STEP-M4A-250 (finalisation, review fix): REQ-TEST-004 box 6 (the location
+  check) is still not ticked, for the same reason as above: the check also
+  allows `scripts/m3b-cycle.mjs` (provision, wipe, reboot), which waits on
+  the user's decision (STEP-M4A-050). The new `60-upgrade` and `70-usbmode`
+  files are under `tests/disposable/`; a partial note is in the REQ.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
