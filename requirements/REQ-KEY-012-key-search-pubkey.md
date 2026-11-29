@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-012
 title: Key search returning public keys on request
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; virtual HEM policy matrix 0x0 / 0x7); ref/api/hem-api-1.3.1.yaml (OAS 4456-4460 public keys, 11467-11473 return_pubkey, 380-384 device policy, 11296-11308 pubkey formats); https://github.com/KajtomatO/encedo-hem-c-api

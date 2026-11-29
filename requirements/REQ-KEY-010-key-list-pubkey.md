@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-010
 title: Key listing with public keys
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; bind every non-DIAG 1.3.1 operation; virtual HEM policy matrix 0x0 / 0x7); ref/api/hem-api-1.3.1.yaml (OAS 4331-4409 list with public keys, 380-384 device policy, 11296-11308 pubkey formats, 403-404 changes); https://github.com/KajtomatO/encedo-hem-c-api

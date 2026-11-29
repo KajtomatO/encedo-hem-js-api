@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-011
 title: Key search filtered by type and usage flags
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; bind every non-DIAG 1.3.1 operation); ref/api/hem-api-1.3.1.yaml (OAS 4427-4433 filters, 4509-4517 400, 11453-11466 request fields, 11417-11420 type names); https://github.com/KajtomatO/encedo-hem-c-api

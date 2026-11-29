@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-013
 title: Stored record returned by key create and key derive
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; bind every non-DIAG 1.3.1 operation); ref/api/hem-api-1.3.1.yaml (OAS 4823-4838 create reply, 5225-5239 derive reply, 11388-11395 KeymgmtCreateReply, 11504-11507 and 11637-11640 return_pubkey); https://github.com/KajtomatO/encedo-hem-c-api
