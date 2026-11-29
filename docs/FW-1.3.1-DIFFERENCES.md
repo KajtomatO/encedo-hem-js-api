@@ -76,7 +76,8 @@ documentation and not yet exercised by a test, with the step that will.
 
 ### Run of STEP-M4A-230 — 2026-11-29
 
-`npm run live:local -- --policy both` (run `20261129T194508Z`), the same pin
+`npm run live:local -- --policy both` (run `20261129T194508Z`, repeated as
+`20261129T202103Z` after the review fixes, same counts and findings), the same pin
 `f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
 `manager/sdk` `612d14c`): both legs passed — integration 24 files, 166
 tests, disposable 9 files, 38 tests passed and 2 skipped (D-25, D-27); leak
@@ -88,8 +89,9 @@ attestation token against OAS 2690-2890, 10745-11131; new row D-29:
   segments starting with the sent nonce, the SKID of the nonce-less token,
   SIG 64 bytes that verifies as raw `r || s` over SHA-256 of
   `<nonce>.<SKID>.<TS>` with the key of `crt`.
-- Device-only token (after a key listing: its `keymgmt:list` token reused,
-  one login proof): `alg` ES256, `typ` `encedo-attest+jwt`, header `kid` the
+- Device-only token (after a key read: its `keymgmt:use:<kid>` token sent
+  as is, one login proof; in the first run the seed was a key listing's
+  `keymgmt:list` token, which could not tell the any-token rule apart): `alg` ES256, `typ` `encedo-attest+jwt`, header `kid` the
   SHA-1 of the `jwk` point; `iss` `https://attest.encedo.com`, `aud` and
   `nonce` echoed, `exp` − `iat` = 300; the ES256 signature verifies with the
   header key; `device.policy` the leg's policy (`[]`, then the three names);

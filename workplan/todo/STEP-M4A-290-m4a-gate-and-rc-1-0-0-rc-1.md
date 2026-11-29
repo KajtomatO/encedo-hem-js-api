@@ -563,6 +563,11 @@ cancelled: null
   `MAX_ATTESTATION_AUD_LENGTH`, `MAX_ATTESTATION_EPH_PUB_BYTES`,
   `ATTESTATION_KEM_CIPHERTEXT_BYTES`, `ATTESTATION_HPKE_ENC_BYTES` and the
   `Attestation*` types.
+- STEP-M4A-230 (finalisation): a unit timing flake, not fixed (outside the
+  step): `tests/unit/scope-sets.test.ts` "overlapping sets" failed once in a
+  full `npm run check` under load (the two concurrent acquisitions'
+  logins recorded in the other order), green in 5 of 5 isolated runs and in
+  the next full run. Whether to make the test order-independent is open.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

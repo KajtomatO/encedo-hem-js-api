@@ -55,6 +55,7 @@ Introduced in M4.
       tokens that start with the sent nonce and have four segments. —
       STEP-M4A-230 (2026-11-29): `tests/integration/attestation-token.test.ts`
       (178 / 221 characters, the SKID of the nonce-less token, SIG 64 bytes
-      verifying with the key of `crt`), run 20261129T194508Z, hem-playground f475f49, both policy legs.
+      verifying with the key of `crt`, `crt` required by the test), runs 20261129T194508Z and
+      20261129T202103Z (after the review fixes), hem-playground f475f49, both policy legs.
 - [ ] (M4B) on the physical unit a nonce-bound token is returned; its
       signature verifies with the public key of the returned `crt`.

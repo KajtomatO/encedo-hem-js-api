@@ -85,7 +85,8 @@ attestation key; a signing failure is 500 with the bare tag `atecc_6`
       `tests/integration/attestation-token.test.ts` (the ES256 signature
       verifies with the header `jwk`; the device policy is the leg's; the
       ECDH and KEM `mac` and the HPKE `export` recomputed by the test match),
-      run 20261129T194508Z, hem-playground f475f49, both policy legs; `assurance` `hard` on the virtual HEM is D-29 of
+      runs 20261129T194508Z and 20261129T202103Z (after the review fixes),
+      hem-playground f475f49, both policy legs; `assurance` `hard` on the virtual HEM is D-29 of
       docs/FW-1.3.1-DIFFERENCES.md.
 - [ ] (M4B) on the physical unit a device-only token and a token with a key
       proof are returned; `device.assurance` and the header key are
