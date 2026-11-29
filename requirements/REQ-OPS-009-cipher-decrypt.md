@@ -3,7 +3,7 @@ id: REQ-OPS-009
 title: AES and ChaCha20-Poly1305 decryption
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 440, 6144-6291, 6151-6156, 6236-6270, 12084-12149); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-008", "REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -39,25 +39,29 @@ approval).
 - [x] The body is `{kid, msg, alg}` plus `iv`, `tag` and `aad` as the mode
       requires; the scope used is `keymgmt:use:<kid>`; the result is the
       plaintext as bytes — `crypto.decrypt`, STEP-M2A-030 (2026-10-27).
-- [ ] An IV that is missing or of the wrong length for the mode (CBC 16,
+- [x] An IV that is missing or of the wrong length for the mode (CBC 16,
       GCM 12 or 16, ChaCha20-Poly1305 12 bytes); a tag that is not 16 bytes
       or is missing for GCM or ChaCha20-Poly1305; a tag or AAD with CBC; an
       empty AAD or one longer than 256 bytes; a CBC ciphertext that is not a
       multiple of 16 bytes; or an algorithm outside REQ-OPS-008's list
       raises `HemValidationError` with zero `fetch` calls (rewritten
-      2026-11-29 from the 0.2.1 rule "IV and tag exactly 16 bytes").
+      2026-11-29 from the 0.2.1 rule "IV and tag exactly 16 bytes"). —
+      STEP-M4A-150 (2026-11-29): `tests/unit/crypto-cipher.test.ts`,
+      `tests/unit/conformance.test.ts`.
 - [x] A 406 (decryption or authentication failure) raises
       `HemOperationFailedError`.
-- [ ] A 404 raises the not-found class; the TSDoc states that CBC is not
+- [x] A 404 raises the not-found class; the TSDoc states that CBC is not
       authenticated and that agreed-key ciphertexts of firmware 1.2.2 do not
-      decrypt on 1.3.1.
+      decrypt on 1.3.1. — STEP-M4A-150 (2026-11-29): `tests/unit/crypto-cipher.test.ts`,
+      `tests/unit/cipher-docs.node.test.ts`.
 - [x] (M2B) the outputs of REQ-OPS-008 decrypt on the test device to the
       original message; a GCM message with an altered tag fails — firmware
       1.2.2 record, kept as history. Live 2026-10-27 (STEP-M2B-030): all
       three modes round-trip; an altered tag and a different AAD both → 406.
-- [ ] Live on the local virtual HEM: the CBC, GCM and ChaCha20-Poly1305
+- [x] Live on the local virtual HEM: the CBC, GCM and ChaCha20-Poly1305
       outputs of REQ-OPS-008 decrypt to the original message; for GCM and
       ChaCha20-Poly1305 an altered tag and a different AAD raise
-      `HemOperationFailedError`.
+      `HemOperationFailedError`. — STEP-M4A-150 (2026-11-29), run 20261129T115101Z, both policy legs: all as stated (406);
+      `tests/integration/cipher.test.ts`.
 - [ ] (M4B) the three round trips and the altered GCM tag on the physical
       1.3.1 device.

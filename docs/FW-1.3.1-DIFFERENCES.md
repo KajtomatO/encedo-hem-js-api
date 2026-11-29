@@ -272,3 +272,32 @@ hash against OAS 5295-5435; no difference from the reference:
 - Not exercised: the simulator's verify does not refuse `Ed25519ctx`
   without a context (seen in the simulator source, not run; OAS
   5950-5951 says 400) — the library refuses it before sending.
+
+### Run of STEP-M4A-150 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T115101Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 19 files, 112 tests
+passed (no todo left), disposable 5 files, 14 tests; leak check clean.
+Encrypt, decrypt, wrap and unwrap against OAS 5988-6574, 11662-11722,
+12023-12248; no difference from the reference:
+
+- Ciphers with a stored `AES256` key (OAS 5993-5999): CBC 47 → 48 B with a
+  16 B IV and no tag; GCM 47 → 47 B with a 12 B IV and a 16 B tag;
+  ChaCha20-Poly1305 47 → 47 B with a 12 B nonce and a 16 B tag; all three
+  decrypt back; two GCM encryptions differ. An altered tag or other AAD is
+  406 for GCM and ChaCha20-Poly1305. `AES128-GCM` on the `AES256` key,
+  `AES256-CBC` and ChaCha20-Poly1305 on an `AES128` key are 400
+  (OAS 6000-6004).
+- Wrap and unwrap (OAS 497-499, 12151-12248): 32 → 40 B and back; one
+  flipped bit 406; an `AES128` key without `alg` 400, with `alg: 'AES128'`
+  16 → 24 B and back; 2048 → 2056 B and back; an unknown KID 404.
+- Agreed-key mode with a device X25519 key and a local peer
+  (OAS 6008-6009, 6313-6314): `AES256-GCM` made with `hkdf_ctx` and
+  `hkdf_salt` decrypts locally under HKDF-SHA512 with
+  `encedo-encrypt:v1:aes256-gcm:`, and on the device; another salt, another
+  context or none at all is 406. ChaCha20-Poly1305 round-trips on the
+  device. `AES256` wrap output unwraps locally with Web Crypto AES-KW under
+  the KEK derived with `encedo-wrap:v1:aes256:`, and on the device; another
+  context is 406. The HMAC in this mode equals the local HMAC-SHA256 with
+  the raw secret, on both legs (the policy does not matter here).

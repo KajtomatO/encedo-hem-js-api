@@ -3,7 +3,7 @@ id: REQ-API-005
 title: Inputs validated against the documented hard limits before sending
 status: needs-reverify
 priority: must
-revision: 9
+revision: 10
 source: start_point G17; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 104-106 request limits, 377-378 KIDs, 11397-11415 label and description, 5391, 5819, 6091, 6239, 6384, 6524 message sizes); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -39,13 +39,18 @@ measured is REQ-API-020. Introduced in M1; revised in M4 for firmware 1.3.1
 — re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] Each violation of the statement raises `HemValidationError` naming the
-      offending parameter, with zero `fetch` calls.
-- [ ] Boundary values are accepted: a 64-character label, a 128-byte
+- [x] Each violation of the statement raises `HemValidationError` naming the
+      offending parameter, with zero `fetch` calls. — STEP-M4A-150
+      (2026-11-29): `tests/unit/conformance.test.ts` (documented limits,
+      the 2065-byte decrypt and 2072-byte unwrap ciphertext included),
+      `tests/unit/crypto-cipher.test.ts`, `tests/unit/crypto.test.ts`.
+- [x] Boundary values are accepted: a 64-character label, a 128-byte
       description, a 2048-byte message, a 2064-byte decrypt / unwrap
       ciphertext, a 7300-byte body, a body with 128 structural tokens, a
-      body nested 8 levels; one more of each is refused. (Boxes 1-2 wait
-      for the 2064-byte ciphertext: STEP-M4A-150.)
+      body nested 8 levels; one more of each is refused. — STEP-M4A-150
+      (2026-11-29): `tests/unit/conformance.test.ts` (decrypt 2064 sent,
+      2065 refused; unwrap 2064 sent, 2072 refused), with the earlier
+      vectors of STEP-M4A-040 and STEP-M4A-100.
 - [x] A key id given in upper-case hex is accepted and sent in lower case.
 - [x] An empty message is rejected for operations where the reference
       requires one.

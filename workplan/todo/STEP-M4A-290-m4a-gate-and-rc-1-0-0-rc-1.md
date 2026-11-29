@@ -283,6 +283,31 @@ cancelled: null
   unwrap) — the shared `pubkey` schema — not only HMAC; `crypto.ecdh`
   keeps its own check for STEP-M4A-160. `crypto.hmac` keeps 406
   `HemOperationFailedError` for a missing key (OAS 5348-5351), no re-map.
+- STEP-M4A-150: the 0.2.1 agreed-key `ctx` is removed from the types and,
+  when it still reaches the library at run time (plain JavaScript, a
+  widened type), refused with `HemValidationError` (parameter `ctx`)
+  instead of being dropped — the device ignores unknown fields
+  (OAS 85-86), so dropping it would derive another key silently. The
+  `HmacParams` / `HmacVerifyParams` placeholders are `hkdfCtx?: undefined`
+  and `hkdfSalt?: undefined`. The `encedo-` prefix is checked on `hkdfCtx`
+  only (OAS 385-387 reserves the context, not the salt).
+- STEP-M4A-150: `EncryptResult.iv` and `DecryptParams.iv` are typed
+  required (every 1.3.1 mode has an IV, OAS 12062-12115); the alternative
+  was to keep them optional and refuse a missing IV at run time only.
+  `CIPHER_ALGORITHMS` follows the contract's order (`CryptoCipherAlg`,
+  OAS 11694-11709), not the 0.2.1 grouping by key size; `CipherMode` is
+  `'CBC' | 'GCM' | 'CHACHA20-POLY1305'`. A `tag` in a CBC encrypt reply is
+  dropped (decrypt refuses a CBC tag). New exports `MAX_AAD_BYTES` (256)
+  and `MAX_HKDF_SALT_BYTES` (128); the 2064-byte ciphertext cap and the
+  per-mode IV / tag sizes stay internal (`MAX_MESSAGE_BYTES` is not
+  exported either); `AES_BLOCK_BYTES` keeps its value, its TSDoc no longer
+  calls it the GCM IV size. Decrypt and unwrap are marked `sensitive`
+  (REQ-API-009: errors never carry the reply body); REQ-API-009 box 4
+  stays open for the other secret-returning operations of later steps.
+- STEP-M4A-150: the four `itLater` live tests of this step are real tests
+  again: the ECB one became the ChaCha20-Poly1305 round trip (plus a
+  local refusal of `AES256-ECB`), the agreed-key one is split into the
+  GCM, ChaCha20-Poly1305 and wrap tests that REQ-OPS-015 names.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

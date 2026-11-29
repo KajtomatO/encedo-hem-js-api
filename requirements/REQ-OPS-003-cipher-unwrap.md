@@ -3,7 +3,7 @@ id: REQ-OPS-003
 title: AES key unwrap
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 497-501, 6435-6573, 6521-6553, 12200-12248); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -33,10 +33,11 @@ user decision 2026-11-29 (standing approval).
 **Acceptance criteria:**
 - [x] The body is `{kid, msg}` plus `alg` and `iv` when given; the scope
       used is `keymgmt:use:<kid>`; the result is the unwrapped bytes.
-- [ ] Input that is not a multiple of 8 bytes, shorter than 24 bytes or
+- [x] Input that is not a multiple of 8 bytes, shorter than 24 bytes or
       longer than 2064 bytes, or an `iv` that is not 8 bytes, raises
       `HemValidationError` with zero `fetch` calls (rewritten 2026-11-29:
-      the 0.2.1 check covered the multiple of 8 only).
+      the 0.2.1 check covered the multiple of 8 only). — STEP-M4A-150 (2026-11-29):
+      `tests/unit/crypto.test.ts`, `tests/unit/conformance.test.ts`.
 - [x] A 406 (integrity check failed or wrong key, `alg`, `iv` or HKDF
       inputs) raises `HemOperationFailedError`, and a 404 (unknown key) the
       not-found class (rewritten 2026-11-29: on 1.2.2 a missing key was
@@ -45,8 +46,10 @@ user decision 2026-11-29 (standing approval).
       the original 32 bytes; unwrapping altered input fails — firmware 1.2.2
       record, kept as history. 2026-10-09: round trip exact; one flipped
       bit → 406, `HemOperationFailedError`.
-- [ ] Live on the local virtual HEM: unwrapping REQ-OPS-002's output returns
+- [x] Live on the local virtual HEM: unwrapping REQ-OPS-002's output returns
       the original 32 bytes; one flipped bit raises
       `HemOperationFailedError`; a 2048-byte input wraps to 2056 bytes and
-      unwraps back; an unknown KID raises the not-found class.
+      unwraps back; an unknown KID raises the not-found class. — STEP-M4A-150 (2026-11-29), run 20261129T115101Z, both policy legs:
+      all four as stated (flipped bit 406, unknown KID 404);
+      `tests/integration/crypto.test.ts`.
 - [ ] (M4B) the round trip and the flipped bit on the physical 1.3.1 device.

@@ -3,7 +3,7 @@ id: REQ-OPS-015
 title: ECDH-agreed keys for HMAC, cipher and wrap
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point M2.1; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 85-86, 385-387, 497-501, 5306-5317, 6000-6012, 6305-6316, 11642-11679, 11724-11749); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-001", "REQ-OPS-002", "REQ-OPS-003", "REQ-OPS-005", "REQ-OPS-008", "REQ-OPS-009", "REQ-API-019"]
 supersedes: null
@@ -54,17 +54,18 @@ values are refused (REQ-API-019). Introduced in M2; revised in M4 for
 firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] HMAC hash and verify, encrypt, decrypt, wrap and unwrap each accept a
+- [x] HMAC hash and verify, encrypt, decrypt, wrap and unwrap each accept a
       peer and send it as `ext_kid` or `pubkey`; cipher and wrap send
       `hkdfCtx` as `hkdf_ctx` and `hkdfSalt` as `hkdf_salt`, and no request
       body contains a `ctx` field in these modes (rewritten 2026-11-29 from
-      the 0.2.1 `ctx`).
-- [ ] Giving both peer forms; HMAC in this mode without `alg`; an `hkdfCtx`
+      the 0.2.1 `ctx`). — STEP-M4A-150 (2026-11-29): `tests/unit/crypto-ecdh.test.ts`.
+- [x] Giving both peer forms; HMAC in this mode without `alg`; an `hkdfCtx`
       or `hkdfSalt` that is empty or longer than 128 bytes; an `hkdfCtx`
       that begins with the bytes of `encedo-`; a context or salt without a
       peer; a context or salt on HMAC; and `alg` on HMAC with a stored key
       each raise `HemValidationError` with zero `fetch` calls (rewritten
-      2026-11-29 from the 64-byte `ctx` rule).
+      2026-11-29 from the 64-byte `ctx` rule). — STEP-M4A-150 (2026-11-29):
+      `tests/unit/crypto-ecdh.test.ts`, `tests/unit/conformance.test.ts`.
 - [x] The token scope remains `keymgmt:use:<kid>` of the primary key —
       tested per operation with a peer key id that differs from `kid`.
 - [x] (M2B) on the test device, encrypt with an agreed key followed by
@@ -77,7 +78,7 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
       Live 2026-10-27: HMAC-SHA256 with the raw X25519 secret as the key,
       byte for byte; the device also verifies the locally computed MAC as
       `true`.
-- [ ] Live on the local virtual HEM, with a device X25519 key of mode `ECDH`
+- [x] Live on the local virtual HEM, with a device X25519 key of mode `ECDH`
       and a locally generated peer: `AES256-GCM` output made with `hkdfCtx`
       and `hkdfSalt` decrypts locally with Web Crypto under the key derived
       locally (HKDF-SHA512 over the locally computed secret, label
@@ -85,9 +86,12 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
       with Web Crypto AES-KW under the KEK derived with
       `encedo-wrap:v1:aes256:`; ChaCha20-Poly1305 round-trips on the device;
       decrypting with another `hkdfSalt` or `hkdfCtx` raises
-      `HemOperationFailedError`.
-- [ ] Live on the local virtual HEM: the HMAC in this mode equals
+      `HemOperationFailedError`. — STEP-M4A-150 (2026-11-29), run 20261129T115101Z, both policy legs: all as stated (also without
+      the HKDF inputs 406, and unwrap with another `hkdfCtx` 406);
+      `tests/integration/ecdh.test.ts`.
+- [x] Live on the local virtual HEM: the HMAC in this mode equals
       HMAC-SHA256 computed locally with the raw secret as the key, and the
-      device verifies the locally computed MAC as `true`.
+      device verifies the locally computed MAC as `true`. — STEP-M4A-150 (2026-11-29), run 20261129T115101Z, both policy legs:
+      `tests/integration/ecdh.test.ts`.
 - [ ] (M4B) the local GCM derivation check and the HMAC equality on the
       physical 1.3.1 device.

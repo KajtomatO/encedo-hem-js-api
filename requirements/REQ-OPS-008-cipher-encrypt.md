@@ -3,7 +3,7 @@ id: REQ-OPS-008
 title: AES and ChaCha20-Poly1305 encryption
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 440, 497-499, 5988-6142, 6000-6004, 6088-6121, 11694-11709, 12023-12082); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -46,21 +46,27 @@ REQ-OPS-015. Introduced in M2; revised in M4 for firmware 1.3.1 —
 re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The body is `{kid, msg, alg}` plus `aad` for GCM and
+- [x] The body is `{kid, msg, alg}` plus `aad` for GCM and
       ChaCha20-Poly1305 when given; the scope used is `keymgmt:use:<kid>`
-      (rewritten 2026-11-29: AAD was GCM-only).
-- [ ] `CIPHER_ALGORITHMS` is exactly the seven names above; an `AES*-ECB`
+      (rewritten 2026-11-29: AAD was GCM-only). — STEP-M4A-150 (2026-11-29):
+      `tests/unit/crypto-cipher.test.ts`.
+- [x] `CIPHER_ALGORITHMS` is exactly the seven names above; an `AES*-ECB`
       name or another unknown algorithm, an empty AAD or one longer than
       256 bytes, or AAD with CBC raises `HemValidationError` with zero
-      `fetch` calls (rewritten 2026-11-29 from the 0.2.1 list with ECB).
-- [ ] The result contains the ciphertext, the IV and, for GCM and
+      `fetch` calls (rewritten 2026-11-29 from the 0.2.1 list with ECB). —
+      STEP-M4A-150 (2026-11-29): `tests/unit/crypto-cipher.test.ts`,
+      `tests/unit/conformance.test.ts`.
+- [x] The result contains the ciphertext, the IV and, for GCM and
       ChaCha20-Poly1305, the tag, all as bytes; a reply whose IV is not
       16 bytes (CBC) or 12 bytes (GCM, ChaCha20-Poly1305), or whose tag is
       missing or not 16 bytes where the mode has one, raises
-      `HemProtocolError` (rewritten 2026-11-29 from the 1.2.2 shape).
-- [ ] A 400 raises `HemBadRequestError`, a 404 the not-found class and a 406
+      `HemProtocolError` (rewritten 2026-11-29 from the 1.2.2 shape). —
+      STEP-M4A-150 (2026-11-29): `tests/unit/crypto-cipher.test.ts`.
+- [x] A 400 raises `HemBadRequestError`, a 404 the not-found class and a 406
       `HemOperationFailedError`; the TSDoc states the key-size rule (an
       `AES256` key for ChaCha20-Poly1305) and that CBC is not authenticated.
+      — STEP-M4A-150 (2026-11-29): `tests/unit/crypto-cipher.test.ts`,
+      `tests/unit/cipher-docs.node.test.ts`.
 - [x] (M2B) each of the three modes is run on the test device with an
       `AES256` key; the IV and tag lengths are recorded — firmware 1.2.2
       record, kept as history. Live 2026-10-27 (STEP-M2B-030): ECB 32 → 32
@@ -68,9 +74,12 @@ re-approved: user decision 2026-11-29 (standing approval).
       16-byte IV; GCM 47 → 47 bytes, 16-byte IV and 16-byte tag; two GCM
       encryptions of one message got different IVs. An `AES256-*` algorithm
       on an `AES128` key → 406.
-- [ ] Live on the local virtual HEM with an `AES256` key: CBC 47 → 48 bytes
+- [x] Live on the local virtual HEM with an `AES256` key: CBC 47 → 48 bytes
       with a 16-byte IV; GCM 47 → 47 bytes with a 12-byte IV and a 16-byte
       tag; ChaCha20-Poly1305 47 → 47 bytes with a 12-byte nonce and a
       16-byte tag; two GCM encryptions of one message get different IVs;
-      `AES128-GCM` on the `AES256` key raises `HemBadRequestError`.
+      `AES128-GCM` on the `AES256` key raises `HemBadRequestError`. —
+      STEP-M4A-150 (2026-11-29), run 20261129T115101Z, both policy legs: all as stated; also `AES256-CBC` and
+      ChaCha20-Poly1305 on an `AES128` key 400;
+      `tests/integration/cipher.test.ts`.
 - [ ] (M4B) the same lengths on the physical 1.3.1 device.
