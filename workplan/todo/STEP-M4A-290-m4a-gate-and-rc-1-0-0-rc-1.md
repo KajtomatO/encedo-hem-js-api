@@ -479,7 +479,12 @@ cancelled: null
   /api/system/version`"); `tests/unit/firmware-support.node.test.ts` now
   admits exactly that second caller. Proposal: reword REQ-SYS-033 to "no
   other call runs the firmware check; only calls that need the hardware
-  build read the version". The user decides the wording.
+  build read the version". The user decides the wording. Until then
+  REQ-SYS-033 criterion 2 is unticked with a note (review finding); the
+  REQ-SYS-033 test checks that no other call runs the check, and a separate
+  REQ-SYS-032 test pins recoverTls as the only other version reader.
+  Alternative: detect the EPA in recoverTls by the status `storage` member,
+  as bootstrapEpa does, and revise REQ-SYS-032 instead.
 - STEP-M4A-220: `system.bootstrapEpa` (name and result `{ att?: { csr,
   match? } }` chosen by Claude) reads the public status first and refuses a
   device that reports `storage` (a PPA, OAS 10049-10062) before sending,
@@ -504,14 +509,28 @@ cancelled: null
   `WipeOptions` and the `EpaBootstrap*` types; `system.importTls` also
   refuses an `emp` over 128 bytes (OAS 10432-10438), which REQ-SYS-014 does
   not name.
-- STEP-M4A-220: REQ-API-004 criterion 5 ticked counting the `genuine` tokens
-  and the TLS bundle `key` string `<IV>.<ciphertext>` (forwarded as the
-  Encedo tooling issues it) as opaque tokens, beside the stated exceptions.
+- STEP-M4A-220: REQ-API-004 criterion 5 is left unticked (review finding):
+  the CSR, attestation and bootstrap bytes are done, but the `genuine`
+  tokens and the TLS bundle `key` string `<IV>.<ciphertext>` (forwarded as
+  the Encedo tooling issues it) stay text and are not among the stated
+  exceptions. The user decides whether they count as opaque tokens (then
+  tick it) or the REQ wording is revised.
 - STEP-M4A-220: the step's live plan names "status over `http:`" after the
   wipes; the harness publishes HTTPS only (D-15), so the plain-HTTP status
   is not shown — the `https` member is recorded as the module sends it over
   the proxy. Publishing a loopback plain-HTTP port is a harness decision for
-  the user (REQ-TEST-007).
+  the user (REQ-TEST-007). REQ-SYS-035's live criterion stays unticked until
+  then (review finding); the factory wipe and the not-initialised state are
+  shown.
+- STEP-M4A-220: `system.importTls` reads the public status first and, on a
+  device that is not initialised, refuses a certificate alone
+  (`HemDeviceStateError`; the PPA bootstrap deletes `/tmp/tls.json` and
+  `/tmp/tls.crt` and has no certificate-only mode, OAS 2178-2189) and the
+  bundle on an EPA build (`HemUnsupportedError`, no `storage` in the status;
+  the EPA would use up its once-per-power-up `tls` without a `pkey`,
+  OAS 2191-2203), both before sending (review finding). The EPA refusal goes
+  beyond the finding, which named the certificate-only form. Cost: one
+  status read per call. Alternative: documentation only.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
