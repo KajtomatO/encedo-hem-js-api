@@ -3,7 +3,7 @@ id: REQ-SYS-020
 title: Firmware image upload
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; start_point M3.5; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 107-108 upload limits, 258-261 upload scopes, 431-433 answered refusals, 3471-3586 operation, 3485 EPA 400, 3487-3491 access, 3493-3508 check order and state reset, 3513-3520 body deadline and connection close, 3526-3533 `Content-Disposition`, 3541-3552 size)
 depends_on: ["REQ-SYS-017", "REQ-API-011", "REQ-NET-009", "REQ-NET-004"]
 supersedes: null
@@ -46,9 +46,11 @@ revised in M4 for firmware 1.3.1 — re-approved: user decision 2026-11-29
 - [x] The body is the raw image with `Content-Type:
       application/octet-stream` and the required `Content-Disposition`
       header; the scope used is `system:upgrade`.
-- [ ] An empty image, an image of 3 145 728 bytes or more, or a file name
+- [x] An empty image, an image of 3 145 728 bytes or more, or a file name
       other than the two allowed raises `HemValidationError` before sending;
-      an image of 3 145 727 bytes is sent (unit test at both boundaries).
+      an image of 3 145 727 bytes is sent (unit test at both boundaries). —
+      STEP-M4A-010 (2026-11-29): `MAX_FIRMWARE_BYTES` 3 145 727, `tests/unit/system-upload.test.ts`,
+      `tests/unit/conformance.test.ts`.
 - [x] A stream body is sent without being buffered where the runtime
       supports it; where it does not, the documentation says so.
 - [ ] The TSDoc states the PPA-only rule with the EPA 400, the 409 meanings

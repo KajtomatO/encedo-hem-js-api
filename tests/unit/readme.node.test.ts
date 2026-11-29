@@ -25,12 +25,24 @@ describe('README', () => {
   });
 
   // verifies: REQ-API-010
-  it('explains how to compare the exported API version with the firmware version', () => {
+  it('explains how to compare the exported API version with the firmware version, the 1.3.x-only support and the upgrade wipe', () => {
     const text = section('Checking compatibility with the device firmware');
     expect(text).toContain('HEM_API_VERSION');
-    expect(text).toContain("'1.2.2'");
+    expect(text).toContain("'1.3.1'");
     expect(text).toContain('system.version()');
     expect(text).toContain('fwv');
+    expect(text).toMatch(/1\.x of this package supports firmware 1\.3\.x\s+only/);
+    expect(text).toMatch(/firmware 1\.2\.2 use 0\.2\.1/);
+    expect(text).toMatch(/wiped and initialised again/);
+    expect(text).toContain('OAS 452-463');
+  });
+
+  // verifies: REQ-API-015, REQ-API-016
+  it('states the 1.x promise and links the migration notes', () => {
+    const text = section('Checking compatibility with the device firmware');
+    expect(text).toMatch(/Within 1\.x the public\s+surface only grows/);
+    expect(text).toContain('docs/MIGRATION-1.0.md');
+    expect(text).toMatch(/0\.2\.1, the last release for\s+that firmware/);
   });
 
   // verifies: REQ-NET-011

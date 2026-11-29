@@ -290,7 +290,7 @@ export function copyError(error: HemError, overrides: HemErrorOptions, message: 
   return new ErrorClass(message, options);
 }
 
-// Status meanings from ref/api/hem-api-1.2.2.yaml.
+// Status meanings: the status table of the contract, OAS 334-358.
 const statusClasses: ReadonlyMap<number, readonly [StatusErrorClass, string]> = new Map([
   [400, [HemBadRequestError, 'bad request']],
   [401, [HemUnauthenticatedError, 'unauthenticated']],

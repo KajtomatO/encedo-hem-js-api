@@ -13,11 +13,11 @@ const UPPER_KID = KID.toUpperCase();
 const NEW_KID = '00112233445566778899aabbccddeeff';
 const IV16 = 'AQEBAQEBAQEBAQEBAQEBAQ==';
 const CONFIG = {
-  iat: 1, uts: 2, devid: '0011223344556677', eid: 'AQ==', eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true,
+  iat: 1, uts: 2, eid: 'AQ==', eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true,
   trusted_backend: false, allow_keysearch: true, origin: '*', ctx: 0, ip: '192.168.7.1/24', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=', nonce: 'BA==',
 };
 const CONFIG_RESULT = {
-  createdAt: 1, updatedAt: 2, devid: '0011223344556677', eid: Uint8Array.from([1]), eidSign: Uint8Array.from([2]), user: 'u', email: 'e', hostname: 'h', dnsd: true,
+  createdAt: 1, updatedAt: 2, eid: Uint8Array.from([1]), eidSign: Uint8Array.from([2]), user: 'u', email: 'e', hostname: 'h', dnsd: true,
   trustedTime: true, trustedBackend: false, allowKeysearch: true, origin: '*', ctx: 0, ip: '192.168.7.1/24', hsts: false, dosProtectionMode: 0,
   spk: new Uint8Array(32).fill(1), nonce: Uint8Array.from([4]),
 };
@@ -242,7 +242,7 @@ const samples: Record<string, Sample> = {
   },
   'keys.list /api/keymgmt/list': { run: (c) => c.keys.list(), path: '/api/keymgmt/list', body: undefined, result: PAGE_RESULT },
   'keys.list /api/keymgmt/list/{offset}': { run: (c) => c.keys.list({ offset: 3 }), path: '/api/keymgmt/list/3', body: undefined, result: PAGE_RESULT },
-  'keys.list /api/keymgmt/list/{offset}/{count}': {
+  'keys.list /api/keymgmt/list/{offset}/{limit}': {
     run: (c) => c.keys.list({ offset: 3, count: 5 }),
     path: '/api/keymgmt/list/3/5',
     body: undefined,
@@ -694,7 +694,8 @@ const LIMITS: Limit[] = [
   { name: 'provision masterPassphrase: not empty', parameter: 'masterPassphrase', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: PROVISION_CONFIG }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: '', config: PROVISION_CONFIG }) },
   { name: 'provision config.user: 32 characters, not 33', parameter: 'config.user', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, user: chars(32) } }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, user: chars(33) } }) },
   { name: 'provision config.ctx: 0, not -1', parameter: 'config.ctx', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, ctx: 0 } }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, ctx: -1 } }) },
-  { name: 'firmware image: 3 MiB, not more', parameter: 'image', atLimit: (c) => c.system.uploadFirmware(bytes(3 * 1024 * 1024)), pastLimit: (c) => c.system.uploadFirmware(bytes(3 * 1024 * 1024 + 1)) },
+  // OAS 108: the device refuses an image of 3 MiB or more.
+  { name: 'firmware image: under 3 MiB', parameter: 'image', atLimit: (c) => c.system.uploadFirmware(bytes(3 * 1024 * 1024 - 1)), pastLimit: (c) => c.system.uploadFirmware(bytes(3 * 1024 * 1024)) },
   { name: 'firmware image: not empty', parameter: 'image', atLimit: (c) => c.system.uploadFirmware(bytes(1)), pastLimit: (c) => c.system.uploadFirmware(bytes(0)) },
   { name: 'firmware filename: firmware.bin or firmware.hex', parameter: 'filename', atLimit: (c) => c.system.uploadFirmware(bytes(1), { filename: 'firmware.hex' }), pastLimit: (c) => c.system.uploadFirmware(bytes(1), { filename: 'fw.bin' as never }) },
   { name: 'dashboard archive: 16 MiB, not more', parameter: 'archive', atLimit: (c) => c.system.uploadDashboard(bytes(16 * 1024 * 1024)), pastLimit: (c) => c.system.uploadDashboard(bytes(16 * 1024 * 1024 + 1)) },

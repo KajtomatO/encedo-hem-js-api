@@ -1,4 +1,4 @@
-// Config read (M2): scope, required and optional fields, key material as bytes.
+// Config read (M2; 1.3.1 fields since M4): scope, required and optional fields, key material as bytes.
 import { describe, expect, it } from 'vitest';
 import { HemForbiddenError, HemProtocolError } from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
@@ -6,7 +6,6 @@ import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../
 const REQUIRED = {
   iat: 1700000000,
   uts: 1700001000,
-  devid: '0011223344556677',
   eid: 'AQID',
   eid_sign: 'BAUG',
   user: 'owner',
@@ -44,7 +43,6 @@ describe('system.config', () => {
     expect(await loggedInClient(fake).system.config()).toEqual({
       createdAt: 1700000000,
       updatedAt: 1700001000,
-      devid: '0011223344556677',
       eid: Uint8Array.from([1, 2, 3]),
       eidSign: Uint8Array.from([4, 5, 6]),
       user: 'owner',

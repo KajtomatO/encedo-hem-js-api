@@ -3,7 +3,7 @@ id: REQ-API-017
 title: Coverage document for the 94 operations of OAS 1.3.1
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; bind every non-DIAG operation, DIAG routes out of scope — a decision taken by Claude under that approval); ref/api/hem-api-1.3.1.yaml (94 operationIds under `paths`, OAS 626-8948; OAS 34 DIAG builds); ref/api/README.md (SHA-256 of the vendored file)
 depends_on: []
 supersedes: REQ-API-014
@@ -36,8 +36,9 @@ login challenge and proof), so coverage has to be shown explicitly rather
 than counted. Introduced in M4.
 
 **Acceptance criteria:**
-- [ ] A unit test reads every operationId of `ref/api/hem-api-1.3.1.yaml`
-      (94) and fails if any is missing from the document.
+- [x] A unit test reads every operationId of `ref/api/hem-api-1.3.1.yaml`
+      (94) and fails if any is missing from the document. — STEP-M4A-010 (2026-11-29),
+      `tests/unit/coverage-doc.node.test.ts`.
 - [ ] The same test fails unless exactly the 21 DIAG-only operations (the 17
       under `/api/diag/` and the four `upgrade` sub-routes named above) are
       marked out of scope, each with its reason, and every other operation
@@ -47,5 +48,6 @@ than counted. Introduced in M4.
       through a public call like the two suffixed paths.
 - [ ] Path variants covered by one call are listed under that call.
 - [ ] Each row names the milestone of its call (M1 to M4).
-- [ ] The test checks that the SHA-256 of `ref/api/hem-api-1.3.1.yaml`
-      equals the value recorded in `ref/api/README.md`.
+- [x] The test checks that the SHA-256 of `ref/api/hem-api-1.3.1.yaml`
+      equals the value recorded in `ref/api/README.md`. — STEP-M4A-010 (2026-11-29),
+      `tests/unit/coverage-doc.node.test.ts`.

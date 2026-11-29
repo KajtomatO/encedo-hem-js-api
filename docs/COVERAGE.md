@@ -1,113 +1,161 @@
-# Coverage of the HEM REST API 1.2.2
+# Coverage of the HEM REST API 1.3.1
 
-Every operation of the API reference (`ref/api/hem-api-1.2.2.yaml`, 58
-operations) and the public call of `@kajtomato/encedo-hem-sdk` that covers
-it. Several operations are hidden behind one call: the path variants of the
-key and log listings, the three unlock paths, the two check-in steps, and the
-login challenge and proof. A unit test reads the operation ids from the
-reference and fails when one is missing here.
+Every operation of the API contract (`ref/api/hem-api-1.3.1.yaml`, 94
+operations, OAS 626-8948) and the public call of `@kajtomato/encedo-hem-sdk`
+that covers it. Several operations are hidden behind one call: the path
+variants of the key and log listings, the three unlock paths, the two random
+paths, attestation with and without a nonce, the logger key with and without
+a nonce, the two check-in steps, and the login challenge and proof. A unit
+test reads the operation ids from the contract, checks its SHA-256 against
+`ref/api/README.md`, and fails when one is missing here.
 
-<!-- implements: REQ-API-014 -->
+<!-- implements: REQ-API-017 -->
 
-Columns: the reference's `operationId`; method and path; the public call on
+Columns: the contract's `operationId`; method and path; the public call on
 `HemClient` (`client.` omitted); the milestone that introduced the call.
+
+While release 1.0.0 is being built (milestone M4A), an operation that is
+not bound yet is marked `pending (STEP-…)` with the step that binds it;
+STEP-M4A-270 removes the last pending row. The 21 operations of diagnostic
+builds are out of scope (see the end).
 
 ## auth (9)
 
 | Operation id | Method and path | Public call | Milestone | Note |
 |---|---|---|---|---|
-| `getAuthChallenge` | `GET /api/auth/token` | `auth.login` (and every call that needs a token) | M1 | Internal to the passphrase login; no public method of its own. |
+| `getAuthToken` | `GET /api/auth/token` | `auth.login` (and every call that needs a token) | M1 | Internal to the passphrase login; no public method of its own. |
 | `postAuthToken` | `POST /api/auth/token` | `auth.login` (and every call that needs a token) | M1 | Internal to the passphrase login. |
-| `getInitChallenge` | `GET /api/auth/init` | `auth.initChallenge` | M3 | Also the first step of `auth.provision`. |
+| `getAuthInit` | `GET /api/auth/init` | `auth.initChallenge` | M3 | Also the first step of `auth.provision`. |
 | `postAuthInit` | `POST /api/auth/init` | `auth.provision` | M3 | One-shot provisioning. |
 | `postAuthExtInit` | `POST /api/auth/ext/init` | `auth.pairingRequest` | M3 | Also run by `auth.beginPairing` / `auth.pair`. |
 | `postAuthExtValidate` | `POST /api/auth/ext/validate` | `auth.pairingReply` | M3 | Also run by `auth.waitForPairing` / `auth.pair`. |
-| `postAuthExtMac` | `POST /api/auth/ext/mac` | `auth.identityProof` | M3 | |
+| `postAuthExtMac` | `POST /api/auth/ext/mac` | `auth.identityProof` | M3 |  |
 | `postAuthExtRequest` | `POST /api/auth/ext/request` | `auth.requestApproval` | M1 | Also run by `auth.beginApproval` / `auth.approve` and mobile login mode. |
 | `postAuthExtToken` | `POST /api/auth/ext/token` | `auth.redeemApproval` | M1 | Also run by `auth.pollApproval` / `auth.waitForApproval`. |
 
-## system (18)
+## system (26)
 
 | Operation id | Method and path | Public call | Milestone | Note |
 |---|---|---|---|---|
 | `getSystemStatus` | `GET /api/system/status` | `system.status` | M1 | Also behind `system.health`, and the probe of the factory-fresh token policy. |
-| `getSystemVersion` | `GET /api/system/version` | `system.version` | M1 | |
+| `getSystemVersion` | `GET /api/system/version` | `system.version` | M1 |  |
+| `getSystemSelftest` | `GET /api/system/selftest` | `system.selftest` | M3 |  |
 | `getSystemCheckin` | `GET /api/system/checkin` | `system.getCheckin` | M1 | Also step 1 of `system.checkin` and of clock recovery. |
 | `postSystemCheckin` | `POST /api/system/checkin` | `system.postCheckin` | M1 | Also step 2 of `system.checkin` and of clock recovery. |
 | `getSystemConfig` | `GET /api/system/config` | `system.config` | M2 | Also read by `auth.beginPairing` (scope `auth:ext:pair`) and by the user passphrase change. |
 | `postSystemConfig` | `POST /api/system/config` | `system.updateConfig`, `system.generateCsr`, `system.importTls`, `auth.changePassphrase`, `system.wipe` | M3 | One endpoint, five calls: the dangerous uses (wipe, user-key rotation) are dedicated calls (REQ-API-012). |
-| `getConfigAttestation` | `GET /api/system/config/attestation` | `system.attestation` | M3 | Mass-storage hardware only. |
-| `postConfigProvisioning` | `POST /api/system/config/provisioning` | `system.writeAttestationCertificate` | M3 | Mass-storage hardware only; factory step. |
-| `upgradeCheckFw` | `GET /api/system/upgrade/check_fw` | `system.checkFirmware` | M3 | Polled until the verification ends. |
-| `upgradeInstallFw` | `GET /api/system/upgrade/install_fw` | `system.installFirmware` | M3 | Restarts the device. |
-| `upgradeUsbMode` | `GET /api/system/upgrade/usbmode` | `system.rebootIntoUsbMode` | M3 | Restarts the device. |
-| `upgradeCheckUi` | `GET /api/system/upgrade/check_ui` | `system.checkDashboard` | M3 | Polled until the verification ends. |
-| `upgradeInstallUi` | `GET /api/system/upgrade/install_ui` | `system.activateDashboard` | M3 | |
-| `uploadFirmware` | `POST /api/system/upgrade/upload_fw` | `system.uploadFirmware` | M3 | Raw body, `Content-Disposition`. |
-| `uploadDashboard` | `POST /api/system/upgrade/upload_ui` | `system.uploadDashboard` | M3 | Raw body, `Content-Disposition`. |
-| `getSystemSelftest` | `GET /api/system/selftest` | `system.selftest` | M3 | |
-| `getSystemShutdown` | `GET /api/system/shutdown` | `system.shutdown` | M3 | Restarts (stops) the device. |
+| `getSystemConfigAttestation` | `GET /api/system/config/attestation` | `system.attestation` | M3 | Mass-storage hardware only on 1.2.2; every build on 1.3.1 (STEP-M4A-220). |
+| `postSystemConfigAttestation` | `POST /api/system/config/attestation` | pending (STEP-M4A-230) | M4 | Signed attestation token: proof of possession over a caller challenge. |
+| `getSystemConfigAttestationNonce` | `GET /api/system/config/attestation/{nonce}` | pending (STEP-M4A-230) | M4 | Attestation with a caller nonce; to be listed under the attestation call. |
+| `postSystemConfigProvisioning` | `POST /api/system/config/provisioning` | `system.writeAttestationCertificate` | M3 | Mass-storage hardware only; factory step. |
+| `getSystemUpgradeUsbmode` | `GET /api/system/upgrade/usbmode` | `system.rebootIntoUsbMode` | M3 | Restarts the device. |
+| `getSystemUpgradeCheckFw` | `GET /api/system/upgrade/check_fw` | `system.checkFirmware` | M3 | Polled until the verification ends. |
+| `getSystemUpgradeInstallFw` | `GET /api/system/upgrade/install_fw` | `system.installFirmware` | M3 | Restarts the device. |
+| `getSystemUpgradeCheckUi` | `GET /api/system/upgrade/check_ui` | `system.checkDashboard` | M3 | Polled until the verification ends. |
+| `getSystemUpgradeInstallUi` | `GET /api/system/upgrade/install_ui` | `system.activateDashboard` | M3 |  |
+| `getSystemUpgradeInstallBl` | `GET /api/system/upgrade/install_bl` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `postSystemUpgradeUploadFw` | `POST /api/system/upgrade/upload_fw` | `system.uploadFirmware` | M3 | Raw body, `Content-Disposition`. |
+| `postSystemUpgradeUploadUi` | `POST /api/system/upgrade/upload_ui` | `system.uploadDashboard` | M3 | Raw body, `Content-Disposition`. |
+| `postSystemUpgradeUploadBootldr` | `POST /api/system/upgrade/upload_bootldr` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getSystemUpgradeEraseCutUs` | `GET /api/system/upgrade/erase_cut/{us}` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getSystemUpgradeResStat` | `GET /api/system/upgrade/res_stat` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
 | `getSystemReboot` | `GET /api/system/reboot` | `system.reboot` | M3 | Restarts the device. |
+| `getSystemShutdown` | `GET /api/system/shutdown` | `system.shutdown` | M3 | Restarts (stops) the device. |
+| `getSystemDefragCheck` | `GET /api/system/defrag/check` | pending (STEP-M4A-240) | M4 | Defragmentation report. |
+| `getSystemDefragStart` | `GET /api/system/defrag/start` | pending (STEP-M4A-240) | M4 | Defragmentation start; restarts the device (a dangerous call of its own). |
 
-## keymgmt (10)
-
-| Operation id | Method and path | Public call | Milestone | Note |
-|---|---|---|---|---|
-| `listKeys` | `GET /api/keymgmt/list` | `keys.list` | M1 | `keys.list()` without parameters. |
-| `listKeysOffset` | `GET /api/keymgmt/list/{offset}` | `keys.list` | M1 | `keys.list({ offset })`. |
-| `listKeysPage` | `GET /api/keymgmt/list/{offset}/{count}` | `keys.list` | M1 | `keys.list({ offset, count })`. |
-| `searchKeys` | `POST /api/keymgmt/search` | `keys.search` | M1 | |
-| `getKey` | `GET /api/keymgmt/get/{kid}` | `keys.get` | M1 | |
-| `deleteKey` | `DELETE /api/keymgmt/delete/{kid}` | `keys.delete` | M1 | Implemented in M1B; also removes a mobile-app pairing. |
-| `createKey` | `POST /api/keymgmt/create` | `keys.create` | M1 | |
-| `updateKey` | `POST /api/keymgmt/update` | `keys.update` | M2 | |
-| `importKey` | `POST /api/keymgmt/import` | `keys.import` | M2 | |
-| `deriveKey` | `POST /api/keymgmt/derive` | `keys.derive` | M2 | |
-
-## crypto (13)
+## keymgmt (11)
 
 | Operation id | Method and path | Public call | Milestone | Note |
 |---|---|---|---|---|
-| `cryptoHmacHash` | `POST /api/crypto/hmac/hash` | `crypto.hmac` | M1 | |
-| `cryptoHmacVerify` | `POST /api/crypto/hmac/verify` | `crypto.hmacVerify` | M2 | |
-| `cryptoExdsaSign` | `POST /api/crypto/exdsa/sign` | `crypto.sign` | M2 | |
-| `cryptoExdsaVerify` | `POST /api/crypto/exdsa/verify` | `crypto.verify` | M2 | |
-| `cryptoEncrypt` | `POST /api/crypto/cipher/encrypt` | `crypto.encrypt` | M2 | |
-| `cryptoDecrypt` | `POST /api/crypto/cipher/decrypt` | `crypto.decrypt` | M2 | |
-| `cryptoWrap` | `POST /api/crypto/cipher/wrap` | `crypto.wrap` | M1 | |
-| `cryptoUnwrap` | `POST /api/crypto/cipher/unwrap` | `crypto.unwrap` | M1 | |
-| `cryptoEcdh` | `POST /api/crypto/ecdh` | `crypto.ecdh` | M2 | |
-| `cryptoMlkemEncaps` | `POST /api/crypto/pqc/mlkem/encaps` | `crypto.mlkemEncaps` | M2 | |
-| `cryptoMlkemDecaps` | `POST /api/crypto/pqc/mlkem/decaps` | `crypto.mlkemDecaps` | M2 | |
-| `cryptoMldsaSign` | `POST /api/crypto/pqc/mldsa/sign` | `crypto.mldsaSign` | M2 | |
-| `cryptoMldsaVerify` | `POST /api/crypto/pqc/mldsa/verify` | `crypto.mldsaVerify` | M2 | |
+| `getKeymgmtList` | `GET /api/keymgmt/list` | `keys.list` | M1 | `keys.list()` without parameters. |
+| `getKeymgmtListOffset` | `GET /api/keymgmt/list/{offset}` | `keys.list` | M1 | `keys.list({ offset })`. |
+| `getKeymgmtListOffsetLimit` | `GET /api/keymgmt/list/{offset}/{limit}` | `keys.list` | M1 | `keys.list({ offset, count })`; the path segment is `{limit}` on 1.3.1 (`{count}` on 1.2.2). |
+| `getKeymgmtListOffsetLimitPubkey` | `GET /api/keymgmt/list/{offset}/{limit}/pubkey` | pending (STEP-M4A-130) | M4 | Key list with public keys; to be listed under `keys.list`. |
+| `postKeymgmtSearch` | `POST /api/keymgmt/search` | `keys.search` | M1 |  |
+| `getKeymgmtGetKid` | `GET /api/keymgmt/get/{kid}` | `keys.get` | M1 |  |
+| `deleteKeymgmtDeleteKid` | `DELETE /api/keymgmt/delete/{kid}` | `keys.delete` | M1 | Implemented in M1B; also removes a mobile-app pairing. |
+| `postKeymgmtCreate` | `POST /api/keymgmt/create` | `keys.create` | M1 |  |
+| `postKeymgmtUpdate` | `POST /api/keymgmt/update` | `keys.update` | M2 |  |
+| `postKeymgmtImport` | `POST /api/keymgmt/import` | `keys.import` | M2 |  |
+| `postKeymgmtDerive` | `POST /api/keymgmt/derive` | `keys.derive` | M2 |  |
+
+## crypto (21)
+
+| Operation id | Method and path | Public call | Milestone | Note |
+|---|---|---|---|---|
+| `postCryptoHmacHash` | `POST /api/crypto/hmac/hash` | `crypto.hmac` | M1 |  |
+| `postCryptoHmacVerify` | `POST /api/crypto/hmac/verify` | `crypto.hmacVerify` | M2 |  |
+| `postCryptoHmacOtp` | `POST /api/crypto/hmac/otp` | pending (STEP-M4A-170) | M4 | HMAC-based one-time password. |
+| `postCryptoExdsaSign` | `POST /api/crypto/exdsa/sign` | `crypto.sign` | M2 |  |
+| `postCryptoExdsaVerify` | `POST /api/crypto/exdsa/verify` | `crypto.verify` | M2 |  |
+| `postCryptoCipherEncrypt` | `POST /api/crypto/cipher/encrypt` | `crypto.encrypt` | M2 |  |
+| `postCryptoCipherDecrypt` | `POST /api/crypto/cipher/decrypt` | `crypto.decrypt` | M2 |  |
+| `postCryptoCipherWrap` | `POST /api/crypto/cipher/wrap` | `crypto.wrap` | M1 |  |
+| `postCryptoCipherUnwrap` | `POST /api/crypto/cipher/unwrap` | `crypto.unwrap` | M1 |  |
+| `postCryptoEcdh` | `POST /api/crypto/ecdh` | `crypto.ecdh` | M2 |  |
+| `postCryptoKdf` | `POST /api/crypto/kdf` | pending (STEP-M4A-170) | M4 | Key derivation output. |
+| `getCryptoRandom` | `GET /api/crypto/random` | pending (STEP-M4A-170) | M4 | Random bytes; one call with `getCryptoRandomN`. |
+| `getCryptoRandomN` | `GET /api/crypto/random/{n}` | pending (STEP-M4A-170) | M4 | Random bytes of a given length; one call with `getCryptoRandom`. |
+| `postCryptoPqcMlkemEncaps` | `POST /api/crypto/pqc/mlkem/encaps` | `crypto.mlkemEncaps` | M2 |  |
+| `postCryptoPqcMlkemDecaps` | `POST /api/crypto/pqc/mlkem/decaps` | `crypto.mlkemDecaps` | M2 |  |
+| `postCryptoPqcXwingEncaps` | `POST /api/crypto/pqc/xwing/encaps` | pending (STEP-M4A-180) | M4 | X-Wing encapsulation. |
+| `postCryptoPqcXwingDecaps` | `POST /api/crypto/pqc/xwing/decaps` | pending (STEP-M4A-180) | M4 | X-Wing decapsulation. |
+| `postCryptoHpkeSeal` | `POST /api/crypto/hpke/seal` | pending (STEP-M4A-190) | M4 | HPKE seal. |
+| `postCryptoHpkeOpen` | `POST /api/crypto/hpke/open` | pending (STEP-M4A-190) | M4 | HPKE open. |
+| `postCryptoPqcMldsaSign` | `POST /api/crypto/pqc/mldsa/sign` | `crypto.mldsaSign` | M2 |  |
+| `postCryptoPqcMldsaVerify` | `POST /api/crypto/pqc/mldsa/verify` | `crypto.mldsaVerify` | M2 |  |
 
 ## storage (4)
 
 | Operation id | Method and path | Public call | Milestone | Note |
 |---|---|---|---|---|
-| `storageLock` | `GET /api/storage/lock` | `storage.lock` | M3 | Mass-storage hardware only. |
-| `storageUnlock` | `GET /api/storage/unlock` | `storage.unlock` | M3 | Not called: the mode follows from the scope alone there; the library uses the two suffixed paths below. |
-| `storageUnlockRw` | `GET /api/storage/unlock/rw` | `storage.unlock` | M3 | `storage.unlock(slot, 'rw')`. |
-| `storageUnlockRo` | `GET /api/storage/unlock/ro` | `storage.unlock` | M3 | `storage.unlock(slot, 'ro')`. |
+| `getStorageLock` | `GET /api/storage/lock` | `storage.lock` | M3 | Mass-storage hardware only. |
+| `getStorageUnlock` | `GET /api/storage/unlock` | pending (STEP-M4A-210) | M4 | `storage.unlock` sends only the two suffixed paths so far; the plain path (mode taken from the token scope) is made reachable there. |
+| `getStorageUnlockRw` | `GET /api/storage/unlock/rw` | `storage.unlock` | M3 | `storage.unlock(slot, 'rw')`. |
+| `getStorageUnlockRo` | `GET /api/storage/unlock/ro` | `storage.unlock` | M3 | `storage.unlock(slot, 'ro')`. |
 
-## logger (4)
+## logger (6)
 
 | Operation id | Method and path | Public call | Milestone | Note |
 |---|---|---|---|---|
-| `getLoggerKey` | `GET /api/logger/key` | `logger.key` | M2 | |
-| `listLogFiles` | `GET /api/logger/list` | `logger.list` | M2 | `logger.list()` without parameters. |
-| `listLogFilesOffset` | `GET /api/logger/list/{offset}` | `logger.list` | M2 | `logger.list({ offset })`. |
-| `getLogFile` | `GET /api/logger/{file}` | `logger.download` | M2 | Mass-storage hardware only. |
+| `getLoggerKey` | `GET /api/logger/key` | `logger.key` | M2 |  |
+| `getLoggerKeyNonce` | `GET /api/logger/key/{nonce}` | pending (STEP-M4A-210) | M4 | Logger key with a caller nonce; to be listed under `logger.key`. |
+| `getLoggerList` | `GET /api/logger/list` | `logger.list` | M2 | `logger.list()` without parameters. |
+| `getLoggerListOffset` | `GET /api/logger/list/{offset}` | `logger.list` | M2 | `logger.list({ offset })`. |
+| `getLoggerListOffsetLimit` | `GET /api/logger/list/{offset}/{limit}` | pending (STEP-M4A-210) | M4 | Log list with a page size; to be listed under `logger.list`. |
+| `getLoggerFile` | `GET /api/logger/{file}` | `logger.download` | M2 | Mass-storage hardware only. |
 
-## Excluded
+## diag (17)
 
-- **Everything under `/api/diag/`.** Present only on diagnostic firmware
-  (versions ending in `-DIAG`), unauthenticated and destructive; not in the
-  1.2.2 reference and out of scope by decision D11 of `ARCHITECTURE.md`.
-- **Endpoints outside the 1.2.2 reference.** For example the bootloader
-  upload and install the C client lists for diagnostic builds
-  (https://github.com/KajtomatO/encedo-hem-c-api). The library targets the
-  reference as published; an endpoint it does not list is not bound.
+| Operation id | Method and path | Public call | Milestone | Note |
+|---|---|---|---|---|
+| `getDiagTest` | `GET /api/diag/test` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagTestTrng` | `GET /api/diag/test_trng` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagWipeConfig` | `GET /api/diag/wipe_config` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagTestB64` | `GET /api/diag/test_b64` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagPolicyCorruptSlot` | `GET /api/diag/policy_corrupt/{slot}` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagHang` | `GET /api/diag/hang` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagFault` | `GET /api/diag/fault` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagBreakKat` | `GET /api/diag/break_kat` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagBreakTemp` | `GET /api/diag/break_temp` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagBreakTrng` | `GET /api/diag/break_trng` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagBreakTls` | `GET /api/diag/break_tls` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagDisableSelftest` | `GET /api/diag/disable_selftest` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagCorruptRepoAddress` | `GET /api/diag/corrupt_repo/{address}` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagTearDeleteAddressWords` | `GET /api/diag/tear_delete/{address}/{words}` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagChainBreakAddress` | `GET /api/diag/chain_break/{address}` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagCfgTearMode` | `GET /api/diag/cfg_tear/{mode}` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+| `getDiagMemdumpAddressLength` | `GET /api/diag/memdump/{address}/{length}` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
+
+## Out of scope
+
+- **The DIAG routes (21 operations).** Everything under `/api/diag/` (17)
+  and the four DIAG-only upgrade sub-routes `install_bl`, `upload_bootldr`,
+  `erase_cut/{us}` and `res_stat`. They exist only in R&D builds with
+  `DIAG_MODE_ON`; the release images answer 404 for them (OAS 34). Out of
+  scope by decision D11 of `ARCHITECTURE.md`.
+- **Endpoints outside the 1.3.1 contract.** The library targets the
+  contract as published; an endpoint it does not list is not bound.
 - **PKCS#11 and native code**, and the device's static web dashboard, are
   not API operations and out of scope (D11).

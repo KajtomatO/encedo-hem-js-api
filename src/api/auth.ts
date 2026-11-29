@@ -131,7 +131,7 @@ export const AUTH_INIT: OperationSpec = {
   sensitive: true,
 };
 
-/** User-key rotation (M3): the three fields on the configuration write, always together [YAML]. */
+/** User-key rotation (M3): the three fields on the configuration write, always together (OAS 10605-10616). */
 export const AUTH_USERKEY_ROTATE: OperationSpec = {
   name: 'auth.changePassphrase',
   group: 'system',

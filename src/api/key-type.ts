@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-/** Key types that `keys.create` accepts (ref/api/hem-api-1.2.2.yaml). `SHA*` types are HMAC keys. */
+/** Key types that `keys.create` accepts (`KeymgmtTypeName`, OAS 11417-11420). `SHA*` types are HMAC keys. */
 export const KEY_TYPES = Object.freeze([
   'SECP256R1',
   'SECP384R1',
@@ -35,7 +35,7 @@ export const KEY_TYPES = Object.freeze([
 /** A key type that can be created. */
 export type KeyType = (typeof KEY_TYPES)[number];
 
-/** Asymmetric key types whose public key `keys.import` accepts (ref/api/hem-api-1.2.2.yaml). */
+/** Asymmetric key types whose public key `keys.import` accepts (OAS 11544-11547). */
 export const IMPORTABLE_KEY_TYPES = Object.freeze([
   'SECP256R1',
   'SECP384R1',
@@ -56,7 +56,7 @@ export const IMPORTABLE_KEY_TYPES = Object.freeze([
 /** A key type that can be imported. */
 export type ImportableKeyType = (typeof IMPORTABLE_KEY_TYPES)[number];
 
-/** Key types `keys.derive` can produce: the creatable types without the post-quantum ones (ref/api/hem-api-1.2.2.yaml). */
+/** Key types `keys.derive` can produce: the creatable types without the post-quantum ones (OAS 11590-11592). */
 export const DERIVABLE_KEY_TYPES = Object.freeze([
   'SECP256R1',
   'SECP384R1',

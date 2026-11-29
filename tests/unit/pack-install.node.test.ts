@@ -34,6 +34,6 @@ describe('packed archive', () => {
     run(project, ['install', '--no-audit', '--no-fund', '--ignore-scripts', '--offline', join(work, packed?.filename ?? '')]);
     writeFileSync(join(project, 'use.mjs'), `import { HemClient, HEM_API_VERSION, createNodeFetch } from '${pkg.name}';\nconsole.log(JSON.stringify({ version: HEM_API_VERSION, client: typeof HemClient, fetch: typeof createNodeFetch }));\n`);
     const output = execFileSync(process.execPath, ['use.mjs'], { cwd: project, encoding: 'utf8' });
-    expect(JSON.parse(output)).toEqual({ version: '1.2.2', client: 'function', fetch: 'function' });
+    expect(JSON.parse(output)).toEqual({ version: '1.3.1', client: 'function', fetch: 'function' });
   });
 });

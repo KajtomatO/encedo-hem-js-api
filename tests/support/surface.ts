@@ -1,6 +1,6 @@
 // Public-surface extraction from emitted type declarations, for the
-// additive-API snapshot. Pure string processing.
-// supports: REQ-API-008
+// surface snapshot and the migration-notes check. Pure string processing.
+// supports: REQ-API-015, REQ-API-016
 
 /** Exported names of the package root, from the text of `index.d.ts`, with the module each comes from ('' = index itself). */
 export function exportedNames(indexDts: string): Map<string, string> {
@@ -119,4 +119,32 @@ export function breakingChanges(baseline: Map<string, string>, current: Map<stri
     else if (now !== value) problems.push(`changed: ${key}\n  was: ${value}\n  now: ${now}`);
   }
   return problems;
+}
+
+/** Keys of the baseline entries that are missing or changed in the current surface. */
+export function brokenKeys(baseline: Map<string, string>, current: Map<string, string>): string[] {
+  return [...baseline].filter(([key, value]) => current.get(key) !== value).map(([key]) => key);
+}
+
+/**
+ * Problems of the surface test (REQ-API-015). Until the 1.0.0 freeze
+ * (`frozen` absent) the working snapshot is the reference: a step that
+ * removes or changes an entry edits it by hand, and the migration-notes
+ * check covers the 0.2.1 entries. Once frozen, every entry of the frozen
+ * snapshot must also survive unchanged — editing the working snapshot no
+ * longer makes a removal or change pass; additions still do.
+ */
+export function surfaceViolations(working: Map<string, string>, current: Map<string, string>, frozen?: Map<string, string>): string[] {
+  const problems = breakingChanges(working, current);
+  if (frozen !== undefined) problems.push(...breakingChanges(frozen, current).map((problem) => `frozen at 1.0.0, ${problem}`));
+  return problems;
+}
+
+/**
+ * Entries of the 0.2.1 surface that are removed or changed in `current`
+ * and not named in backticks (`` `Name.member` ``) in the migration notes
+ * (REQ-API-016).
+ */
+export function unlistedChanges(v021: Map<string, string>, current: Map<string, string>, notes: string): string[] {
+  return brokenKeys(v021, current).filter((key) => !notes.includes(`\`${key}\``));
 }

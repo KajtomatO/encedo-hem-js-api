@@ -129,7 +129,7 @@ describe('published package', () => {
       `import { HEM_API_VERSION } from '${pkg['name'] as string}';\nprocess.stdout.write(JSON.stringify(HEM_API_VERSION));\n`,
     );
     const output = execFileSync(process.execPath, [script], { cwd: consumer, encoding: 'utf8' });
-    expect(JSON.parse(output)).toBe('1.2.2');
+    expect(JSON.parse(output)).toBe('1.3.1');
   });
 
   // verifies: REQ-BUILD-001

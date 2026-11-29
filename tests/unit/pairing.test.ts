@@ -27,7 +27,7 @@ const EID_B64 = bytesToBase64(new Uint8Array(32).fill(6));
 const PID_B64 = bytesToBase64(new Uint8Array(32).fill(7));
 const KID = '00112233445566778899aabbccddeeff';
 const CONFIG = {
-  iat: 1, uts: 2, devid: '0011223344556677', eid: EID_B64, eid_sign: 'Ag==', user: 'owner', email: 'o@example.com', hostname: 'my.ence.do', dnsd: true, trusted_ts: true,
+  iat: 1, uts: 2, eid: EID_B64, eid_sign: 'Ag==', user: 'owner', email: 'o@example.com', hostname: 'my.ence.do', dnsd: true, trusted_ts: true,
   trusted_backend: false, allow_keysearch: true, origin: '*', ctx: 0, ip: '192.168.7.1/24', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'Aw==', nonce: 'BA==',
 };
 

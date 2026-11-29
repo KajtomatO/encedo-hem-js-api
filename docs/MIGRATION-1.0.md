@@ -1,0 +1,180 @@
+# Migrating from 0.2.1 to 1.0.0
+
+Release 1.0.0 of `@kajtomato/encedo-hem-sdk` targets the HEM REST API of
+**firmware 1.3.1** and supports firmware 1.3.x only. 0.2.1 stays the last
+release for firmware 1.2.2. Firmware 1.3.1 removed fields, changed encodings
+and changed status codes that 0.2.1 exposes, so 1.0.0 is the one release that
+may remove or change parts of the 0.2.1 public API (user decision
+2026-11-29). After 1.0.0 the public surface is frozen again: within 1.x
+entries are only added.
+
+This document lists every removal, incompatible change and changed outcome
+between 0.2.1 and 1.0.0, each with what a 0.2.1 caller has to change. The
+contract is the vendored OpenAPI description `ref/api/hem-api-1.3.1.yaml`,
+cited as `OAS <line>`.
+
+<!-- implements: REQ-API-016 -->
+
+How this list is kept: `tests/surface/public-api-0.2.1.txt` is the public
+surface of 0.2.1. A unit test compares it with the surface of the current
+build and fails for every removed or changed entry that this document does
+not name in backticks (for example `DeviceConfig.devid`). Changed outcomes
+under an unchanged signature are not visible in the surface and are listed
+by hand. While 1.0.0 is in development, each item carries its state:
+**done** (in the code on the `development` branch) or **planned** with the
+step that makes the change.
+
+## Firmware and device
+
+### Firmware 1.3.x only; `HEM_API_VERSION` is `'1.3.1'`
+
+**Done.** `HEM_API_VERSION` changes from `'1.2.2'` to `'1.3.1'`
+(`info.version`, OAS 11). The library is written against firmware 1.3.1 and
+is not tested against 1.2.2 any more.
+
+*What to change:* keep 0.2.1 for devices that stay on firmware 1.2.2. A
+compatibility check that compares `HEM_API_VERSION` with `system.version()`
+works unchanged.
+
+### A device upgraded from 1.2.2 must be wiped and initialised again
+
+**Done** (device behaviour, nothing in the library changes). Firmware 1.3.1
+cannot read a key storage written by an earlier firmware: after the upgrade
+the stored keys, the TLS key and certificate included, are unreadable, so
+HTTPS does not start (OAS 452-463). There is no migration. Wipe the device
+over plain HTTP (`auth/token` and `POST /api/system/config` work without
+TLS; `system.wipe()` on an `http:` client) and initialise it again
+(`auth.provision`), then restore TLS.
+
+*What to change:* plan the upgrade as a re-initialisation; keys derived or
+data encrypted under 1.2.2 are not recoverable through the device.
+
+## Removed or changed exports
+
+### `DeviceConfig.devid` removed
+
+**Done.** Firmware 1.3.x no longer sends `devid` in `GET /api/system/config`
+(OAS 437, 2062-2063; the required list is OAS 10325). 0.2.1 requires the
+field and therefore fails with `HemProtocolError` on every 1.3.x device. In
+1.0.0 `system.config()` no longer reads it and `DeviceConfig` has no
+`devid` member.
+
+*What to change:* identify the device by `DeviceConfig.instanceid` (present
+on an initialised device), or by the identity keys `eid` / `eidSign`.
+
+### ECB cipher algorithms removed
+
+**Planned (STEP-M4A-150).** Firmware 1.3.1 is built without ECB
+(`AES*-ECB` → 400, OAS 11708-11709). The `AES128-ECB`, `AES192-ECB` and
+`AES256-ECB` entries leave `CIPHER_ALGORITHMS` and `CipherAlgorithm`, and
+`'ECB'` leaves `CipherMode`.
+
+*What to change:* use `AES*-CBC` or `AES*-GCM` (or the new ChaCha20-Poly1305).
+Data encrypted with ECB under 0.2.1 cannot be decrypted by the device any
+more.
+
+### Agreed-key derivation input: `hkdfCtx` and `hkdfSalt` instead of `ctx`
+
+**Planned (STEP-M4A-150).** In the ECDH-agreed key mode of the symmetric
+operations the device derives the key with HKDF from `hkdf_ctx` and
+`hkdf_salt` (OAS 11662-11679); the 0.2.1 `ctx` field is ignored by the
+device as an unknown field. The `ctx` members of the agreed-key parameters
+(`AgreedKeyParams.ctx`, `EncryptParams.ctx`, `DecryptParams.ctx`,
+`WrapParams.ctx`) are replaced by `hkdfCtx` plus `hkdfSalt`; the
+`HmacParams.ctx` and `HmacVerifyParams.ctx` placeholders follow (exact
+names fixed in that step).
+
+*What to change:* pass the derivation context as `hkdfCtx` (and a salt as
+`hkdfSalt` where needed). Keys agreed under 1.2.2 are derived differently
+and do not reproduce.
+
+## Changed outcomes
+
+### A missing key, KID or log file is `HemNotFoundError` (404)
+
+**Planned (STEP-M4A-020).** Firmware 1.3.1 answers "object not found" with
+404 (OAS 346, 434); 1.2.2 answered 406. 1.0.0 maps 404 to the new
+`HemNotFoundError` (code `NOT_FOUND`), which extends `HemDeviceError`. Under
+0.2.1 a missing key was `HemOperationFailedError` (code `OPERATION_FAILED`)
+and a 404 was `HemDeviceError` (code `DEVICE_ERROR`).
+
+*What to change:* test `instanceof HemNotFoundError` or `code === 'NOT_FOUND'`
+where you handled a missing key; a check on `OPERATION_FAILED` for that case
+no longer matches. An `instanceof HemDeviceError` check still catches it.
+
+### A remotely locked device is `HemRemoteLockError` (503)
+
+**Planned (STEP-M4A-020).** A soft-bricked device (FLS 0x80, check-in action
+`B`) answers every call except check-in with 503 (OAS 357). 1.0.0 maps it to
+the new `HemRemoteLockError`, which extends `HemDeviceStateError`; under
+0.2.1 a 503 was `HemDeviceError` with code `DEVICE_ERROR`.
+
+*What to change:* handle `HemRemoteLockError` where a 503 used to fall into
+`HemDeviceError`.
+
+### Verify calls: a failed check is the device's `verified: false`
+
+**Planned (STEP-M4A-030).** Firmware 1.3.1 answers a failed HMAC, ExDSA or
+ML-DSA verification with 200 and `"verified": false` (OAS 339). 1.0.0
+returns `false` for that reply only; every other reply, a 406 included,
+raises an error (verification fails closed). Under 0.2.1 a 406 was read as
+an invalid signature and returned `false`.
+
+*What to change:* nothing for code that only looks at `true` / `false`. Code
+that relied on an error never coming out of a verify call must handle one
+(for example the 409 of a busy ML-DSA lock, OAS 502).
+
+### ECDSA signatures are raw `r || s`, not DER
+
+**Planned (STEP-M4A-140).** Firmware 1.3.1 produces and expects ECDSA
+signatures as raw `r || s` (OAS 436). `crypto.sign` with an ECDSA algorithm
+returns `r || s` (64, 96 or 132 bytes for P-256, P-384, P-521), and
+`crypto.verify` expects the same form.
+
+*What to change:* convert between DER and `r || s` at your boundary if your
+peers use DER (WebCrypto uses `r || s` already). Stored DER signatures from
+0.2.1 must be converted before they are verified.
+
+### Key update works field by field
+
+**Planned (STEP-M4A-110).** On firmware 1.3.1 `POST /api/keymgmt/update`
+changes only the fields it is given: an absent description is kept, an
+empty one removes it (OAS 478-480). Under 0.2.1 on firmware 1.2.2 an update
+with a label only also removed the description.
+
+*What to change:* to remove a description, ask for it explicitly; do not
+rely on a label-only `keys.update` clearing it.
+
+### Label and description limits: 64 characters and 128 bytes
+
+**Planned (STEP-M4A-040).** Firmware 1.3.1 accepts labels of 1 to 64
+characters and descriptions of up to 128 bytes (OAS 11397-11415); 0.2.1
+checked 32 characters and 64 bytes.
+
+*What to change:* nothing for existing values; longer values are now
+accepted. Code that relied on `HemValidationError` for 33..64-character
+labels or 65..128-byte descriptions sees them sent instead.
+
+## Calls added after 0.2.1 and changed before 1.0.0
+
+The calls below were never in a 0.x release (they were added on the
+`development` branch in M3); they are listed for users of that branch.
+
+### Firmware upload: `MAX_FIRMWARE_BYTES` is 3 145 727
+
+**Done.** The device refuses a firmware image of 3 MiB (3 145 728 bytes) or
+more with 413 (OAS 108). `MAX_FIRMWARE_BYTES` is 3 145 727 (was 3 145 728),
+and `system.uploadFirmware` refuses an image of exactly 3 MiB with
+`HemValidationError` before sending.
+
+*What to change:* nothing for real firmware images, which are smaller.
+
+### CSR fields as bytes
+
+**Planned (STEP-M4A-220).** The CSRs that firmware 1.3.1 returns
+(provisioning with `gen_csr`, the CSR generation of the configuration write,
+attestation) are base64 DER PKCS#10; 1.0.0 returns them as bytes
+(REQ-API-004) instead of the base64 text of the development branch.
+
+*What to change:* read the CSR as DER bytes; encode it as PEM yourself if
+you need text.

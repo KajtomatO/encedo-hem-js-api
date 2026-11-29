@@ -82,7 +82,6 @@ export const SYSTEM_CONFIG: OperationSpec = {
   required: [
     'iat',
     'uts',
-    'devid',
     'eid',
     'eid_sign',
     'user',
@@ -106,7 +105,9 @@ export const SYSTEM_CONFIG: OperationSpec = {
  * The three M3 uses of `POST /api/system/config` that are not dangerous:
  * general settings, CSR generation and TLS import. Wipe and user-key
  * rotation use the same endpoint through their own calls (REQ-API-012).
- * All are unauthenticated on a factory-fresh device [YAML].
+ * On a device that is not initialised the endpoint is the unauthenticated
+ * TLS bootstrap (OAS 2170-2189); otherwise it needs `system:config`
+ * (OAS 2230-2235).
  */
 export const SYSTEM_CONFIG_WRITE: OperationSpec = {
   name: 'system.updateConfig',
@@ -175,7 +176,7 @@ export const SYSTEM_ATTESTATION_WRITE: OperationSpec = {
   mscOnly: true,
 };
 
-/** Uploads: the raw file with `Content-Disposition`, staged on mass-storage hardware [YAML]. */
+/** Uploads: the raw file with `Content-Disposition`, staged on mass-storage hardware (OAS 3471-3533). */
 export const SYSTEM_UPLOAD_FIRMWARE: OperationSpec = {
   name: 'system.uploadFirmware',
   group: 'system',
@@ -195,7 +196,7 @@ export const SYSTEM_UPLOAD_DASHBOARD: OperationSpec = {
   path: '/api/system/upgrade/upload_ui',
 };
 
-/** The wipe: `{wipeout: true}` on the configuration write; the device answers, closes and reboots wiped [YAML]. */
+/** The wipe: `{wipeout: true}` on the configuration write; the device answers, closes and reboots wiped (OAS 2318-2322, 2411-2414). */
 export const SYSTEM_WIPE: OperationSpec = {
   name: 'system.wipe',
   group: 'system',
@@ -208,7 +209,7 @@ export const SYSTEM_WIPE: OperationSpec = {
   restarts: true,
 };
 
-/** Asynchronous verification of a staged upload: 201 started, 202 running, 200 verified, 406 failed [YAML]. */
+/** Asynchronous verification of a staged upload: 201 started, 202 running, 200 verified, 406 failed, 404 nothing uploaded (OAS 3180-3184). */
 export const SYSTEM_CHECK_FIRMWARE: OperationSpec = {
   name: 'system.checkFirmware',
   group: 'system',
@@ -228,7 +229,7 @@ export const SYSTEM_CHECK_DASHBOARD: OperationSpec = {
   path: '/api/system/upgrade/check_ui',
 };
 
-/** Install the verified firmware: the device reboots into its bootloader, no further HTTP traffic [YAML]. */
+/** Install the verified firmware: the device reboots into its bootloader, no further HTTP traffic (OAS 3221-3226, 3250). */
 export const SYSTEM_INSTALL_FIRMWARE: OperationSpec = {
   name: 'system.installFirmware',
   group: 'system',
@@ -243,7 +244,7 @@ export const SYSTEM_INSTALL_FIRMWARE: OperationSpec = {
   restarts: true,
 };
 
-/** Activate the verified dashboard: answers normally, no restart [YAML]. */
+/** Activate the verified dashboard: answers normally, no restart (OAS 3353-3361). */
 export const SYSTEM_INSTALL_DASHBOARD: OperationSpec = {
   name: 'system.activateDashboard',
   group: 'system',
@@ -257,7 +258,7 @@ export const SYSTEM_INSTALL_DASHBOARD: OperationSpec = {
   freshDevice: true,
 };
 
-/** Reboot into USB mode: the device leaves the network [YAML]. */
+/** Reboot into USB mode: the device leaves the network (OAS 3085-3089). */
 export const SYSTEM_USB_MODE: OperationSpec = {
   name: 'system.rebootIntoUsbMode',
   group: 'system',
@@ -325,7 +326,7 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
  * General device settings that {@link SystemApi.updateConfig} can change.
  * Names follow {@link DeviceConfig}; every field is optional and only the
  * given ones are sent. `hostname` and `ip` cannot be changed after
- * provisioning [YAML]; the dangerous uses of the endpoint (wipe, user-key
+ * provisioning (OAS 10666-10669); the dangerous uses of the endpoint (wipe, user-key
  * rotation, TLS import, CSR) have their own calls and are refused here.
  */
 export interface ConfigUpdate {
@@ -353,7 +354,7 @@ export interface ConfigUpdate {
   storageMode?: number | undefined;
   /**
    * Mass-storage hardware: disk 0 size in sectors (`storage_disk0size`).
-   * **Changing it reformats the storage** [YAML].
+   * **Changing it reformats the storage** (OAS 10651-10657).
    */
   storageDisk0Size?: number | undefined;
 }
@@ -409,9 +410,14 @@ export interface AttestationCertificate {
   crt: Uint8Array;
 }
 
-/** Largest firmware image the device stages, in bytes (3 MiB) [YAML]. */
-export const MAX_FIRMWARE_BYTES = 3 * 1024 * 1024;
-/** Largest dashboard archive the device accepts, in bytes (16 MiB) [YAML]. */
+/**
+ * Largest firmware image the device accepts, in bytes: 3 145 727, one byte
+ * under 3 MiB. The device refuses an image of 3 MiB or more with 413
+ * (OAS 108, 3541-3552); 0.2.1 allowed exactly 3 MiB (see docs/MIGRATION-1.0.md).
+ */
+// implements: REQ-SYS-020
+export const MAX_FIRMWARE_BYTES = 3 * 1024 * 1024 - 1;
+/** Largest dashboard archive the device accepts, in bytes (16 MiB, OAS 107). */
 export const MAX_DASHBOARD_BYTES = 16 * 1024 * 1024;
 /** File names the device accepts for a firmware image; the later check looks for one of them. */
 export const FIRMWARE_FILENAMES = Object.freeze(['firmware.bin', 'firmware.hex'] as const);
@@ -497,8 +503,8 @@ export interface TlsCertificate {
 
 /**
  * A full TLS bundle for a device without TLS material: the private key
- * encrypted for the device's secure element, as the reference describes
- * [YAML].
+ * encrypted for the device's secure element, as the contract describes
+ * (OAS 10422-10460).
  */
 export interface TlsBundle {
   /** DER P-256 ephemeral public key the private key was encrypted with (`emp`). */
@@ -610,8 +616,6 @@ export interface DeviceConfig {
   readonly createdAt: number;
   /** When the configuration was last updated, Unix seconds (`uts`). */
   readonly updatedAt: number;
-  /** Device serial, 8 bytes as hexadecimal text (`devid`). */
-  readonly devid: string;
   /** Device instance UUID, when the device reports one (`instanceid`). */
   readonly instanceid?: string;
   /** X25519 identity public key (`eid`). */
@@ -848,7 +852,7 @@ export interface SystemApi {
   /**
    * Change general device settings: only the given ones are sent, as a
    * partial update. Changing `storageDisk0Size` **reformats the storage**
-   * [YAML]. Dangerous uses of the same endpoint — wipe, user-key rotation,
+   * (OAS 10651-10657). Dangerous uses of the same endpoint — wipe, user-key rotation,
    * TLS import, CSR generation — are separate calls and any such field here
    * is refused with `HemValidationError` before anything is sent.
    *
@@ -1227,7 +1231,6 @@ export class SystemApiImpl implements SystemApi {
     return defined<DeviceConfig>({
       createdAt: readInteger(spec, r, 'iat'),
       updatedAt: readInteger(spec, r, 'uts'),
-      devid: readString(spec, r, 'devid'),
       instanceid: optional(readString, spec, r, 'instanceid'),
       eid: readBase64(spec, r, 'eid'),
       eidSign: readBase64(spec, r, 'eid_sign'),
@@ -1342,7 +1345,7 @@ export class SystemApiImpl implements SystemApi {
     const filename = options.filename ?? 'firmware.bin';
     if (!(FIRMWARE_FILENAMES as readonly string[]).includes(filename)) invalid('filename', `must be one of ${FIRMWARE_FILENAMES.join(', ')}`);
     const rawBody = await bodyBytes(image, 'image');
-    // The device closes the connection without a response on an oversize image (ARCHITECTURE.md §6 quirk 13).
+    // Refused before sending: the device answers 413 for an image of 3 MiB or more (OAS 108).
     if (rawBody.byteLength > MAX_FIRMWARE_BYTES) invalid('image', `must be at most ${MAX_FIRMWARE_BYTES} bytes`);
     if (rawBody.byteLength === 0) invalid('image', 'must not be empty');
     await invoke(this.#context, SYSTEM_UPLOAD_FIRMWARE, { rawBody, contentDisposition: `attachment; filename="${filename}"` }, options);

@@ -121,7 +121,7 @@ describe('auth.provision', () => {
 
   // verifies: REQ-AUTH-022
   it('caches the returned token under system:config: the next configuration call sends it without a login', async () => {
-    const fake = device().on('GET', '/api/system/config', { status: 200, body: { iat: 1, uts: 2, devid: 'd', eid: 'AQ==', eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true, trusted_backend: false, allow_keysearch: true, origin: '*', ctx: 0, ip: 'i', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'Aw==', nonce: 'BA==' } });
+    const fake = device().on('GET', '/api/system/config', { status: 200, body: { iat: 1, uts: 2, eid: 'AQ==', eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true, trusted_backend: false, allow_keysearch: true, origin: '*', ctx: 0, ip: 'i', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'Aw==', nonce: 'BA==' } });
     const client = freshClient(fake);
     await client.auth.provision(PARAMS);
     expect(contextOf(client).tokens.has('system:config')).toBe(true);

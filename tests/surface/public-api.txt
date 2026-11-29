@@ -130,7 +130,6 @@ DeviceConfig	export interface DeviceConfig
 DeviceConfig.allowKeysearch	readonly allowKeysearch:boolean
 DeviceConfig.createdAt	readonly createdAt:number
 DeviceConfig.ctx	readonly ctx:number
-DeviceConfig.devid	readonly devid:string
 DeviceConfig.dnsd	readonly dnsd:boolean
 DeviceConfig.dosProtectionMode	readonly dosProtectionMode:number
 DeviceConfig.eid	readonly eid:Uint8Array
@@ -212,7 +211,7 @@ FirmwareFilename	export type FirmwareFilename=(typeof FIRMWARE_FILENAMES)[number
 FirmwareUploadOptions	export interface FirmwareUploadOptions extends CallOptions
 FirmwareUploadOptions.filename	filename?:FirmwareFilename|undefined
 HASH_ALGORITHMS	export declare const HASH_ALGORITHMS:readonly["SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512"]
-HEM_API_VERSION	export declare const HEM_API_VERSION="1.2.2"
+HEM_API_VERSION	export declare const HEM_API_VERSION="1.3.1"
 HashAlgorithm	export type HashAlgorithm=(typeof HASH_ALGORITHMS)[number]
 HealthReport	export interface HealthReport
 HealthReport.clockSet	readonly clockSet:boolean

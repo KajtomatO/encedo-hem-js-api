@@ -21,7 +21,6 @@ describeDevice('configuration and audit log on the device', () => {
     log('config', {
       createdAt: config.createdAt,
       updatedAt: config.updatedAt,
-      devidLength: config.devid.length,
       eidBytes: config.eid.length,
       eidSignBytes: config.eidSign.length,
       spkBytes: config.spk.length,

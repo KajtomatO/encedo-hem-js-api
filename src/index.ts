@@ -4,19 +4,28 @@
  * @packageDocumentation
  */
 
-// implements: REQ-API-008 — everything exported here is recorded in
-// tests/surface/public-api.txt; entries may be added, never changed or removed.
+// implements: REQ-API-015 — everything exported here is recorded in
+// tests/surface/public-api.txt, the working snapshot of the 1.0.0 surface;
+// a removed or changed entry of 0.2.1 is listed in docs/MIGRATION-1.0.md
+// (REQ-API-016). After the 1.0.0 freeze entries may be added, never changed
+// or removed.
+//
+// Source comments cite the contract, ref/api/hem-api-1.3.1.yaml, as
+// `OAS <line>` (the line numbers of the vendored copy).
 
 /**
- * Version of the HEM REST API this library is written against.
+ * Version of the HEM REST API this library is written against: firmware
+ * 1.3.1 (`info.version`, OAS 11). The 1.x line supports firmware 1.3.x
+ * only; 0.2.1 is the last release for firmware 1.2.2.
  *
- * Compare it with the firmware version reported by the device to decide
+ * The API has no version negotiation: compare this constant with the
+ * firmware version reported by the device (`system.version()`) to decide
  * whether the two are compatible.
  *
  * @since M1
  */
 // implements: REQ-API-010
-export const HEM_API_VERSION = '1.2.2';
+export const HEM_API_VERSION = '1.3.1';
 
 export {
   HemAbortError,

@@ -65,13 +65,28 @@ describe('system.uploadFirmware', () => {
     expect(bodies).toEqual([IMAGE, IMAGE]);
   });
 
+  // verifies: REQ-SYS-020
+  it('limits the image to 3 145 727 bytes: the device refuses 3 MiB or more (OAS 108)', () => {
+    expect(MAX_FIRMWARE_BYTES).toBe(3_145_727);
+    expect(MAX_FIRMWARE_BYTES).toBe(3 * 1024 * 1024 - 1);
+  });
+
+  // verifies: REQ-SYS-020
+  it('sends an image of exactly 3 145 727 bytes', async () => {
+    const fake = device();
+    await loggedInClient(fake).system.uploadFirmware(new Uint8Array(MAX_FIRMWARE_BYTES));
+    const [request] = fake.requestsTo('POST', '/api/system/upgrade/upload_fw');
+    expect((request?.body as Uint8Array | undefined)?.byteLength).toBe(3_145_727);
+  });
+
   // verifies: REQ-SYS-020, REQ-API-005
-  it('refuses an image over 3 MiB, an empty image and a wrong file name before sending', async () => {
+  it('refuses an image of 3 MiB or more, an empty image and a wrong file name before sending', async () => {
     const fake = device();
     const client = loggedInClient(fake);
     for (const [run, parameter] of [
-      [() => client.system.uploadFirmware(new Uint8Array(MAX_FIRMWARE_BYTES + 1)), 'image'],
-      [() => client.system.uploadFirmware(stream(new Uint8Array(MAX_FIRMWARE_BYTES + 1), 1 << 20)), 'image'],
+      [() => client.system.uploadFirmware(new Uint8Array(3 * 1024 * 1024)), 'image'],
+      [() => client.system.uploadFirmware(stream(new Uint8Array(3 * 1024 * 1024), 1 << 20)), 'image'],
+      [() => client.system.uploadFirmware(new Uint8Array(MAX_FIRMWARE_BYTES + 2)), 'image'],
       [() => client.system.uploadFirmware(new Uint8Array(0)), 'image'],
       [() => client.system.uploadFirmware(IMAGE, { filename: 'firmware.elf' as never }), 'filename'],
       [() => client.system.uploadFirmware('bytes' as never), 'image'],

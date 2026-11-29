@@ -168,7 +168,7 @@ export const CRYPTO_OPERATIONS: readonly OperationSpec[] = [
   CRYPTO_DECRYPT,
 ];
 
-/** Hash algorithms: the HMAC digest in the agreed-key mode, and the optional digest of an ECDH secret (ref/api/hem-api-1.2.2.yaml). */
+/** Hash algorithms: the HMAC digest in the agreed-key mode (`CryptoHmacAlg`, OAS 11681-11692), and the optional digest of an ECDH secret (OAS 12295-12300). */
 export const HASH_ALGORITHMS = Object.freeze(['SHA2-256', 'SHA2-384', 'SHA2-512', 'SHA3-256', 'SHA3-384', 'SHA3-512'] as const);
 
 /** A hash algorithm. */
@@ -232,9 +232,9 @@ function addHmacMode(body: Record<string, unknown>, params: AgreedKeyParams & { 
   }
 }
 
-/** ML-KEM ciphertext sizes in bytes, by parameter set (FIPS 203; ref/api/hem-api-1.2.2.yaml). */
+/** ML-KEM ciphertext sizes in bytes, by parameter set (FIPS 203; OAS 12465-12468). */
 export const MLKEM_CIPHERTEXT_BYTES = Object.freeze({ MLKEM512: 768, MLKEM768: 1088, MLKEM1024: 1568 } as const);
-/** ML-DSA signature sizes in bytes, by parameter set (FIPS 204; ref/api/hem-api-1.2.2.yaml). */
+/** ML-DSA signature sizes in bytes, by parameter set (FIPS 204; OAS 12742-12745). */
 export const MLDSA_SIGNATURE_BYTES = Object.freeze({ MLDSA44: 2420, MLDSA65: 3309, MLDSA87: 4627 } as const);
 /** The shared secret of ML-KEM, in bytes. */
 export const MLKEM_SHARED_SECRET_BYTES = 32;
@@ -315,7 +315,7 @@ function addPqcContext(body: Record<string, unknown>, ctx: unknown): void {
 /** AES block size; also the IV, nonce and GCM tag size the device uses. */
 export const AES_BLOCK_BYTES = 16;
 
-/** Cipher algorithms of {@link CryptoApi.encrypt} and {@link CryptoApi.decrypt}: key size and mode (ref/api/hem-api-1.2.2.yaml). */
+/** Cipher algorithms of {@link CryptoApi.encrypt} and {@link CryptoApi.decrypt}: key size and mode (`CryptoCipherAlg`, OAS 11694-11709). */
 export const CIPHER_ALGORITHMS = Object.freeze([
   'AES128-ECB',
   'AES128-CBC',
@@ -348,7 +348,7 @@ export const MAX_CONTEXT_BYTES = 255;
 
 /**
  * Signature algorithms of {@link CryptoApi.sign} and {@link CryptoApi.verify}
- * (ref/api/hem-api-1.2.2.yaml): the ECDSA variants for `SECP*` keys, the
+ * (OAS 11911-11927): the ECDSA variants for `SECP*` keys, the
  * Ed25519 variants for `ED25519`, the Ed448 variants for `ED448`.
  */
 export const SIGNATURE_ALGORITHMS = Object.freeze([

@@ -7,17 +7,22 @@ dependencies and uses only `fetch` and Web Crypto.
 > **Status:** version 0.2.1 — milestones M1 and M2 (daily usage and audit
 > logs) implemented, unit-tested and **verified against a development
 > device** (firmware 1.2.2) in October 2026; published to npm as
-> `@kajtomato/encedo-hem-sdk`. Milestone M3 (the full specification:
-> provisioning, configuration write, pairing, attestation, upgrades, power
-> control, storage) is implemented and unit-tested on the `development`
-> branch and awaits its hardware verification (M3B) and version 1.0.0.
-> `docs/COVERAGE.md` maps every one of the 58 operations of the reference
-> to the call that covers it. Device behaviour that the library relies on
-> comes from the API reference (`ref/api/hem-api-1.2.2.yaml`), from the
-> device-verified C client, https://github.com/KajtomatO/encedo-hem-c-api,
-> and from this library's own device runs. See `CHANGELOG.md`.
+> `@kajtomato/encedo-hem-sdk`. 0.2.1 is the last release for firmware
+> 1.2.2. The `development` branch is moving to **firmware 1.3.1** for
+> version 1.0.0 (milestone M4), which supports firmware 1.3.x only and
+> breaks the 0.2.1 API where the firmware requires it — see
+> [`docs/MIGRATION-1.0.md`](docs/MIGRATION-1.0.md). Milestone M3 (the full
+> specification: provisioning, configuration write, pairing, attestation,
+> upgrades, power control, storage) is implemented and unit-tested there;
+> its 1.2.2 hardware verification was cancelled in favour of M4.
+> `docs/COVERAGE.md` maps every one of the 94 operations of the 1.3.1
+> contract to the call that covers it, or to the step that binds it. Device
+> behaviour that the library relies on comes from the vendored API contract
+> (`ref/api/hem-api-1.3.1.yaml`), from the device-verified C client,
+> https://github.com/KajtomatO/encedo-hem-c-api, and from this library's own
+> device runs. See `CHANGELOG.md`.
 
-<!-- implements: REQ-API-014 — the coverage document, linked above -->
+<!-- implements: REQ-API-017 — the coverage document, linked above -->
 
 ## Requirements
 
@@ -260,10 +265,11 @@ const { kid, code } = await hem.auth.waitForPairing(pending); // compare `code` 
 
 ## Checking compatibility with the device firmware
 
-<!-- implements: REQ-API-010 -->
+<!-- implements: REQ-API-010, REQ-API-015 -->
 
 The package exports the API version it was written for, `HEM_API_VERSION`
-(`'1.2.2'`). The device reports its firmware through `system.version()`:
+(`'1.3.1'`, the `info.version` of the contract). The API has no version
+negotiation; the device reports its firmware through `system.version()`:
 
 ```ts
 import { HEM_API_VERSION } from '@kajtomato/encedo-hem-sdk';
@@ -274,10 +280,23 @@ if (!fwv.includes(HEM_API_VERSION)) {
 }
 ```
 
-`fwv` is the firmware name from the signed image footer. The reference does
-not define its format. The check above assumes the name contains the version
-number. Confirm that on your device; hardware verification (M1B) will record
-the real value.
+`fwv` is the firmware name from the signed image footer; firmware 1.3.1
+calls itself `Encedo nGINE FW v1.3.1` (`APP_NAME`, OAS 14), so the check
+above matches it. A looser check for the `1.3.` series fits as well.
+
+**Supported firmware.** Version 1.x of this package supports firmware 1.3.x
+only. Devices that stay on firmware 1.2.2 use 0.2.1, the last release for
+that firmware. A device upgraded from 1.2.2 to 1.3.1 cannot read its old
+key storage: its keys, TLS key and certificate included, are gone and HTTPS
+does not start until it is **wiped and initialised again** (`system.wipe()`
+over plain HTTP, then `auth.provision`; OAS 452-463).
+
+**Versioning.** Release 1.0.0 is the one release that removes or changes
+parts of the 0.2.1 API where firmware 1.3.1 requires it; every such change
+is listed with what to do in
+[`docs/MIGRATION-1.0.md`](docs/MIGRATION-1.0.md). Within 1.x the public
+surface only grows: a 1.x release adds calls and fields but never removes
+or changes one of 1.0.0.
 
 ## The device clock and check-in
 

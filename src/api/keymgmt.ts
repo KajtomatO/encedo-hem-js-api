@@ -64,7 +64,7 @@ export const KEY_LIST: OperationSpec = {
 
 export const KEY_LIST_OFFSET: OperationSpec = { ...KEY_LIST, path: '/api/keymgmt/list/{offset}' };
 
-export const KEY_LIST_PAGE: OperationSpec = { ...KEY_LIST, path: '/api/keymgmt/list/{offset}/{count}' };
+export const KEY_LIST_PAGE: OperationSpec = { ...KEY_LIST, path: '/api/keymgmt/list/{offset}/{limit}' };
 
 export const KEY_SEARCH: OperationSpec = {
   name: 'keys.search',
@@ -420,7 +420,7 @@ export interface KeysApi {
    * descriptions are available here (key get does not return them).
    *
    * Device calls: `GET /api/keymgmt/list`, `/list/{offset}` or
-   * `/list/{offset}/{count}`, chosen from the parameters. HTTPS only.
+   * `/list/{offset}/{limit}`, chosen from the parameters. HTTPS only.
    *
    * @remarks Token scope: `keymgmt:list`. Introduced in M1.
    */
@@ -566,7 +566,7 @@ export class KeysApiImpl implements KeysApi {
     if (count !== undefined) {
       spec = KEY_LIST_PAGE;
       values['offset'] = String(offset ?? 0);
-      values['count'] = String(count);
+      values['limit'] = String(count);
     } else if (offset !== undefined) {
       spec = KEY_LIST_OFFSET;
       values['offset'] = String(offset);

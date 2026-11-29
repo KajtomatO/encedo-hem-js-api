@@ -69,7 +69,7 @@ export interface InitChallenge {
   readonly genuine: string;
 }
 
-/** Mass-storage settings of a provisioning; all four are required together on such hardware [YAML]. */
+/** Mass-storage settings of a provisioning; all four are required together on such hardware (OAS 9619-9640). */
 export interface ProvisionStorageConfig {
   /** Device address in CIDR form, for example `192.168.7.1/24`. */
   ip: string;

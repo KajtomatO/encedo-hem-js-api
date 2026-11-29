@@ -2,16 +2,44 @@
 
 All notable changes to `@kajtomato/encedo-hem-sdk`. Releases are cut at the
 B gate of each milestone (ARCHITECTURE.md §10); versions follow semantic
-versioning and the public surface only grows between releases.
+versioning and the public surface only grows between releases, except
+for the one break at 1.0.0 (`docs/MIGRATION-1.0.md`).
 
 ## Unreleased — 1.0.0
 
-Milestone M3, the full specification: every operation of the 1.2.2
-reference is bound (`docs/COVERAGE.md`), implemented and unit-tested in
-M3A; hardware verification (M3B) is pending. The public surface of 0.2.1 is
-unchanged; entries are only added.
+Release 1.0.0 targets **firmware 1.3.1** (the vendored contract
+`ref/api/hem-api-1.3.1.yaml`) and supports firmware 1.3.x only; 0.2.1 stays
+the last release for firmware 1.2.2 (user decision 2026-11-29). It is the
+one release that may remove or change the 0.2.1 API where the firmware
+requires it: every such change, with what a 0.2.1 caller has to do, is in
+[`docs/MIGRATION-1.0.md`](docs/MIGRATION-1.0.md). After 1.0.0 the public
+surface is frozen again and only grows within 1.x.
 
-### Operations
+### Firmware 1.3.1 (milestone M4)
+
+- **Contract baseline:** `HEM_API_VERSION` is `'1.3.1'`; source comments
+  cite the 1.3.1 contract (`OAS <line>`). `docs/COVERAGE.md` maps the 94
+  operations of the contract (21 DIAG-only ones out of scope); operations
+  not yet bound are marked with the step that binds them.
+- **Breaking:** `DeviceConfig.devid` removed — firmware 1.3.x no longer
+  sends it, and 0.2.1 fails with `HemProtocolError` on every 1.3.x device
+  because it requires the field. Use `instanceid`.
+- **Changed:** `MAX_FIRMWARE_BYTES` is 3 145 727: the device refuses an
+  image of 3 MiB or more (413), so `system.uploadFirmware` refuses it
+  before sending.
+- **Tests:** the 0.2.1 surface is kept as
+  `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
+  or changed 0.2.1 entry that the migration notes do not name. The surface
+  snapshot is the working snapshot of 1.0.0 until the freeze at the M4A
+  gate.
+
+### Milestone M3, the full specification
+
+Every operation of the 1.2.2 reference was bound, implemented and
+unit-tested in M3A; its hardware verification (M3B) was cancelled on
+2026-11-29 in favour of M4.
+
+#### Operations
 
 - **Provisioning:** `auth.initChallenge`, `auth.provision` (one shot: both
   passphrases derived as for login, the master key signs the provisioning
@@ -48,7 +76,7 @@ unchanged; entries are only added.
   unauthenticated on an uninitialised device are sent without a token when
   the device reports itself so.
 
-### Other
+#### Other
 
 - **Release workflow:** the GitHub Release is published by the workflow
   itself, with the annotated tag's message as its text and an install block

@@ -1,7 +1,7 @@
 /**
- * Validators for the hard input limits of the HEM API reference
- * (ref/api/hem-api-1.2.2.yaml). Each one raises {@link HemValidationError}
- * naming the parameter, before anything is sent. Validators never alter
+ * Validators for the hard input limits of the HEM API contract
+ * (ref/api/hem-api-1.3.1.yaml; request limits OAS 95-111). Each one
+ * raises {@link HemValidationError} naming the parameter, before anything is sent. Validators never alter
  * caller data, except that a key id is normalised to lower case.
  *
  * @packageDocumentation
