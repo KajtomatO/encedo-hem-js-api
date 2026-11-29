@@ -3,7 +3,7 @@ id: REQ-API-002
 title: Typed errors that identify the cause of a failure
 status: needs-reverify
 priority: must
-revision: 8
+revision: 9
 source: start_point G14; ARCHITECTURE.md §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 334-358 status table, 434-435 status clean-up, 157-166 busy, 4627-4630, 5114-5118, 6541-6546)
 depends_on: []
 supersedes: null
@@ -90,6 +90,9 @@ decision 2026-11-29 (standing approval).
       `list` and `search` states the 1.3.1 meanings; `keys.update` and
       `keys.derive` follow in STEP-M4A-110 and STEP-M4A-120. STEP-M4A-110
       (2026-11-29): `keys.update` states 404, 406 and 409 for 1.3.1.
+      STEP-M4A-120 (2026-11-29): `keys.derive` states 406 (an unknown or
+      unsuitable parent or peer, an HKDF or storage failure) and 409 (a key
+      already derived among the causes) for 1.3.1, and re-messages both.
 - [x] (M1B) 401, 403 and 406 are each provoked on the real device and map as
       specified — firmware 1.2.2 record, kept as history; the 1.3.1 checks
       are the two criteria below. 2026-10-09: a wrong passphrase and a

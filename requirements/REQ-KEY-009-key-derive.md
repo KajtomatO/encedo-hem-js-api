@@ -3,7 +3,7 @@ id: REQ-KEY-009
 title: Derive a key by HKDF from an ECDH secret or an HMAC key
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point §4; start_point G16; user decision 2026-10-27 (SECP default mode); user decision 2026-11-29 (standing approval; the open M2B box); ref/api/hem-api-1.3.1.yaml (OAS 5132-5290 derive, 5142-5153 IKM, 5155-5162 KDF, 5164-5172 target flags, 5174-5176 scope, 5240-5277 statuses, 11576-11640 request); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-API-019", "REQ-KEY-014"]
 supersedes: null
@@ -65,26 +65,37 @@ below, with an (M4B) criterion for the physical unit — user decision
 firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The body is `{kid, label, type}` plus `ext_kid` or `pubkey` when a
+- [x] The body is `{kid, label, type}` plus `ext_kid` or `pubkey` when a
       peer is given, `mode` (the caller's, else `ECDH` for a `SECP*` target,
       else none), `descr` and `hkdf_salt` (base64) when given; with no peer
       neither peer member is sent; the scope used is `keymgmt:gen` —
-      unit-tested over all 18 target types.
-- [ ] Both peers, a peer `pubkey` of 0 or more than 67 bytes, a salt of 0 or
+      unit-tested over all 18 target types. STEP-M4A-120 (2026-11-29):
+      `tests/unit/keys-update-import-derive.test.ts` (each of the 18 targets
+      with `ext_kid` and with no peer; `hkdf_salt` last; the OAS
+      `hmacParent` example).
+- [x] Both peers, a peer `pubkey` of 0 or more than 67 bytes, a salt of 0 or
       more than 128 bytes, a target type outside the 18, a mode outside the
       six, or `HPKE` with a target outside the five raises
       `HemValidationError` with zero `fetch` calls; no peer, a 67-byte peer
-      and a 128-byte salt are sent.
+      and a 128-byte salt are sent. STEP-M4A-120 (2026-11-29):
+      `tests/unit/keys-update-import-derive.test.ts`; also `peer: null`,
+      `peer: {}` and a non-`Uint8Array` salt are refused.
 - [x] A reply whose key id equals the source key id raises
       `HemProtocolError`.
-- [ ] A 409 raises `HemDeviceStateError` whose message names a key already
+- [x] A 409 raises `HemDeviceStateError` whose message names a key already
       derived among the causes; a 406 raises `HemOperationFailedError`
       whose message names an unsuitable or unknown parent or peer.
-- [ ] The documentation states the IKM rules, the KDF formula and that the
+      STEP-M4A-120 (2026-11-29): a 503 and a 400 keep their messages;
+      `tests/unit/keys-update-import-derive.test.ts`.
+- [x] The documentation states the IKM rules, the KDF formula and that the
       result is reproducible, the targets, the `SECP*` default mode, the
       409 duplicate and the 406 meanings; the migration notes (REQ-API-016)
       state that the peer is optional and that keys derived under 1.2.2
-      are not reproduced.
+      are not reproduced. STEP-M4A-120 (2026-11-29): TSDoc of
+      `KeysApi.derive` and `DeriveKeyParams`
+      (`tests/unit/keys-derive-docs.node.test.ts`); `docs/MIGRATION-1.0.md`
+      "Key derive: …"; the formula is reproduced off the device in
+      `tests/unit/keys-derive-kdf.test.ts` (independent vectors).
 - [x] (M2B) a key is derived on the test device from two X25519 keys and
       appears in the list — firmware 1.2.2 record, kept as history. Live
       2026-10-27 (STEP-M2B-010): type `AES256`, listed with its label;
@@ -96,20 +107,28 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
       type the derive cannot produce (`MLKEM768`) is answered 200 with the
       *source* key id and no key is created — the echo of quirk 4, exactly
       as the reference describes.
-- [ ] Live on the local virtual HEM, byte-exact: a `SHA2-256` key derived
+- [x] Live on the local virtual HEM, byte-exact: a `SHA2-256` key derived
       from a device `CURVE25519` key and a local X25519 public key, with and
       without a salt, gives a device HMAC equal to HMAC-SHA256 keyed with
       HKDF-SHA512(Z, salt, `encedo-derive:v1:sha2-256`, 32) computed with
       Web Crypto, and its key id is the first 16 bytes of SHA-1 of that
       key; a `SHA2-256` child derived from such a parent with no peer is
-      byte-exact the same way.
-- [ ] Live on the local virtual HEM: a `SECP256R1` key derived without
+      byte-exact the same way. STEP-M4A-120 (2026-11-29), run 20261129T100117Z, both
+      policy legs: `tests/integration/keys-derive.test.ts` (also `SHA1`,
+      `CURVE25519` and `SECP256R1` targets byte-exact by key id and public
+      key).
+- [x] Live on the local virtual HEM: a `SECP256R1` key derived without
       `mode` is listed with the `ECDH` flag — the open (M2B) box of revision 5,
       not observable on firmware 1.2.2 (2026-10-27, STEP-M2B-075: every
       `SECP*` target refused with 406, quirk 21), rewritten for 1.3.1
       ([OAS] 5158, 5164-5165), carried from M2B — user decision
       2026-11-29. Deriving the same key again → 409 `HemDeviceStateError`;
-      an `HPKE`-only parent → 406 `HemOperationFailedError`.
+      an `HPKE`-only parent → 406 `HemOperationFailedError`. STEP-M4A-120
+      (2026-11-29), run 20261129T100117Z, both policy legs: listed
+      `PKEY,ECDH,SECP256R1` and completes an ECDH; again → 409
+      (`tests/integration/keys-secp-mode.test.ts`); the `HPKE`-only parent
+      and a peerless `CURVE25519` parent → 406
+      (`tests/integration/keys-derive.test.ts`).
 - [ ] (M4B) on the physical 1.3.1 device: the `SECP256R1` derive without
       `mode` (quirk 21 of 1.2.2) and the byte-exact `SHA2-256` case —
       carried from M2B — user decision 2026-11-29.

@@ -239,6 +239,18 @@ cancelled: null
   message). The virtual HEM keeps an updated key's list position where
   the reference moves it to the end (D-19, open for M4B); the library
   documents "do not rely on the list order" and asserts no order.
+- STEP-M4A-120: `keys.derive` keeps the scope `keymgmt:gen` (one token
+  shared with create; the device also takes `keymgmt:derive`) and the echo
+  guard (a reply with the parent's key id raises `HemProtocolError`) as a
+  defence, as REQ-KEY-009 records. `peer: null` and `peer: {}` are refused
+  rather than read as "no peer" (leave `peer` out); the 67-byte cap on a
+  raw peer applies to derive only — `crypto.ecdh` and the agreed-key
+  modes keep their own peer check until STEP-M4A-160 / -150. The salt
+  (128) and peer (67) caps stay internal (no new exports). Only the 406
+  and 409 are re-messaged (a 400 and a 503 keep theirs). No public helper
+  computes a derived key locally: the formula is in the TSDoc, and the
+  test helper `tests/support/derive-ref.ts` reproduces it; the
+  record-returning form and `return_pubkey` stay STEP-M4A-130.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
