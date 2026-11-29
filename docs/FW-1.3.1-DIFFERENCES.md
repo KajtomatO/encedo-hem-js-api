@@ -270,5 +270,5 @@ hash against OAS 5295-5435; no difference from the reference:
   for another (`tests/integration/crypto.test.ts`); the hmac/verify row
   D-10 is unchanged (404 for an asymmetric key in stored-key mode).
 - Not exercised: the simulator's verify does not refuse `Ed25519ctx`
-  without a context (found in its source by the C SDK analysis; OAS
+  without a context (seen in the simulator source, not run; OAS
   5950-5951 says 400) — the library refuses it before sending.

@@ -269,6 +269,20 @@ cancelled: null
   REQ-TEST-014 code-review box is ticked on the current raw-ECDH and
   public-key live tests; raw-ECDH tests added by STEP-M4A-160 must keep
   the rule.
+- STEP-M4A-140: the key-independent ExDSA rules are checked before
+  sending (REQ-OPS-006's proposals): `Ed25519ctx` without a context, an
+  `ECDSA` digest outside 20..64 bytes (32 / 48 / 64 with `det`), and
+  `det: true` with an EdDSA algorithm; `det: false` is accepted with every
+  algorithm and sent as nothing (only `true` goes on the wire), and a
+  non-boolean `det` is refused. `VerifyParams.det` is typed `undefined`
+  (the `HmacParams.ctx` pattern) and a given `det` is refused on verify.
+  New export `MAX_EXDSA_SIGNATURE_BYTES` (148); the ECDSA signature
+  length per curve stays the device's check. The 70-byte raw-peer cap
+  (`MAX_PEER_PUBKEY_BYTES`, internal, OAS 11650-11660) applies to every
+  agreed-key operation (HMAC hash / verify, encrypt, decrypt, wrap,
+  unwrap) — the shared `pubkey` schema — not only HMAC; `crypto.ecdh`
+  keeps its own check for STEP-M4A-160. `crypto.hmac` keeps 406
+  `HemOperationFailedError` for a missing key (OAS 5348-5351), no re-map.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
