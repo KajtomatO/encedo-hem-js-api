@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-018
 title: Key material derived from a stored HMAC key
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 385-387, 441, 6739-6870, 6822-6850, 12364-12417); https://github.com/KajtomatO/encedo-hem-c-api

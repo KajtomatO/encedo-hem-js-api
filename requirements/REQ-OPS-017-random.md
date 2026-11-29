@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-017
 title: Random bytes from the device
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 250-257, 289-296, 6872-7005, 6886-6900, 6919-6923, 9038-9048, 12419-12428); https://github.com/KajtomatO/encedo-hem-c-api

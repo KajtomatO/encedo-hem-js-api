@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-020
 title: HOTP and TOTP code checked on the device
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 5572-5733, 5578-5583, 11856-11886); https://github.com/KajtomatO/encedo-hem-c-api
