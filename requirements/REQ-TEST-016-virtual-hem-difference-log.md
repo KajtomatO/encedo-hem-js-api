@@ -1,0 +1,59 @@
+---
+id: REQ-TEST-016
+title: Differences between the virtual HEM and the reference are logged and settled on hardware
+status: approved
+priority: must
+revision: 1
+source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — the virtual HEM is the M4A test vehicle, the physical 1.3.1 unit validates the release candidate in M4B); ref/api/README.md (the virtual HEM is a test vehicle, not a source; differences go to docs/FW-1.3.1-DIFFERENCES.md); https://github.com/encedo/hem-playground; https://github.com/KajtomatO/encedo-hem-c-api (its difference log of the same simulator against the same reference)
+depends_on: ["REQ-TEST-007", "REQ-TEST-009"]
+supersedes: null
+superseded_by: null
+traces:
+  architecture: ["ARCHITECTURE.md#8-testing-policy", "ARCHITECTURE.md#10-milestones"]
+---
+
+# Differences between the virtual HEM and the reference are logged and settled on hardware
+
+Every observed difference between the virtual HEM's behaviour and the
+vendored reference, and every reference behaviour the virtual HEM cannot
+show, SHALL be recorded as a row of `docs/FW-1.3.1-DIFFERENCES.md`
+before a live test is adapted to it, skipped for it or left without it.
+
+- **A row** names the operation, what the reference says (`OAS <line>`),
+  what the virtual HEM does (observed in a run, with the playground commit
+  of REQ-TEST-015), the effect on this library's tests, and the state:
+  *open* (to be settled on the physical unit), *settled* (with the M4B
+  finding and date) or *simulator only* (an artefact of the playground,
+  such as its request rate limit, with no device counterpart).
+- **The code follows the reference**, never the simulator: where the two
+  differ, the library implements the reference; a live test that cannot
+  pass on the simulator for that reason names its row in a comment and is
+  skipped on the simulator only (detected by the reported `fwv` suffix),
+  not removed.
+- **Settling:** at M4B every *open* row is checked on the physical unit
+  and set to *settled*, or carried forward by an explicit user decision.
+
+**Rationale:** The release candidate is cut on live runs against a
+simulator (user decision 2026-11-29), and a simulator is not the
+contract: REQUIREMENTS-MANAGEMENT.md §8 makes the device the final
+arbiter and does not list the simulator as a source, and `ref/api/README.md`
+says differences are logged and settled by the physical validation. Known examples, from the
+C client's log of the same simulator [C-SDK] and from the playground
+itself (https://github.com/encedo/hem-playground): its TLS is terminated by
+a proxy with a local CA, so TLS import, provisioning and the device's own
+certificate cannot be shown; a container restart is not a power cycle and
+shutdown is final until the module is reset; the clock comes from the
+host, so clock drift cannot be provoked; the check order of some auth
+replies differs. Without a log such gaps would read as verified.
+Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
+
+**Acceptance criteria:**
+- [ ] `docs/FW-1.3.1-DIFFERENCES.md` exists with the row format above,
+      started from the baseline live run of STEP-M4A-060.
+- [ ] Every live test skipped on the simulator names a row of the log, and
+      every row whose effect is a skipped or adapted test names that test
+      (unit test cross-checking the two).
+- [ ] The README test section and `KNOWN-ISSUES.md` point to the log.
+- [ ] (M4B) every *open* row is settled on the physical unit or carried
+      forward by a recorded user decision; none is left open at the 1.0.0
+      release gate.

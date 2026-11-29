@@ -11,7 +11,7 @@ evidence:
   tests: []
   notes: null
 reopened: []
-cancelled: null
+cancelled: "Superseded by the firmware 1.3.1 milestone M4 (user decision 2026-11-29): 1.2.2 hardware verification abandoned; the TLS recovery on the physical unit after its upgrade and wipe is carried to STEP-M4B-010 (REQ-SYS-032); the 1.3.1 genuine format is STEP-M4A-220"
 ---
 
 **Goal:** `system.recoverTls()` restores the TLS material of the wiped development device; after a reboot it serves HTTPS with a valid certificate.

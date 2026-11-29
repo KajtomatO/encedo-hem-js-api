@@ -11,7 +11,7 @@ evidence:
   tests: []
   notes: null
 reopened: []
-cancelled: "Replaced by STEP-M3B-010…140 at the M3B decomposition (approved 2026-11-03)."
+cancelled: "Replaced by STEP-M3B-010…140 at the M3B decomposition (approved 2026-11-03); M3B itself superseded by the firmware 1.3.1 milestone M4 (user decision 2026-11-29): 1.2.2 hardware verification abandoned; device criteria carried to M4B or resolved by decision"
 ---
 
 **Goal:** Stand-in for the detailed M3B steps: everything in the M3B entry of

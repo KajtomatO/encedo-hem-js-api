@@ -1,0 +1,44 @@
+---
+id: STEP-M4B-020
+title: "Release gate 1.0.0: hem-playground pinned to a commit or tag, final tag message"
+milestone: M4B
+implements: ["REQ-API-015", "REQ-API-016", "REQ-BUILD-006", "REQ-BUILD-008", "REQ-TEST-015"]
+traces:
+  architecture: ["ARCHITECTURE.md#8-testing-policy", "ARCHITECTURE.md#10-milestones", "ARCHITECTURE.md#4-public-api--conventions"]
+depends_on: ["STEP-M4B-010"]
+evidence:
+  commits: []
+  tests: []
+  notes: null
+reopened: []
+cancelled: null
+---
+
+**Goal:** `1.0.0` is published as `latest` from the tag `v1.0.0` with its release page, after the M4B gate; the local and CI live runs are pinned to a reviewed hem-playground commit or tag that the release text names; the surface is frozen and the migration notes match the final build.
+
+**Notes:**
+- Pin (REQ-TEST-015, D18, user note 2026-11-29): review the pin in
+  `scripts/hem-playground.pin` and set it to a specific commit or tag of
+  https://github.com/encedo/hem-playground (a tag recorded beside the
+  commit it resolves to; the scripts check out the commit); a change is a
+  commit of its own with the reason and a local run of both legs on the
+  new pin; `live.yml` reads the same file (REQ-BUILD-008).
+- Gate: STEP-M4B-010 complete; the B gate recorded in ARCHITECTURE.md §10
+  M4B; no open row in `docs/FW-1.3.1-DIFFERENCES.md` (REQ-TEST-016).
+- Surface (REQ-API-015): the final build's surface equals the frozen
+  snapshot; from here the surface only grows within 1.x. Migration notes
+  (REQ-API-016) re-checked against the final build.
+- Release (REQ-BUILD-006): `package.json` `1.0.0`; CHANGELOG `1.0.0` dated;
+  the annotated tag message drafted into `tmp/tag-v1.0.0.txt` — naming the
+  hem-playground pin and linking the migration notes — and given to the
+  user as `git tag -a v1.0.0 -F <file>`. The user merges `development` into
+  `main`, tags and pushes, approves the staged package and the release
+  page; Claude verifies `latest` 1.0.0 from the registry and the tag's
+  `live.yml` run. Never push, never touch a tag. Size M.
+
+**Definition of done**
+- [ ] Pin reviewed and set to a commit or tag; both-leg local run on it; `live.yml` and the local script read it.
+- [ ] B gate recorded in §10; no open difference-log row.
+- [ ] Surface frozen and equal to the final build; migration notes re-checked; `npm run check` green.
+- [ ] Version 1.0.0, CHANGELOG dated, tag message draft handed to the user; published as `latest` and verified from the registry; the tag's `live.yml` run green.
+- [ ] REQ-BUILD-006 complete; trace matrix regenerated.

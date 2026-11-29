@@ -1,10 +1,10 @@
 ---
 id: REQ-API-005
 title: Inputs validated against the documented hard limits before sending
-status: verified
+status: needs-reverify
 priority: must
-revision: 6
-source: start_point G17; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-c-api
+revision: 7
+source: start_point G17; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 104-106 request limits, 377-378 KIDs, 11397-11415 label and description, 5391, 5819, 6091, 6239, 6384, 6524 message sizes); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-002"]
 supersedes: null
 superseded_by: null
@@ -16,23 +16,41 @@ traces:
 
 Before sending a request, the library SHALL reject inputs that violate these
 limits of the reference: a key id that is not exactly 32 hexadecimal
-characters; a label that is not 1 to 32 printable ASCII characters; a
-description longer than 64 bytes; a serialised JSON body longer than 7300
-bytes; a message longer than 2048 bytes.
+characters; a label that is not 1 to 64 printable ASCII characters; a
+description longer than 128 bytes; a message longer than 2048 bytes (2064
+for the ciphertext of decrypt and unwrap); a serialised JSON body longer than
+7300 bytes, with more than 128 structural tokens outside strings, or nested
+deeper than 8 levels.
 
-**Rationale:** The device answers an oversized body by closing the
-connection, and silently truncates a 65-byte description on read [C-SDK].
-Failing early gives the caller a precise error and spares the device a
-pointless request. Introduced in M1.
+**Rationale:** Firmware 1.3.1 limits: KIDs exactly 32 hex characters, either
+case [OAS] 377-378; a label 1..64 printable ASCII characters (0x20..0x7E) and
+a description at most 128 decoded bytes [OAS] 11397-11415 (1.2.2: 32 and
+64); a message 1..2048 bytes for HMAC, sign, encrypt and wrap
+[OAS] 5391, 5819, 6091, 6384, and a ciphertext up to 2064 bytes for decrypt
+and unwrap [OAS] 6239, 6524; a JSON body at most 7300 bytes (413, connection
+closed), at most 128 structural tokens (`{` `[` `,` `:` outside strings) and
+8 nesting levels (400) [OAS] 104-106. The device refuses a violation with
+400 or 413, or closes the connection; failing early gives the caller a
+precise error and spares the device a pointless request [C-SDK]. The
+reserved `EXTAID` description prefix and the other per-binding limits
+(scope grammar, HKDF context, AAD, upload sizes) belong to the binding
+requirements that own those fields; how text limits stated in bytes are
+measured is REQ-API-020. Introduced in M1; revised in M4 for firmware 1.3.1
+— re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [x] Each violation raises `HemValidationError` naming the offending
-      parameter, with zero `fetch` calls.
-- [x] Boundary values are accepted: a 32-character label, a 64-byte
-      description, a 2048-byte message, a 7300-byte body.
+- [ ] Each violation of the statement raises `HemValidationError` naming the
+      offending parameter, with zero `fetch` calls.
+- [ ] Boundary values are accepted: a 64-character label, a 128-byte
+      description, a 2048-byte message, a 2064-byte decrypt / unwrap
+      ciphertext, a 7300-byte body, a body with 128 structural tokens, a
+      body nested 8 levels; one more of each is refused.
 - [x] A key id given in upper-case hex is accepted and sent in lower case.
 - [x] An empty message is rejected for operations where the reference
       requires one.
 - [x] (M1B) the device accepts a 32-character label and a 64-byte
-      description and returns them unchanged — 2026-10-09: both came back
-      byte for byte in the listing.
+      description and returns them unchanged — firmware 1.2.2 record, kept
+      as history. 2026-10-09: both came back byte for byte in the listing.
+- [ ] Live on the local virtual HEM: a key created with a 64-character label
+      and a 128-byte description is listed with both unchanged.
+- [ ] (M4B) the same on the physical 1.3.1 device.

@@ -3,8 +3,8 @@ id: REQ-NET-006
 title: Transport failures classified
 status: verified
 priority: must
-revision: 5
-source: start_point G14
+revision: 6
+source: start_point G14; user decision 2026-11-29 (M3B cancelled; carried boxes re-labelled or rewritten); ref/api/hem-api-1.3.1.yaml (OAS 47-48 listener start and TLS handshake failure, 52 no-response cases)
 depends_on: ["REQ-API-002", "REQ-NET-004", "REQ-NET-005"]
 supersedes: null
 superseded_by: null
@@ -19,7 +19,17 @@ of: timed out, aborted by the caller, or device unreachable.
 
 **Rationale:** A circuit breaker treats an unreachable device differently
 from a deliberate cancellation, so the three cases need separate error
-classes. Introduced in M1.
+classes. On firmware 1.3.1 several device-side refusals arrive without any
+HTTP status and therefore land in the unreachable class: a failed TLS
+handshake is dropped without a reply [OAS] 48; a malformed request, more
+than 32 headers, an oversized header block, the idle and header timeouts
+and the DoS protection close the connection without a status [OAS] 52; and
+nothing listens on TCP 80 / 443 until the power-up self-test has finished,
+for up to about 30 s after a boot [OAS] 47. The expired-certificate case,
+carried from M1B to M3B, is a property of the Node.js TLS client, not of
+the device; with M3B cancelled it is settled by a unit test against a local
+HTTPS server instead (user decision 2026-11-29). Revision 6: citations and
+that criterion; the statement is unchanged. Introduced in M1.
 
 **Acceptance criteria:**
 - [x] A rejected `fetch` raises `HemUnreachableError` with the original
@@ -39,6 +49,13 @@ classes. Introduced in M1.
       2027-01-05). Powered off, 2026-10-12: `HemUnreachableError` with
       cause `ENETUNREACH` (`connect ENETUNREACH 192.168.7.1:443`) — the
       device is the USB network adapter, so unplugging it removes the route.
-      The expired-certificate case needs an expired device certificate
-      and is **carried to M3B** (user decision 2026-10-20, at the gate):
-      TLS import lands in M3, where the case can be observed.
+      The expired-certificate case needed an expired device certificate
+      and was **carried to M3B** (user decision 2026-10-20, at the gate);
+      M3B is cancelled, and the case is the unit-test criterion below —
+      resolved by decision 2026-11-29: the classification is the TLS
+      client's, observable without a device.
+- [ ] A local HTTPS server presenting an expired certificate whose issuer
+      is trusted (`createNodeFetch({ ca })`, both generated in the test)
+      makes the call raise `HemUnreachableError`; the cause's error code is
+      recorded in the test (expected: an expired-certificate code, not an
+      issuer error).

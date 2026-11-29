@@ -11,6 +11,9 @@ AI-assisted requirements and workplan process.
   propose milestone decompositions and impact analyses, then **stop** for approval.
 - Milestones are split (REQUIREMENTS-MANAGEMENT.md §5.5): `MnA` = implementation
   + unit tests, no device; `MnB` = verification on hardware with the user.
+  From M4 an A part may also run live tests, unattended, on a local disposable
+  virtual HEM (disruptive ones only as ARCHITECTURE.md D14 allows); the hosted
+  `*.playground.ence.do` modules are never a test target.
   Strict order M1A → M1B → M2A → …; before any B step, say what it does to the
   device and **stop** until the user says go.
 - Steps move only by `git mv` between `workplan/todo|doing|done`; WIP limit 2;
@@ -28,13 +31,17 @@ AI-assisted requirements and workplan process.
 - Tag code `// implements: REQ-…` and tests `// verifies: REQ-…`;
   `requirements/TRACE.md` is generated, never hand-edited.
 - Claims about device or API behavior cite a §8 source (device,
-  https://github.com/KajtomatO/encedo-hem-c-api, `ref/api/hem-api-1.2.2.yaml`,
+  https://github.com/KajtomatO/encedo-hem-c-api, `ref/api/hem-api-1.3.1.yaml`
+  (the contract since M4; the 1.2.2 file is kept for history),
   https://github.com/KajtomatO/encedo-hem-api-doc,
-  https://github.com/encedo/encedo-manager) — never memory. Unresolved
-  questions stay as unchecked acceptance criteria.
+  https://github.com/encedo/encedo-manager) — never memory. The virtual HEM
+  https://github.com/encedo/hem-playground is the test vehicle, not a source.
+  Unresolved questions stay as unchecked acceptance criteria.
 - Never reference files outside this repo — no local machine paths and no links
   to individual files in other repos. Other repos may be cited only as a whole,
   by their GitHub URL.
 - Never run disruptive tests (reboot, shutdown, wipe, firmware/UI upgrade,
-  provisioning) automatically.
+  provisioning) automatically — the only exception is a disposable local
+  virtual-HEM module the run itself created, as ARCHITECTURE.md D14 allows
+  (user decision 2026-11-29).
 - `requirements/start_point/` is input material, not requirements.

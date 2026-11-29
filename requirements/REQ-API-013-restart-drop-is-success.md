@@ -1,10 +1,10 @@
 ---
 id: REQ-API-013
 title: Dropped connection after a restart request is not an error
-status: verified
+status: needs-reverify
 priority: must
-revision: 3
-source: start_point M3.3; ref/api/hem-api-1.2.2.yaml
+revision: 4
+source: start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 298-308 connection close, 341 defrag 202, 3113-3124 usbmode, 3239-3250 install_fw, 3876-3877 reboot, 3912-3931 shutdown, 2318-2321 wipeout, 4026, 4069, 4075 defrag/start)
 depends_on: ["REQ-API-002"]
 supersedes: null
 superseded_by: null
@@ -18,19 +18,39 @@ An operation after which the device closes the connection and restarts SHALL
 report success when the request was sent and the connection then dropped
 without a response.
 
-**Rationale:** Firmware install, reboot, shutdown, wipe and the switch to
-USB mode answer 200 and then close the connection, or restart before a reply
-gets through [YAML]. Reporting that as a network failure would make every
-successful restart look broken. Introduced in M3.
+**Rationale:** On firmware 1.3.1 firmware install, the switch to USB mode,
+reboot, shutdown and the wipe (classic and factory) answer 200 with
+`Connection: close` and restart or stop about 2 s later [OAS] 298-308,
+3113-3124, 3239-3250, 3876-3877, 3912-3931, 2318-2321; the key-storage
+reclaim start answers 202 with `Connection: close` and restarts, while its
+200 means "nothing to reclaim" and no restart [OAS] 341, 4026, 4069, 4075.
+A reboot invalidates every issued token (new per-boot session key)
+[OAS] 3877. The reply can still be lost when the restart wins the race, and
+reporting that as a network failure would make every successful restart
+look broken. A dropped connection after a reclaim start cannot tell 200
+from 202, so it is treated as a restart (tokens dropped) with the report
+unknown. Behind the local virtual HEM's TLS proxy the device's own
+connection handling is not observable and an API reboot is an instant new
+boot, so how a dropped connection surfaces stays a physical-device check.
+Introduced in M3; revised in M4 for firmware 1.3.1 — re-approved: user
+decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [x] For each of firmware install, reboot, shutdown, wipe and USB mode: a
-      `fetch` that rejects after the request was dispatched resolves the
-      call, and so does a 200 response.
+- [ ] For each of firmware install, reboot, shutdown, wipe (classic and
+      factory), USB mode and reclaim start: a `fetch` that rejects after the
+      request was dispatched resolves the call, and so does the documented
+      success reply (200; 202 for the reclaim start).
 - [x] The result states whether the device acknowledged with a response or
       the connection simply dropped.
 - [x] An error status (401, 403, 406, 409) is still an error.
-- [x] The token cache is emptied after any of these operations.
-- [ ] (M3B) how `fetch` reports the dropped connection, and whether it can
+- [ ] The token cache is emptied after any of these operations, except after
+      a reclaim start answered 200 (nothing to reclaim, no restart), which
+      keeps it and returns the report.
+- [ ] Live on a disposable local virtual HEM module (`EHEM_TEST_DISPOSABLE=1`,
+      loopback guard): a reboot and a classic wipe each resolve, and the
+      next call logs in afresh (after re-initialisation for the wipe); a
+      reclaim start resolves with either documented outcome.
+- [ ] (M4B) how `fetch` reports the dropped connection, and whether it can
       be told apart from an unreachable device, is recorded for each
-      operation the user chooses to exercise.
+      operation the user chooses to exercise — carried from M3B — user
+      decision 2026-11-29.

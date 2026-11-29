@@ -1,10 +1,10 @@
 ---
 id: REQ-SYS-019
 title: Write the attestation certificate
-status: verified
+status: needs-reverify
 priority: must
-revision: 2
-source: start_point §5; start_point M3.2; ref/api/hem-api-1.2.2.yaml
+revision: 3
+source: start_point §5; start_point M3.2; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 2968-3080 operation, 2976-2977 PPA only, 2979-2981 access, 2983-2990 check order, 2992-3001 `genuine` check, 3003-3006 `crt` check, 3008-3014 slot write order, 2905-2907 nonce-bound tokens refused, 11133-11156 `SystemProvisioningBody`)
 depends_on: ["REQ-API-012", "REQ-API-011"]
 supersedes: null
 superseded_by: null
@@ -18,15 +18,36 @@ The library SHALL provide a dedicated call for `POST
 /api/system/config/provisioning` that writes the attestation certificate
 into the secure element.
 
-**Rationale:** This is a one-shot factory step: it works only on an
-uninitialised device that holds no certificate yet, and cannot be repeated
-[YAML]. It is therefore a call of its own (REQ-API-012). Introduced in M3.
+**Rationale:** This is a one-shot factory step on a PPA: it works only on a
+device that is not initialised and holds no certificate yet, with no token
+and no TLS [OAS] 2968-2981. It is therefore a call of its own
+(REQ-API-012). Firmware 1.3.1 changed its statuses: an initialised device,
+an install or disk format in progress and an FLS state are 409 (the
+initialised case was 403); a certificate already stored is 406 before the
+body is read; a key mismatch or a certificate of 629..2048 bytes is 406; a
+larger one or a bad `genuine` is 400 [OAS] 2983-2990, 11149-11156. The
+`genuine` token must be the nonce-less form from REQ-SYS-018, at most 150
+characters; a nonce-bound token (REQ-SYS-036) is at least 166 characters
+and refused [OAS] 2905-2907, 11137-11148. The certificate has to fit 628
+bytes of DER in the secure element slots [OAS] 3008-3014. The library checks
+both lengths before sending. The local virtual HEM answers every write with
+406 by its own description (https://github.com/encedo/hem-playground), and
+the physical unit is already provisioned, so the success path is not
+expected to run. Introduced in M3; revised in M4 for firmware 1.3.1 —
+re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
 - [x] The body is `{genuine, crt}`; no `Authorization` header is sent.
-- [x] A 403 (device already initialised) raises `HemForbiddenError`; a 406
-      (already provisioned, key mismatch or write failure) raises
-      `HemOperationFailedError`.
+- [ ] A 409 (initialised, busy or FLS) raises `HemDeviceStateError`; a 406
+      (already provisioned, key mismatch, certificate too large for the
+      slots, write failure) raises `HemOperationFailedError`; a 400 raises
+      `HemBadRequestError`.
 - [x] The call is never repeated automatically.
-- [ ] (M3B) not exercised unless the user provides a device in factory state
-      and decides to.
+- [ ] A `genuine` longer than 150 characters or a certificate longer than
+      628 bytes raises `HemValidationError` before sending, with a message
+      that names the nonce-less token or the slot size (unit test).
+- [ ] Live on the local virtual HEM: on an initialised module the call
+      raises `HemDeviceStateError`; the answer of a module that is not
+      initialised is recorded in `docs/FW-1.3.1-DIFFERENCES.md`.
+- [ ] (M4B) not exercised unless the user provides a PPA in factory state
+      and decides to — carried from M3B — user decision 2026-11-29.

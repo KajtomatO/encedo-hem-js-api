@@ -1,10 +1,10 @@
 ---
 id: REQ-SYS-027
 title: Run the self-test suite
-status: verified
+status: needs-reverify
 priority: must
-revision: 2
-source: start_point §5; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-c-api
+revision: 3
+source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 1699-1799 operation, 1704-1718 what runs and `kat_busy`, 1720-1734 access, check order and concurrency, 1780-1791 403 / 409, 10191-10246 `SystemSelftestReply`, 10194 required list); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-SYS-017", "REQ-API-006"]
 supersedes: null
 superseded_by: null
@@ -17,15 +17,41 @@ traces:
 The library SHALL provide a call for `GET /api/system/selftest` that runs
 the device's self-tests and returns their results.
 
-**Rationale:** The self-test re-runs every check and updates the latched
-fault state that the status call reports; it also returns key-repository
-statistics [YAML]. It is not cheap: about 5 seconds [C-SDK]. Introduced in
-M3.
+**Rationale:** The self-test re-runs every check — also those disabled at
+runtime by `cc_mode`, whose failures go only to `fls_raw` — updates the
+latched fault state that the status call reports, and returns key-repository
+statistics [OAS] 1704-1718, 10191-10246. Firmware 1.3.1 requires exactly
+`system:config` on an initialised device (1.2.2 accepted any token)
+[OAS] 1720-1722, 1780-1784, which is the scope the library already uses.
+Only one on-demand run at a time: a second call while one runs gets 409
+(not queued), and the busy 409 of an install or disk format comes first
+[OAS] 1728-1734, 1787-1791. The reply's required list grows to
+`last_selftest_ts`, `last_fls_state`, `last_entropytest_ts`, `last_kat_ts`,
+`fls_state`, `selftest_ts`, `cc_mode`, `fls_raw`, `repo_stats`
+[OAS] 10194; `kat_busy`, `selftests` (per test: runs at runtime or not) and
+the PPA `se_state` are optional. `repo_stats.fragmented` is the deleted
+space in percent and `freeslots` the free 32-byte chunks [OAS] 10232-10243;
+the [C-SDK] recorded that the virtual HEM does not compute these two as
+the contract says, so live tests check their presence only. The [C-SDK]
+recorded about 5 seconds per run on firmware 1.2.2; the duration on 1.3.1
+hardware is not recorded yet.
+Introduced in M3; revised in M4 for firmware 1.3.1 — re-approved: user
+decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [x] Any valid token is accepted by the device; the library uses
-      `system:config`.
-- [x] The result contains `fls_state`, `selftest_ts` and `repo_stats`
-      (`total`, `deleted`, `invalid`, `fragmented`, `freeslots`), plus the
-      optional fields when present.
-- [ ] (M3B) the self-test runs on the test device; its duration is recorded.
+- [ ] The scope used is `system:config`, the exact scope the device requires
+      on an initialised device; the TSDoc no longer says that any token is
+      accepted.
+- [ ] The result contains every field of the 1.3.1 required list with
+      `repo_stats` (`total`, `deleted`, `invalid`, `fragmented`,
+      `freeslots`), plus `kat_busy`, `selftests` and `se_state` when
+      present; a missing required field raises `HemProtocolError`.
+- [ ] A 409 raises `HemDeviceStateError`; its TSDoc names "a run is already
+      in progress — retry after a pause" and the busy case.
+- [ ] Live on the local virtual HEM (rewritten from the open M3B box —
+      user decision 2026-11-29): the self-test runs and its result parses;
+      two overlapping calls give one result and one `HemDeviceStateError`,
+      or the module's different answer is recorded in
+      `docs/FW-1.3.1-DIFFERENCES.md`.
+- [ ] (M4B) the self-test runs on the physical unit; its duration is
+      recorded — carried from M3B — user decision 2026-11-29.

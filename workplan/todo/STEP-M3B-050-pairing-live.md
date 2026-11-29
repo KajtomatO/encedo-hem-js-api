@@ -11,7 +11,7 @@ evidence:
   tests: []
   notes: null
 reopened: []
-cancelled: null
+cancelled: "Superseded by the firmware 1.3.1 milestone M4 (user decision 2026-11-29): 1.2.2 hardware verification abandoned; pairing and approval run unattended with a simulated authenticator in STEP-M4A-200; the real phone through the broker is carried to STEP-M4B-010"
 ---
 
 **Goal:** The pairing device calls and the pairing operation are run on the device; a real phone is paired through the Encedo broker and then removed.

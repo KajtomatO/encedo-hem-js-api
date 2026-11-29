@@ -11,7 +11,7 @@ evidence:
   tests: []
   notes: null
 reopened: []
-cancelled: null
+cancelled: "Superseded by the firmware 1.3.1 milestone M4 (user decision 2026-11-29): 1.2.2 hardware verification abandoned; the release candidate 1.0.0-rc.1 is cut at the M4A gate instead (STEP-M4A-290)"
 ---
 
 **Goal:** `1.0.0-rc.1` is staged on npm under `rc` from the tag `v1.0.0-rc.1` through the release workflow and installs from the registry.

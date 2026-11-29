@@ -11,7 +11,7 @@ evidence:
   tests: []
   notes: null
 reopened: []
-cancelled: null
+cancelled: "Superseded by the firmware 1.3.1 milestone M4 (user decision 2026-11-29): 1.2.2 hardware verification abandoned; storage lock/unlock run on the virtual HEM in STEP-M4A-210; what the USB host sees is carried to STEP-M4B-010"
 ---
 
 **Goal:** `storage.lock` and `storage.unlock` are run on the device; which unlock paths the firmware accepts is recorded.

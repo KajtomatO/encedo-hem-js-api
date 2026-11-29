@@ -1,10 +1,10 @@
 ---
 id: REQ-SYS-010
 title: Paged audit-log listing
-status: verified
+status: needs-reverify
 priority: must
-revision: 3
-source: start_point §4; start_point M2.4; ref/api/hem-api-1.2.2.yaml
+revision: 4
+source: start_point §4; start_point M2.4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 8087-8227 the three list routes, 8090-8108 files, `total` and retention, 8110-8115 build, route and access, 8189-8216 `{limit}`, 9064-9076 `LoggerOffset` / `LoggerLimit`, 12809-12844 `LoggerListReply`)
 depends_on: ["REQ-AUTH-005", "REQ-API-011"]
 supersedes: null
 superseded_by: null
@@ -15,25 +15,47 @@ traces:
 # Paged audit-log listing
 
 The library SHALL provide one paged operation for listing audit-log file ids
-that covers both `GET /api/logger/list` and `GET /api/logger/list/{offset}`.
+that covers `GET /api/logger/list`, `GET /api/logger/list/{offset}` and
+`GET /api/logger/list/{offset}/{limit}`.
 
-**Rationale:** The two paths differ only in whether an offset is given. One
-operation with an offset parameter is easier to use and to iterate.
-Introduced in M2.
+**Rationale:** The three paths differ only in whether an offset and a page
+size are given; one operation with an offset and a limit parameter is
+easier to use and to iterate. Firmware 1.3.1 adds the `{limit}` segment
+(1..999 999 999, 0 is 400, values over 128 capped at 128) and the reply
+fields `offset`, `listed` (required) and `oldest`, `newest`, `current`
+[OAS] 8189-8216, 9064-9076, 12809-12844. `total` now counts only the
+downloadable files — not `log.tmp` and not the file of the current
+session, whose id is `current` and which cannot be downloaded while open
+[OAS] 8090-8104, 12817-12820; on 1.2.2 it counted every directory entry.
+Ids are 8 hex digits of either case [OAS] 12838-12843, so the library
+accepts both and returns them in lower case (the id case `logger.download`
+sends). Offsets have at most 9 significant digits [OAS] 9064-9069. The
+operation is PPA only [OAS] 8110. Introduced in M2; revised in M4 for
+firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
 - [x] The scope used is `logger:get`; an offset of zero and a non-zero
       offset each produce a valid request — `logger.list({ offset })`:
       `/api/logger/list` without an offset, `/list/{offset}` with one,
       STEP-M2A-070 (2026-10-27).
-- [x] The result contains `total` and the list of ids; ids are 8 lower-case
-      hex characters — `{ total, ids }`; an id of another shape raises
+- [ ] With a limit the request is `/api/logger/list/{offset}/{limit}` (offset
+      0 when none is given); a limit of 0, a non-integer limit, and an
+      offset or limit above 999 999 999 raise `HemValidationError` before
+      sending.
+- [ ] The result contains `offset`, `total`, `listed` and the ids, plus
+      `oldest`, `newest` and `current` when present; ids of 8 hex digits in
+      either case are returned in lower case, an id of another shape raises
       `HemProtocolError`.
-- [x] The documentation states that `total` counts all entries in the log
-      directory, not the page [YAML], and that the operation needs
-      mass-storage hardware — TSDoc of `logger.list`; the operation-docs
-      test requires the mass-storage note for every `mscOnly` operation.
+- [ ] The documentation states the 1.3.1 meaning of `total` and `current`,
+      how to page (until `offset` reaches `total` or a page is empty), and
+      that the operation needs a PPA build.
 - [x] A negative or non-integer offset raises `HemValidationError`.
-- [x] (M2B) the log files of the test device are listed — live 2026-10-27
-      (STEP-M2B-060): `total` 64, 64 ids on the first page (8 lower-case
-      hex each), so no second page was needed.
+- [x] (M2B) the log files of the test device are listed — firmware 1.2.2
+      record, kept as history. Live 2026-10-27 (STEP-M2B-060): `total` 64,
+      64 ids on the first page (8 lower-case hex each), so no second page
+      was needed.
+- [ ] Live on the local virtual HEM: a listing with limit 1 returns at most
+      one id and `listed` ≤ 1; an offset equal to `total` returns an empty
+      page; the fields present are recorded.
+- [ ] (M4B) the listing of the physical unit after its initialisation on
+      1.3.1 is recorded.

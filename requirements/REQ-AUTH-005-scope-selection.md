@@ -1,11 +1,11 @@
 ---
 id: REQ-AUTH-005
 title: Scope chosen and token attached by the library
-status: verified
+status: needs-reverify
 priority: must
-revision: 6
-source: start_point G9; start_point G10; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-c-api
-depends_on: ["REQ-AUTH-004"]
+revision: 7
+source: start_point G9; start_point G10; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-11-29 (firmware 1.3.x only; every non-DIAG operation bound; standing approval); OAS 244-287, 7197-7198, 7275-7276, 7376-7377, 7507-7508 (ref/api/hem-api-1.3.1.yaml)
+depends_on: ["REQ-AUTH-004", "REQ-AUTH-028"]
 supersedes: null
 superseded_by: null
 traces:
@@ -15,20 +15,36 @@ traces:
 # Scope chosen and token attached by the library
 
 For each authenticated operation the library SHALL determine the required
-scope itself and attach a token of exactly that scope, so that the caller
-never supplies a scope or a token for it.
+scope value — or, for an operation that needs two values in one token, the
+required scope set — itself and attach a token whose scope contains it, so
+that the caller never supplies a scope or a token for it.
 
-**Rationale:** The crypto endpoints compare the scope for an exact match
-with `keymgmt:use:<kid>` [YAML]; a token with a broader scope is answered
-with 403 [C-SDK]. Getting this right is mechanical and belongs in the
-library. Introduced in M1.
+**Rationale:** Firmware 1.3.1 matches the required scope exactly against
+the token's scope values, case-sensitively, with no prefix match except the
+storage disk value (OAS 244-251); crypto operations need exactly
+`keymgmt:use:<kid>` for the kid as sent (OAS 286). Getting this right is
+mechanical and belongs in the library. Introduced in M1. Revision 7 (M4,
+meaning change): (1) "a token of exactly that scope" becomes "a token whose
+scope set contains the value" — a token may carry up to 8 values
+(REQ-AUTH-004, REQ-AUTH-029); (2) X-Wing encapsulation / decapsulation and
+HPKE with `ext_kid` require `keymgmt:use:<kid>` and `keymgmt:use:<ext_kid>`
+in one token (OAS 7197-7198, 7275-7276, 7376-7377, 7507-7508), so a binding
+may declare a two-value set; (3) the operations that accept any valid token
+and no particular scope are REQ-AUTH-030's; (4) every non-DIAG operation of
+the 1.3.1 contract is bound (user decision 2026-11-29), so the table of
+ARCHITECTURE.md §6 grows. The M1B evidence below is from firmware 1.2.2
+(where a broader scope was refused by prefix rules, [C-SDK]). Re-approved:
+user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [x] A table-driven unit test over every authenticated operation shows the
-      scope requested at login equals the one listed for it in
-      ARCHITECTURE.md §6.
+- [ ] A table-driven unit test over every authenticated operation shows the
+      scope value or set requested at login equals the one listed for it in
+      ARCHITECTURE.md §6, for the 1.3.1 operation list (rewritten
+      2026-11-29: the list now covers every non-DIAG 1.3.1 operation).
 - [x] Crypto operations and key get request `keymgmt:use:<kid>` with the key
       id in lower-case hex.
+- [ ] X-Wing encapsulation / decapsulation and HPKE with `ext_kid` request
+      the set {`keymgmt:use:<kid>`, `keymgmt:use:<ext_kid>`} in one token.
 - [x] The token is sent as `Authorization: Bearer <token>`.
 - [x] No device operation has a parameter for passing a token.
 - [x] (M1B) each M1 operation is accepted by the device with the scope the
@@ -38,3 +54,7 @@ library. Introduced in M1.
       list `keymgmt:list`; search `keymgmt:search`; delete `keymgmt:del`;
       status, version, check-in without a token. `get` then `hmac` on one
       key needed exactly one login (tests/integration/crypto.test.ts).
+      Firmware 1.2.2 evidence.
+- [ ] Live on the local virtual HEM: every operation's live test is accepted with the
+      scope value or set the library chose (no 403), including X-Wing and
+      HPKE with `ext_kid` on one two-value token.

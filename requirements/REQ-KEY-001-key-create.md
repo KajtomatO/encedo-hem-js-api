@@ -1,11 +1,11 @@
 ---
 id: REQ-KEY-001
 title: Generate a key on the device
-status: verified
+status: needs-reverify
 priority: must
-revision: 6
-source: start_point §3; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-c-api
-depends_on: ["REQ-AUTH-005", "REQ-API-005"]
+revision: 7
+source: start_point §3; user decision 2026-10-27 (SECP default mode); user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4730-4881 create, 4742-4761 flags per type, 4762-4765 ECDH_RAW, 4773-4785 check order and storage, 11417-11420 type names, 11475-11507 request); https://github.com/KajtomatO/encedo-hem-c-api
+depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-019", "REQ-KEY-014"]
 supersedes: null
 superseded_by: null
 traces:
@@ -18,40 +18,82 @@ The library SHALL provide a call for `POST /api/keymgmt/create` that
 generates a key of a given type with a label and an optional description,
 and returns its key id.
 
-Key types [YAML]: `SECP256R1`, `SECP384R1`, `SECP521R1`, `SECP256K1`,
-`CURVE25519`, `CURVE448`, `ED25519`, `ED448`, `SHA2-256`, `SHA2-384`,
-`SHA2-512`, `SHA3-256`, `SHA3-384`, `SHA3-512`, `AES128`, `AES192`,
-`AES256`, `MLKEM512`, `MLKEM768`, `MLKEM1024`, `MLDSA44`, `MLDSA65`,
-`MLDSA87`. The `SHA*` types are HMAC keys. The optional `mode` — `ECDH`,
-`ExDSA` or `ECDH,ExDSA` — applies to the `SECP*` types only; for a `SECP*`
-type the library sends `ECDH` when the caller gives no mode.
+Key types [OAS] 11417-11420: `SECP256R1`, `SECP384R1`, `SECP521R1`,
+`SECP256K1`, `CURVE25519`, `CURVE448`, `ED25519`, `ED448`, `MLKEM512`,
+`MLKEM768`, `MLKEM1024`, `MLDSA44`, `MLDSA65`, `MLDSA87`, `SHA2-256`,
+`SHA2-384`, `SHA2-512`, `SHA3-256`, `SHA3-384`, `SHA3-512`, `SHA1`,
+`AES128`, `AES192`, `AES256`. The `SHA2-*` / `SHA3-*` types are HMAC keys;
+`SHA1` is a 20-byte HOTP / TOTP seed usable only by the OTP operation
+[OAS] 4757-4759. The optional `mode` is one of `ECDH`, `ExDSA`,
+`ECDH,ExDSA`, `ECDH_RAW`, `ECDH_RAW,ExDSA`, `HPKE` [OAS] 11485-11497; `HPKE`
+is accepted only for `SECP256R1`, `SECP384R1`, `SECP521R1`, `CURVE25519`,
+`CURVE448` and the `MLKEM*` types [OAS] 4759, 4846-4847. For a `SECP*` type
+the library sends `ECDH` when the caller gives no mode.
 
 **Rationale:** The consumer creates its root keys on the device so that they
-never exist outside it. Two details matter in practice: a `SECP*` key needs
-an explicit `mode` — [C-SDK] recorded "ECDH-only" as the default, but on the
-test device (firmware 1.2.2-DIAG, 2026-10-27, STEP-M2B-040) a `SECP*` key
-created without `mode` carries no usage flag and can neither sign nor run
-ECDH (406); and the mode literals are exact — `ExDSA,ECDH` is rejected
-[C-SDK]. Because such a key is unusable, the library supplies `ECDH` as
-the default for `SECP*` types (user decision 2026-10-27, §6.2 impact
-analysis at STEP-M2B-075; revision 6). Introduced in M1.
+never exist outside it. On firmware 1.3.1 a `SECP*` key still gets exactly
+the flags of its `mode` — "or none when `mode` is absent" [OAS] 4742-4746 —
+and a key without a usage flag can neither sign nor run ECDH; the
+firmware 1.2.2 device showed the same (2026-10-27, STEP-M2B-040). The
+library therefore keeps supplying `ECDH` as the default for `SECP*` types
+(user decision 2026-10-27, §6.2 impact analysis at STEP-M2B-075). The
+C-SDK 2.0.0 passes the mode through with no default; this library diverges
+deliberately. The mode literals are exact and case-sensitive (`ExDSA,ECDH`
+is a 400) [OAS] 4841-4843.
+
+Firmware 1.3.1 changes [OAS]:
+- the new type `SHA1` and the modes `ECDH_RAW`, `ECDH_RAW,ExDSA` (the key
+  returns its raw ECDH secret without the `raw_ecdh_enabled` policy; the
+  device sets `ECDH,ECDH_RAW`) and `HPKE` (an HPKE-only key) 4742-4765;
+- `HPKE` with another type is a 400 4759; the library refuses it before
+  sending, as it refuses an unknown type (decision by Claude under the
+  standing approval of 2026-11-29: the allowlists stay, updated to 1.3.1);
+- the mode for `ED25519` (adds `ECDH` / `ECDH_RAW`), `CURVE25519` /
+  `CURVE448` (`ECDH_RAW`, `HPKE`) and `MLKEM*` (`HPKE`) now matters, so the
+  caller's mode is sent for every type it is given for 4742-4758;
+- user keys cannot use the last 8128 bytes of the key storage; a full user
+  part is 409 4784-4785, 4868-4869;
+- the reply also carries the stored record — exposed by REQ-KEY-013; this
+  call keeps returning the key id;
+- label and description limits are REQ-API-005 (64 / 128), the reserved
+  `EXTAID` prefix REQ-KEY-014, an empty description REQ-API-019.
+
+Introduced in M1; revised in M4 for firmware 1.3.1 — re-approved: user
+decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [x] The body is `{label, type}` plus `descr` (base64) when given, and
-      `mode` for a `SECP*` type — the caller's, else `ECDH` — and never for
-      another type; the scope used is `keymgmt:gen`; the result is the key
-      id — STEP-M2B-075 (2026-10-27), unit-tested over all 23 types.
-- [x] A type outside the list, or a mode outside the three literals, raises
-      `HemValidationError`.
-- [x] Label and description limits are enforced per REQ-API-005.
-- [x] The documentation states the default mode of `SECP*` keys: `ECDH`,
-      supplied by the library because the device applies none — TSDoc of
-      `keys.create` and `CreateKeyParams.mode`, README, quirk 11.
+- [ ] The body is `{label, type}` plus `descr` (base64) when given, and
+      `mode` — the caller's for any type, else `ECDH` for a `SECP*` type
+      and nothing for another type; the scope used is `keymgmt:gen`; the
+      result is the key id — unit-tested over all 24 types and the six
+      modes.
+- [ ] A type outside the 24, a mode outside the six literals, or `HPKE`
+      with a type outside the eight HPKE types raises `HemValidationError`
+      with zero `fetch` calls.
+- [ ] Label and description limits are enforced per REQ-API-005 (64 characters /
+      128 bytes).
+- [ ] The documentation states the flags each type gets for each mode
+      ([OAS] 4742-4761), the `SECP*` default `ECDH` supplied by the library,
+      that `SHA1` serves only the OTP operation, and that a full user part
+      of the key storage is a 409 `HemDeviceStateError` — TSDoc of
+      `keys.create`, `CreateKeyParams.mode`, README.
+- [ ] The exported mode list has the six literals of create; the migration
+      notes (REQ-API-016) list the grown type and mode lists.
 - [x] (M1B) an `AES256` key and a `SHA2-256` key are created on the test
-      device and appear in the list — 2026-10-09: listed with the types
-      `ATT,AES256` and `ATT,SHA2-256` (tests/integration/keys.test.ts).
+      device and appear in the list — firmware 1.2.2 record, kept as
+      history. 2026-10-09: listed with the types `ATT,AES256` and
+      `ATT,SHA2-256` (tests/integration/keys.test.ts).
 - [x] (M2B) a `SECP256R1` key created without `mode` is listed with the
-      `ECDH` flag and completes an ECDH — live 2026-10-27 (STEP-M2B-075):
-      listed as `ATT,PKEY,ECDH,SECP256R1`, 32-byte secret against a local
-      P-256 peer; with `mode: ExDSA` the key is `ATT,PKEY,ExDSA,SECP256R1`
+      `ECDH` flag and completes an ECDH — firmware 1.2.2 record, kept as
+      history. Live 2026-10-27 (STEP-M2B-075): listed as
+      `ATT,PKEY,ECDH,SECP256R1`, 32-byte secret against a local P-256 peer;
+      with `mode: ExDSA` the key is `ATT,PKEY,ExDSA,SECP256R1`
       (tests/integration/keys-secp-mode.test.ts).
+- [ ] Live on the local virtual HEM: each of the 24 types is created and
+      listed; a `SECP256R1` key without `mode` is listed
+      `ATT,PKEY,ECDH,SECP256R1`; `mode: ECDH_RAW` gives
+      `ATT,PKEY,ECDH,ECDH_RAW,SECP256R1`; a `CURVE25519` key with `HPKE` is
+      `ATT,PKEY,HPKE,CURVE25519`; a `SHA1` key is `ATT,SHA1`; every key is
+      deleted again.
+- [ ] (M4B) the `SECP256R1` cases (no mode, `ECDH_RAW`) and the `SHA1` key
+      on the physical 1.3.1 device give the same flags.

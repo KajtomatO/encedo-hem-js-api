@@ -11,7 +11,7 @@ evidence:
   tests: []
   notes: null
 reopened: []
-cancelled: null
+cancelled: "Superseded by the firmware 1.3.1 milestone M4 (user decision 2026-11-29): 1.2.2 hardware verification abandoned; USB mode and shutdown run in the disposable class on the virtual HEM (STEP-M4A-250, shutdown last); the physical unit's USB behaviour is carried to STEP-M4B-010"
 ---
 
 **Goal:** `system.rebootIntoUsbMode()` and `system.shutdown()` are run once each; what the device presents over USB and the transport reports are recorded.

@@ -3,8 +3,8 @@ id: REQ-AUTH-026
 title: Pairing through a replaceable relay
 status: verified
 priority: must
-revision: 2
-source: start_point §5; https://github.com/KajtomatO/encedo-hem-c-api
+revision: 3
+source: start_point §5; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled)
 depends_on: ["REQ-AUTH-023", "REQ-AUTH-024", "REQ-AUTH-016"]
 supersedes: null
 superseded_by: null
@@ -32,7 +32,11 @@ Order: broker key → `ext/init` → register → show the link to the app → w
 
 **Rationale:** Pairing is the precondition for mobile approval. The app
 learns the pairing link from a QR code; drawing it is the caller's job, so
-the operation returns the data and waits. Introduced in M3.
+the operation returns the data and waits. Introduced in M3. Revision 3 (M4):
+the broker is not part of the device contract and firmware 1.3.1 does not
+change the flow; the device-side changes are those of REQ-AUTH-023 and
+REQ-AUTH-024. The (M3B) box needs a real phone and the real broker, so it
+is carried to M4B (user decision 2026-11-29).
 
 **Acceptance criteria:**
 - [x] With in-memory fakes for device and relay, the calls happen in the
@@ -42,5 +46,6 @@ the operation returns the data and waits. Introduced in M3.
 - [x] If the final relay step fails, the error names the key id the device
       has already stored, so the caller can remove it.
 - [x] Removing a pairing is a key delete of that key id (REQ-KEY-007).
-- [ ] (M3B) attended: a real phone is paired through the default relay and
-      then approves a request.
+- [ ] (M4B) attended, physical 1.3.1 device: a real phone is paired through
+      the default relay and then approves a request — carried from M3B —
+      user decision 2026-11-29.

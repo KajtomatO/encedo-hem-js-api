@@ -1,0 +1,71 @@
+---
+id: REQ-TEST-011
+title: Live tests assume no device identity beyond what the target reports
+status: approved
+priority: must
+revision: 1
+source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — the same live suite runs on the local virtual HEM, in CI and on the physical 1.3.1 unit); ref/api/hem-api-1.3.1.yaml (OAS 1565-1568 `hostname` in status depends on the `Host` header, 1644-1647 bootloader fields and release CIDs depend on the build, 40-43 factory addresses and host names by build); https://github.com/KajtomatO/encedo-hem-c-api (the same rule and `EHEM_TEST_HOSTNAME` for its 2.0.0)
+depends_on: ["REQ-TEST-003", "REQ-TEST-006", "REQ-TEST-010"]
+supersedes: null
+superseded_by: null
+traces:
+  architecture: ["ARCHITECTURE.md#8-testing-policy"]
+---
+
+# Live tests assume no device identity beyond what the target reports
+
+Integration, attended and disposable tests SHALL NOT assert a device
+identity — a host name, a key inventory, a build variant, a firmware build
+string or a timing trait of one unit — that the target has not reported in
+the same run, an expected host name coming only from the optional
+environment variable `EHEM_TEST_HOSTNAME`.
+
+- **Host name:** when `EHEM_TEST_HOSTNAME` is set, tests compare the
+  device's host name with it; when it is not, they assert only that a
+  reported host name is non-empty and print it. The expected name is never
+  derived from `EHEM_TEST_URL`: a device may be addressed by IP, the
+  virtual HEM is reached through a front end, and `status` omits
+  `hostname` when the `Host` header starts with it [OAS] 1565-1568.
+- **Key inventory:** a test asserts nothing about keys other than its own
+  `EHEMTEST` keys (REQ-TEST-006); a test that needs a key creates one. No
+  test assumes that the TLS records or a paired authenticator exist, or
+  that the store is otherwise empty. The protected-set checks of
+  REQ-TEST-009 compare a listing with an earlier listing of the same run.
+- **Build variant:** PPA or EPA, DIAG builds, the bootloader fields and the
+  release CIDs are read from what the device returns, never presumed; an
+  assertion on such a field is conditional on its presence [OAS] 1644-1647.
+- **Firmware string:** beyond the gate of REQ-TEST-010 no test pins a patch
+  level or a suffix (`-sim`, `-DIAG`); the disposable guard's `-sim` check
+  (REQ-TEST-012) and the simulator-only skips of a logged difference
+  (REQ-TEST-016) are target checks, not test assertions.
+- **Timing:** no test depends on one unit's clock offset, speed or reboot
+  time.
+- Unit-test fixtures (recorded wire shapes) and the library's documented
+  default URL are not pins in this sense.
+
+**Rationale:** The same suite runs on a fresh local module, in the CI live
+job and on the physical unit after its upgrade (user decision 2026-11-29).
+A test that knows `my.ence.do`, a protected key or a firmware patch level
+tests one unit, not the library. Today `tests/integration/reach.test.ts`
+expects `fwv` to contain `1.2.2`, and `tests/integration/keys-secp-mode.test.ts`
+records a 1.2.2 behaviour; both fail on any 1.3.x target for that reason
+alone. The C client of the same API adopted the same rule for its port to
+1.3.1 [C-SDK]. Introduced in M4. Approved: user decision 2026-11-29
+(standing approval).
+
+**Acceptance criteria:**
+- [ ] `EHEM_TEST_HOSTNAME` is read by `tests/support/device-env.ts`,
+      covered by its unit test, and documented there and in
+      `tests/README.md`.
+- [ ] No file under `tests/integration/`, `tests/attended/` or
+      `tests/disposable/` compares with `my.ence.do` or with a firmware
+      version other than through the gate (grep-style unit test; comments
+      are allowed).
+- [ ] A review of every live test file for inventory, build-variant and
+      timing assumptions, each finding fixed or justified (list in the
+      STEP-M4A-060 evidence).
+- [ ] Live on the local virtual HEM: the host-name test passes once with
+      `EHEM_TEST_HOSTNAME` unset and once set to the module's configured
+      host name, and a control run with a wrong name fails (run log).
+- [ ] (M4B) the live suite runs on the physical unit with no source edit,
+      only environment variables.

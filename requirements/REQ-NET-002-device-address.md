@@ -3,8 +3,8 @@ id: REQ-NET-002
 title: Configurable device address
 status: verified
 priority: must
-revision: 4
-source: start_point G5; ref/api/hem-api-1.2.2.yaml
+revision: 5
+source: start_point G5; ref/api/hem-api-1.3.1.yaml (OAS 42 addresses and host names); https://github.com/encedo/hem-playground (the local virtual HEM is addressed by host name, `https://test.localhost`)
 depends_on: []
 supersedes: null
 superseded_by: null
@@ -18,8 +18,14 @@ The client SHALL accept the device address as a URL whose host is a hostname
 or an IP address.
 
 **Rationale:** The device may sit on a USB virtual network link, where the
-reference lists `my.ence.do` and `192.168.7.1` [YAML], or be reachable
-across a network under another name. Introduced in M1.
+PPA build's factory defaults are `192.168.7.1` and `my.ence.do` and an EPA
+module's slot answers on `192.168.<100+slot>.1` under the host name its
+bootstrap or configuration sets [OAS] 42, or be reachable across a network
+under another name. The local virtual HEM of the M4 test runs is a host
+name on loopback (`https://test.localhost`, chosen by the TLS server name;
+https://github.com/encedo/hem-playground). Revision 5 refreshes the
+citations to the firmware 1.3.1 contract; the statement and the criteria
+are unchanged. Introduced in M1.
 
 **Acceptance criteria:**
 - [x] Requests for `https://my.ence.do`, `https://192.168.7.1`,

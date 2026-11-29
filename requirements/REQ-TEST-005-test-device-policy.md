@@ -1,13 +1,13 @@
 ---
 id: REQ-TEST-005
 title: The test device and what tests may do to it
-status: verified
+status: superseded
 priority: must
-revision: 4
-source: user decision 2026-10-06 (M1B decomposition); ARCHITECTURE.md §1 D10, §8; https://github.com/KajtomatO/encedo-hem-c-api (device record and test policy)
+revision: 5
+source: user decision 2026-10-06 (M1B decomposition); ARCHITECTURE.md §1 D10, §8; https://github.com/KajtomatO/encedo-hem-c-api (device record and test policy); user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; local virtual HEM)
 depends_on: ["REQ-TEST-003", "REQ-TEST-004"]
 supersedes: null
-superseded_by: null
+superseded_by: ["REQ-TEST-007", "REQ-TEST-009"]
 traces:
   architecture: ["ARCHITECTURE.md#8-testing-policy", "ARCHITECTURE.md#1-decisions-fixed"]
 ---
@@ -47,6 +47,20 @@ upgrade, shutdown, configuration writes, any change to the protected set.
 one the C client verified against, so its record and the
 disposable-except-protected policy carry over, and both projects share one
 `hem.env`. Introduced in M1B.
+
+**Superseded on 2026-11-29** (user decision 2026-11-29): this requirement
+describes the device on firmware 1.2.2 and the permissions of M1B. From M4
+the library speaks firmware 1.3.x only, M3B is cancelled, and an upgrade to
+1.3.1 leaves the key storage of 1.2.2 unreadable, so the device has to be
+wiped and initialised again ([OAS] 452-463): the record below describes a
+device state that will not exist again. The test targets are split in two
+successors: REQ-TEST-007, the local virtual HEM that the M4A runs use
+unattended, and REQ-TEST-009, the physical unit after its upgrade to 1.3.1
+with what tests may do to it in M4B. The hosted playground modules are no
+target (REQ-TEST-008). The protected-set rule and the record below remain
+true of the 1.2.2 history and keep their ticks; the code tags that cite
+this requirement move to the successors. Superseded: user decision
+2026-11-29 (standing approval).
 
 **Acceptance criteria:**
 - [x] (M1B) the live `version` and `status` responses are recorded here and

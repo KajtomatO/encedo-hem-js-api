@@ -3,8 +3,8 @@ id: REQ-AUTH-002
 title: Login proof encoding (eJWT)
 status: verified
 priority: must
-revision: 3
-source: start_point §6 Q1; https://github.com/KajtomatO/encedo-hem-c-api
+revision: 4
+source: start_point §6 Q1; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-11-29 (firmware 1.3.x only); OAS 216-219, 702-728, 820-827, 9435-9502 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-003"]
 supersedes: null
 superseded_by: null
@@ -51,6 +51,15 @@ a separate implementation, with an identical result):
 so the encoding has to be pinned to a vector rather than described loosely.
 The firmware reads only the `ecdh` header field [C-SDK]; the full header is
 kept so the vector stays shared with the C client. Introduced in M1.
+Revision 4 (M4, record-only): firmware 1.3.1 keeps this form for the signed
+request JWTs (OAS 216-219, 9443-9450): the HMAC key is X25519(client private
+key, `spk`), unknown claims such as `aud` are ignored (OAS 9456), and only a
+JWT header `iss` / `sub` / `aud` that differs from the claim of the same
+name is refused (OAS 827) — the fixed header carries none of them. The
+vector is a one-value scope and stays byte-identical; the `scope` claim of
+a scope set (a JSON array) is REQ-AUTH-029's. No `ctx` or `nbf` claim is
+sent (both optional, OAS 9494-9502). `iat` is the local time, as the
+contract asks (OAS 768); its effect on the device clock is REQ-AUTH-009's.
 
 **Acceptance criteria:**
 - [x] A unit test feeds the vector inputs through the real derivation

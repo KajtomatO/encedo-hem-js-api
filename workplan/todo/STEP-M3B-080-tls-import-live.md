@@ -11,7 +11,7 @@ evidence:
   tests: []
   notes: null
 reopened: []
-cancelled: null
+cancelled: "Superseded by the firmware 1.3.1 milestone M4 (user decision 2026-11-29): 1.2.2 hardware verification abandoned; TLS import cannot be shown on the virtual HEM; it is carried to STEP-M4B-010 (REQ-SYS-014), the binding is STEP-M4A-220"
 ---
 
 **Goal:** `system.importTls({ crt })` installs the certificate the recovery delivered (read back as DER from the served chain), the device reboots and serves it.

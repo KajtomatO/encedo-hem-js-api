@@ -1,11 +1,11 @@
 ---
 id: REQ-SYS-031
 title: Expose a storage slot
-status: verified
+status: needs-reverify
 priority: must
-revision: 2
-source: start_point §5; start_point M3.6; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/KajtomatO/encedo-hem-c-api
-depends_on: ["REQ-AUTH-005", "REQ-API-011"]
+revision: 3
+source: start_point §5; start_point M3.6; user decision 2026-11-29 (standing approval; every non-DIAG operation bound; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 248-251 storage prefix match, 266-268 one storage value per token, 287 storage scopes, 7866-7918 plain unlock, 7870-7873 mode from the scope, 7880-7883 routing and check order, 7889-7891 not lasting, 7905-7911 403 / 404 / 409, 7919-7954 `unlock/rw`, 7955-7982 `unlock/ro`); https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/KajtomatO/encedo-hem-c-api
+depends_on: ["REQ-AUTH-005", "REQ-API-011", "REQ-AUTH-028"]
 supersedes: null
 superseded_by: null
 traces:
@@ -19,23 +19,43 @@ access mode from the caller and exposes that slot to the USB host.
 
 Read-only uses `GET /api/storage/unlock/ro` with scope `storage:disk<N>`;
 read-write uses `GET /api/storage/unlock/rw` with scope
-`storage:disk<N>:rw`. The plain `GET /api/storage/unlock`, where the mode
-follows from the scope alone, is covered by the same call and not exposed
-separately.
+`storage:disk<N>:rw`. On request the same call sends the plain `GET
+/api/storage/unlock` instead, where the device takes the mode from the
+scope it requests (`storage:disk<N>` read-only, `storage:disk<N>:rw`
+writable) [OAS] 7870-7873.
 
-**Rationale:** The device reads slot and mode from the token's scope [YAML],
-so the call has to obtain the matching scope itself. Sources differ on the
-paths: [DOC] records one official client using the suffixed paths and
-another the plain one. [C-SDK] records a firmware defect in these handlers
-(an uninitialised value is read), so their behaviour is not fully
-predictable. Introduced in M3.
+**Rationale:** The device reads slot and mode from the token's scope
+[OAS] 248-251, 7870-7873, so the call has to obtain the matching scope
+itself. All three paths exist on firmware 1.3.1 [OAS] 7866-7982, and the
+user decided to bind every non-DIAG operation (user decision 2026-11-29),
+so the plain path becomes reachable as well (REQ-API-017); the suffixed
+paths stay the default, which keeps 0.2.1 behaviour (Claude's choice under
+the standing approval, on the STEP-M4A-290 review list). [DOC] records one
+official client using the suffixed paths and another the plain one; the
+[C-SDK] binds the plain path. The handler defect that [C-SDK] recorded for
+1.2.2 is fixed in 1.3.x [C-SDK]. Firmware 1.3.1: a digit that is not a disk
+of the build, `/rw` without a `:rw` scope, or a master token is 403 (was
+406); an FLS state, not initialised, an install or the disk format is 409
+[OAS] 7880-7883, 7905-7911. An unlock is not lasting: an FLS state or a USB
+bus reset locks disk 1 again and resets disk 0 to its power-up mode
+[OAS] 7889-7891. Introduced in M3; revised in M4 for firmware 1.3.1 —
+re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
 - [x] Slot and mode map to path and scope as stated.
 - [x] A slot other than 0 or 1, or an unknown mode, raises
       `HemValidationError`.
-- [x] A 406 raises `HemOperationFailedError`.
+- [ ] Unit: the plain-path option sends `GET /api/storage/unlock` with
+      `storage:disk<N>` for read-only and `storage:disk<N>:rw` for
+      read-write; without the option the suffixed paths are used.
+- [ ] A 403 raises `HemForbiddenError` and a 409 `HemDeviceStateError`; the
+      TSDoc states their 1.3.1 causes, that an unlock is not lasting, and no
+      longer names a 406 or the 1.2.2 handler defect.
 - [x] The documentation states that the operation needs mass-storage
       hardware.
-- [ ] (M3B) attended: exercised only if the user decides to; which path
-      variants the device accepts is recorded.
+- [ ] Live on the local virtual HEM (rewritten from the open M3B box — user
+      decision 2026-11-29: the virtual HEM settles which path variants are
+      accepted): each of the three paths, in both modes where it has one,
+      succeeds for slot 0 and slot 1.
+- [ ] (M4B) attended: exercised only if the user decides to; what the USB
+      host then sees for each mode is recorded.

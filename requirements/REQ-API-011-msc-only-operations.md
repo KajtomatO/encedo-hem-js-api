@@ -1,10 +1,10 @@
 ---
 id: REQ-API-011
-title: Clear error for operations the hardware does not provide
-status: verified
+title: Clear error for operations the hardware build does not provide
+status: needs-reverify
 priority: must
-revision: 3
-source: start_point G20; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-c-api
+revision: 4
+source: start_point G20; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 26-35 builds, 78 PPA-only routes on EPA, 107 and 3485 EPA uploads, 346 404 meaning, 2624, 2784, 2919, 3091 operations of all builds, 2979, 3151, 3206, 3228, 3278, 3366, 7812, 7877, 7929, 7963, 8110, 8161, 8200, 8293 PPA-only operations); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-002"]
 supersedes: null
 superseded_by: null
@@ -12,36 +12,57 @@ traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#2-context--constraints"]
 ---
 
-# Clear error for operations the hardware does not provide
+# Clear error for operations the hardware build does not provide
 
-An operation that exists only on hardware with mass storage SHALL fail with
-an unsupported-operation error when the device does not provide it.
+An operation that the reference marks as PPA only SHALL fail with an
+unsupported-operation error when the device's build does not provide it.
 
-**Rationale:** The reference marks these operations "MSC build only" [YAML]:
-audit-log listing and download, the four storage operations, attestation,
-the attestation-certificate write, and firmware and dashboard upload, check
-and install. Other builds answer 404 for them [C-SDK], which without
-translation looks like a library bug. Introduced in M2.
+**Rationale:** Firmware 1.3.1 has two release builds: PPA, with mass
+storage, and EPA, the multi-chip module without it [OAS] 26-35. PPA-only
+are the attestation-certificate (provisioning) write [OAS] 2979, firmware
+and dashboard check and install [OAS] 3151, 3228, 3278, 3366, the two
+uploads [OAS] 3485, the storage operations [OAS] 7812, 7877, 7929, 7963,
+and audit-log listing and download [OAS] 8110, 8161, 8200, 8293.
+Attestation (`GET` with and without a nonce, `POST`) and the switch to USB
+mode exist on both builds [OAS] 2624, 2784, 2919, 3091, so they leave the
+1.2.2 "MSC build only" list. An EPA answers 404 for a PPA-only route
+[OAS] 78 — the `upgrade/*` GET routes only after their access check
+[OAS] 3151 — but 400 for an upload, after the generic name and size checks
+[OAS] 107, 3485. Without translation either looks like a library bug.
+Because the library checks the upload name and size before sending, a 400
+from an upload most likely means an EPA build; the error names both causes.
+On 1.3.1 a 404 also means "object not found" [OAS] 346: an unknown log file
+id, or for `check_fw` "nothing uploaded" [OAS] 3206, so those errors name
+both causes too. The local virtual HEM runs a PPA module, so the EPA path
+stays unit-tested. Introduced in M2; revised in M4 for firmware 1.3.1 —
+re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The documentation of each such operation states that it needs
-      mass-storage hardware (checked together with REQ-API-007) — in place
-      for the audit-log listing and download (`mscOnly` operation flag;
-      the operation-docs test requires the note), STEP-M2A-070
-      (2026-10-27); the storage, attestation and upgrade operations come
-      with M3A.
-- [ ] A 404 from audit-log listing, a storage operation, attestation or an
-      upgrade operation raises `HemUnsupportedError` — audit-log listing
-      and download done (`unsupportedOn404` in the binding core applies to
-      every `mscOnly` operation), STEP-M2A-070; the M3A operations get the
-      flag when they are bound.
-- [x] For audit-log download, where 404 also means an unknown file id
-      [YAML], the error states both possible causes — STEP-M2A-070
-      (2026-10-27).
+- [ ] The documentation of each PPA-only operation states that it needs a
+      PPA (mass-storage) build (checked together with REQ-API-007); the
+      attestation and USB-mode operations no longer carry that note.
+- [ ] A 404 from each PPA-only operation other than the two uploads (the
+      provisioning write included, [OAS] 2979) raises `HemUnsupportedError`
+      (unit test per operation).
+- [ ] A 400 from the firmware or dashboard upload, sent after the library's
+      own name and size checks, raises `HemUnsupportedError` whose message
+      names both causes: an EPA build, or input the device refused
+      ([OAS] 107, 3485).
+- [x] For audit-log download, where 404 also means an unknown file id, the
+      error states both possible causes — STEP-M2A-070 (2026-10-27); still
+      true on 1.3.1 ([OAS] 346, 8293).
+- [ ] For the firmware check, a 404 error states both possible causes:
+      nothing uploaded, or an EPA build ([OAS] 3206).
 - [x] (M2B) the M2 operations of this kind run on the test device, and its
-      hardware build is recorded — live 2026-10-27 (STEP-M2B-060): the
-      test device is a mass-storage build (`PPA rev 2.2`, `Encedo nGINE FW
-      v1.2.2-DIAG`, status `storage` `["8388607:ro", "234364924:-"]`, the
-      storage fields in the configuration); listing and download worked.
-      Behaviour on hardware without mass storage stays unverified unless
-      such a device is available.
+      hardware build is recorded — firmware 1.2.2 record, kept as history.
+      Live 2026-10-27 (STEP-M2B-060): the test device is a mass-storage
+      build (`PPA rev 2.2`, `Encedo nGINE FW v1.2.2-DIAG`, status `storage`
+      `["8388607:ro", "234364924:-"]`, the storage fields in the
+      configuration); listing and download worked.
+- [ ] Live on the local virtual HEM (PPA module): audit-log listing and
+      download, the storage operations and the upgrade flow (on a
+      disposable module) succeed, so the PPA path is shown not to raise
+      `HemUnsupportedError`.
+- [ ] (M4B) the build of the physical 1.3.1 unit (PPA or EPA, from the
+      version and status replies) is recorded, and the PPA-only operations
+      the user allows run on it.

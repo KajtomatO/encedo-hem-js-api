@@ -3,8 +3,8 @@ id: REQ-AUTH-003
 title: PBKDF2 as the only login key derivation
 status: verified
 priority: must
-revision: 4
-source: user decision 2026-10-02; start_point §6 Q1; https://github.com/KajtomatO/encedo-hem-c-api
+revision: 5
+source: user decision 2026-10-02; start_point §6 Q1; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-11-29 (firmware 1.3.x only); OAS 655-660, 9458-9466, 9586-9595 (ref/api/hem-api-1.3.1.yaml)
 depends_on: []
 supersedes: null
 superseded_by: null
@@ -23,7 +23,12 @@ when it was initialised, so login works only if the client re-derives the
 same private key. These are the parameters that authenticate against the dev
 device [C-SDK]. Descriptions of an Argon2 derivation in [DOC] and in older
 [C-SDK] text are incorrect and are ignored (user decision 2026-10-02); no
-other derivation is offered. Introduced in M1.
+other derivation is offered. Introduced in M1. Revision 4 → 5 (M4,
+record-only): the derivation is entirely client-side; firmware 1.3.1 only
+compares the resulting X25519 public key with the stored `userkey` /
+`masterkey` (OAS 9458-9466) and checks at provisioning that it is a valid
+X25519 public key (OAS 9586-9595); the live provisioning of a fresh virtual
+HEM (REQ-AUTH-022) exercises that check with keys derived this way.
 
 **Acceptance criteria:**
 - [x] The PBKDF2 wrapper reproduces a published PBKDF2-HMAC-SHA256 test

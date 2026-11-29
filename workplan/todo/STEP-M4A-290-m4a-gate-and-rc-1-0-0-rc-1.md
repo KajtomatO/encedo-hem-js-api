@@ -1,0 +1,58 @@
+---
+id: STEP-M4A-290
+title: "M4A gate and release candidate 1.0.0-rc.1"
+milestone: M4A
+implements: ["REQ-API-015", "REQ-API-016", "REQ-API-017", "REQ-BUILD-006", "REQ-BUILD-007", "REQ-BUILD-008", "REQ-TEST-001", "REQ-TEST-007", "REQ-TEST-014"]
+traces:
+  architecture: ["ARCHITECTURE.md#8-testing-policy", "ARCHITECTURE.md#10-milestones", "ARCHITECTURE.md#101-m4-decomposition-record", "ARCHITECTURE.md#4-public-api--conventions"]
+depends_on: ["STEP-M4A-010", "STEP-M4A-020", "STEP-M4A-030", "STEP-M4A-040", "STEP-M4A-050", "STEP-M4A-060", "STEP-M4A-070", "STEP-M4A-080", "STEP-M4A-090", "STEP-M4A-100", "STEP-M4A-110", "STEP-M4A-120", "STEP-M4A-130", "STEP-M4A-140", "STEP-M4A-150", "STEP-M4A-160", "STEP-M4A-170", "STEP-M4A-180", "STEP-M4A-190", "STEP-M4A-200", "STEP-M4A-210", "STEP-M4A-220", "STEP-M4A-230", "STEP-M4A-240", "STEP-M4A-250", "STEP-M4A-260", "STEP-M4A-270", "STEP-M4A-280"]
+evidence:
+  commits: []
+  tests: []
+  notes: null
+reopened: []
+cancelled: null
+---
+
+**Goal:** The M4A gate has passed — unit suite green in Node 24 and Chromium, the live suites green on fresh local virtual HEMs for both policy legs, coverage complete, the surface frozen — and `1.0.0-rc.1` is prepared: version, CHANGELOG, migration notes, a tag message drafted for the user, and the review list of everything decided under the standing approval of 2026-11-29.
+
+**Notes:**
+- Gate (ARCHITECTURE.md §8, §10 M4A): `npm run check` (REQ-TEST-001);
+  `scripts/live-local.sh --policy both` on fresh modules — each leg's
+  policy read back in the log (REQ-TEST-007, REQ-TEST-014), integration
+  and disposable suites green, leak check clean, the pin named; no live
+  test left `todo`; every M4A REQ has `implements:` and `verifies:` tags;
+  coverage test with no pending row (REQ-API-017); `live.yml` present
+  (REQ-BUILD-008).
+- Surface (REQ-API-015): the working snapshot equals the `1.0.0-rc.1`
+  build and is frozen from here; the migration notes are re-checked
+  against this build (REQ-API-016).
+- Release (REQ-BUILD-006/007, D17): `package.json` `1.0.0-rc.1`; CHANGELOG
+  section `1.0.0-rc.1` (the `Unreleased` items, a link to the migration
+  notes); the annotated tag message — the release page text — drafted
+  into `tmp/tag-v1.0.0-rc.1.txt` and given to the user as
+  `git tag -a v1.0.0-rc.1 -F <file>`. The user merges `development` into
+  `main`, tags and pushes; the release workflow stages the package under
+  `rc` and `live.yml` runs on the tag (the first CI live evidence); the
+  user approves; Claude verifies the install from the registry. Never
+  push, never touch a tag.
+- Review list for the user (in the step evidence and in chat): every REQ
+  created, revised (`needs-reverify`) or superseded under "user decision
+  2026-11-29 (standing approval)", with its status — flagging REQ-OPS-016…
+  024, which read `draft` at the decomposition; the M4 decomposition
+  (ARCHITECTURE.md §10.1) and the §6.2 impact analysis; the decisions
+  taken by Claude under the standing approval (keep `node:https`; bind
+  every non-DIAG operation; DIAG routes out; `X-Request-ID` in; EPA
+  handled where [OAS] defines the reply, no slot helpers) and the choices
+  recorded inside the steps (503 class, EPA upload 400 mapping, `cc_mode`
+  form, the any-token login scope, derive scope and echo guard, decaps
+  `alg`, the record-returning create/derive API, the logger-proof check
+  without Ed25519, the plain unlock path).
+- Gate recorded in ARCHITECTURE.md §10 M4A and reported. Size M.
+
+**Definition of done**
+- [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
+- [ ] Surface frozen at the RC build; migration notes re-checked.
+- [ ] Version, CHANGELOG `1.0.0-rc.1`, tag message draft handed to the user; staged package approved and verified from the registry; the tag's `live.yml` run green (or its failure turned into a fix step).
+- [ ] Review list of the standing approvals delivered to the user.
+- [ ] Trace matrix regenerated; gate recorded in §10.

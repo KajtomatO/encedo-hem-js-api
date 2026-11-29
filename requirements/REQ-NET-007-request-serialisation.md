@@ -3,8 +3,8 @@ id: REQ-NET-007
 title: One device request at a time
 status: verified
 priority: must
-revision: 5
-source: ARCHITECTURE.md §7; start_point §6 Q5; https://github.com/KajtomatO/encedo-hem-c-api
+revision: 6
+source: ARCHITECTURE.md §7; start_point §6 Q5; https://github.com/KajtomatO/encedo-hem-c-api; ref/api/hem-api-1.3.1.yaml (OAS 45-46 workers and listen backlog, 54 no pipelining, 157-166 busy window)
 depends_on: []
 supersedes: null
 superseded_by: null
@@ -17,10 +17,17 @@ traces:
 A client SHALL have at most one device request in flight at a time, sending
 queued requests in the order the calls were made.
 
-**Rationale:** The device closes the connection after every response, can
-stall under sustained load until it is power-cycled, and has never been
-tested with parallel requests [C-SDK]. JavaScript callers produce parallel
-calls easily (`Promise.all`), so the client queues them. Introduced in M1.
+**Rationale:** Firmware 1.3.1 serves plain HTTP with 2 workers and a
+listen backlog of 2, HTTPS with 3 workers and a backlog of 6 [OAS] 45-46,
+and does not support pipelining [OAS] 54. Firmware 1.2.2 could
+stall under sustained load until it was power-cycled [C-SDK]; whether 1.3.1
+still does has not been measured on a physical unit. JavaScript callers
+produce parallel calls easily (`Promise.all`), so the client queues them;
+one request at a time also keeps the single-use login nonces and the
+busy-window 409s [OAS] 157-166 in a predictable order. Revision 6 replaces
+the 1.2.2 connection facts with the 1.3.1 ones (the device no longer closes
+every connection itself); the statement and the criteria are unchanged, and
+the (M1B) probe is firmware 1.2.2 history. Introduced in M1.
 
 **Acceptance criteria:**
 - [x] With N concurrent calls, `fetch` is invoked for the next request only

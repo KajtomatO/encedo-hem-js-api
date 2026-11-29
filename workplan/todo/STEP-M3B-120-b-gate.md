@@ -11,7 +11,7 @@ evidence:
   tests: []
   notes: null
 reopened: []
-cancelled: null
+cancelled: "Superseded by the firmware 1.3.1 milestone M4 (user decision 2026-11-29): 1.2.2 hardware verification abandoned; replaced by the M4A gate (STEP-M4A-290) and the M4B physical validation (STEP-M4B-010)"
 ---
 
 **Goal:** The integration suite is green on the device, every attended check was performed, every `(M3B)` criterion is resolved or carried by decision; the gate is recorded in ARCHITECTURE.md §10.

@@ -1,0 +1,54 @@
+---
+id: REQ-OPS-020
+title: HOTP and TOTP code checked on the device
+status: approved
+priority: must
+revision: 1
+source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 5572-5733, 5578-5583, 11856-11886); https://github.com/KajtomatO/encedo-hem-c-api
+depends_on: ["REQ-OPS-019", "REQ-OPS-004"]
+supersedes: null
+superseded_by: null
+traces:
+  architecture: ["ARCHITECTURE.md#6-protocol-bindings"]
+---
+
+# HOTP and TOTP code checked on the device
+
+The library SHALL provide a call for `POST /api/crypto/hmac/otp` with `code`
+that reports whether a HOTP or TOTP code matches inside a window and, when
+it does, the matching step.
+
+- **Inputs:** those of REQ-OPS-019, plus `code` (exactly `digits` decimal
+  digits) and `window` 0..10 (default 1): TOTP checks steps T - window
+  (not below 0) to T + window, HOTP counters `counter` to
+  `counter + window` [OAS] 11856-11866.
+- **Reply:** `verified`, and `step` only when `verified` is `true`
+  [OAS] 11868-11886.
+
+**Rationale:** The device keeps no replay state: the host must store the
+returned step and refuse a step not larger than the last accepted one, and
+resynchronise the HOTP counter [OAS] 5578-5583, 11880-11886. The library
+stores nothing (REQ-API-009), so this is the caller's duty and the TSDoc
+says so. The result is `{ verified, step? }`: a bare boolean would lose the
+step the caller has to store. `verified` is read as REQ-OPS-004 defines; a
+`true` without a step, or with a step outside the window, is a protocol
+error ([C-SDK] checks the same) — Claude's proposal, on the STEP-M4A-290
+review list for the user. `window` is sent only when given. Introduced in
+M4. Approved: user decision 2026-11-29 (standing approval).
+
+**Acceptance criteria:**
+- [ ] The body is REQ-OPS-019's plus `code` and `window` when given; the
+      result is `{ verified: boolean, step?: number }` with `step` present
+      exactly when `verified` is `true`.
+- [ ] REQ-OPS-019's input rules apply, and a code that is not exactly
+      `digits` decimal digits or a `window` that is not an integer in
+      0..10 raises `HemValidationError` with zero `fetch` calls.
+- [ ] `verified` follows REQ-OPS-004; a `true` without a step, or with a
+      step outside the window, raises `HemProtocolError`.
+- [ ] The TSDoc states that the caller must keep the last accepted step and
+      refuse replays.
+- [ ] Live on the local virtual HEM: a HOTP code from REQ-OPS-019 for
+      counter c verifies as `true` with step c; the code for c + 1 checked
+      at c verifies as `false` with `window: 0` and as `true` with step
+      c + 1 with `window: 1`; a wrong code gives `false`.
+- [ ] (M4B) a TOTP code verifies as `true` on the physical 1.3.1 device.

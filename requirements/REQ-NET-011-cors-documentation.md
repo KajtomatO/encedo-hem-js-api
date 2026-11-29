@@ -1,10 +1,10 @@
 ---
 id: REQ-NET-011
 title: Browser use and the device's origin allow-list documented
-status: verified
+status: needs-reverify
 priority: must
-revision: 5
-source: start_point §6 Q6; ref/api/hem-api-1.2.2.yaml
+revision: 6
+source: start_point §6 Q6; user decision 2026-11-29 (standing approval; M3B cancelled, carried boxes re-labelled); ref/api/hem-api-1.3.1.yaml (OAS 52 DoS protection, 103 Origin length, 168-202 CORS, 351 status 412, 418-420 CORS changes, 9601 / 10378 / 10571 config field `origin`)
 depends_on: ["REQ-API-002"]
 supersedes: null
 superseded_by: null
@@ -18,26 +18,66 @@ The README SHALL document that browser use requires the calling origin to be
 on the device's `origin` allow-list, and that configuring that list is the
 caller's responsibility.
 
-**Rationale:** When a request carries an `Origin` header the device checks
-it against its allow-list and answers 412 on a mismatch [YAML]. The library
-cannot change that list on the caller's behalf in the MVP, so it has to say
-clearly who does. This is the proposed answer to open question Q6.
-Introduced in M1.
+**Rationale:** When a request carries an `Origin` header, firmware 1.3.1
+compares the part after `scheme://` (host[:port], the scheme ignored)
+case-insensitively with the space-separated allow-list in the configuration
+field `origin` (factory default `*`, at most 127 characters): `*` matches
+any origin, `*.domain` exactly one non-empty extra label (a port matches
+only when the entry carries it), anything else is an exact host[:port]; no
+match, an `Origin` without `://` (such as `null`) or an empty list gives
+412 and closes the connection [OAS] 168-182, 351. Since 1.3.1 the 412
+carries no `Access-Control-Allow-Origin`, so a browser cannot read it: the
+browser blocks the response and `fetch` rejects, which the library reports
+as a transport failure, while a non-browser caller that sets `Origin` sees
+the 412 [OAS] 180-183 (that the browser outcome is `HemUnreachableError`
+is an inference to be checked, below). An `Origin` over 256 characters is a
+400 [OAS] 103, 184-187. The device sends no `Access-Control-Allow-Credentials`
+[OAS] 193-194, and the library asks for no credentials. On the PPA build a
+preflight with `Access-Control-Request-Private-Network: true` is answered
+with `Access-Control-Allow-Private-Network: true` [OAS] 199-202; Chromium
+still asked the user for local-network access on firmware 1.2.2
+(2026-10-12). The DoS protection, on by factory default, closes a
+connection whose header block has not arrived 2 s after the connection
+start or the previous request, without a status [OAS] 52 — a browser's
+idle pre-opened connection is closed that way and the browser retries. The
+list is set at provisioning (`cfg.origin`, [OAS] 9601) and through the
+configuration write [OAS] 10571, and read back with the configuration
+[OAS] 10378; the library binds both, but which origins to allow stays the
+caller's decision. This is the answer to open question Q6. Revised in M4
+for firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing
+approval). Introduced in M1.
 
 **Acceptance criteria:**
-- [x] The README has a section on browser use covering: what 412 means,
-      where the allow-list is set (at provisioning and through configuration
-      write), and its match syntax (`*`, an exact origin, `*.domain.tld`)
-      [YAML].
-- [x] It names the error class raised for 412 (REQ-API-002).
-- [ ] (M3B) attended: a call from a browser page is made with an allowed and
-      with a disallowed origin; the outcomes and the device's current
-      allow-list are recorded. 2026-10-12: the allow-list is `*` (any
-      origin); allowed origins succeed (REQ-NET-009). A disallowed origin
-      cannot occur under `*`, and changing the list is a configuration write,
-      which REQ-TEST-005 does not permit in M1B. **Disallowed-origin case
-      carried to M3B** (user decision 2026-10-12), where configuration write
-      arrives and the allow-list can be narrowed for the test. Also found:
-      Chromium blocks every request from another origin to the device's local
-      address until the user allows local network access (documented in the
-      README).
+- [ ] The README has a section on browser use covering: what 412 means;
+      where the allow-list is set (provisioning and configuration write)
+      and read; and the 1.3.1 match rules — host[:port] after the scheme,
+      case-insensitive, `*`, `*.domain` as exactly one extra label, a port
+      only when the entry has it, the `null` origin refused, at most 127
+      characters [OAS] 173-182.
+- [ ] It names the error class a non-browser caller gets for 412
+      (REQ-API-002) and says what a browser caller sees instead (the
+      blocked response, reported as a transport failure).
+- [ ] It covers Private Network Access (answered on the PPA build only),
+      the browser's local-network permission, that no credentials are used,
+      and the 2 s close of an idle connection.
+- [ ] Live on a disposable local virtual HEM module (`EHEM_TEST_DISPOSABLE=1`,
+      loopback guard), headless Chromium: with the allow-list narrowed by a
+      configuration write to one origin, a call from that origin succeeds
+      and a call from another origin fails as the README says, and the
+      error class is recorded; the list is restored afterwards. If the
+      virtual HEM does not model the CORS check of [OAS] 168-202, that is
+      recorded in `docs/FW-1.3.1-DIFFERENCES.md` and the case is settled by
+      the (M4B) criterion alone.
+- [ ] (M4B) attended: a call from a browser page is made with an allowed and
+      with a disallowed origin against the 1.3.1 device (the allow-list
+      narrowed by a configuration write and restored afterwards); the
+      outcomes, the error class of the disallowed call and the device's
+      allow-list are recorded — carried from M3B — user decision
+      2026-11-29. History, firmware 1.2.2, 2026-10-12: the allow-list was
+      `*` (any origin); allowed origins succeeded (REQ-NET-009); a
+      disallowed origin could not occur under `*`, and changing the list
+      was a configuration write, which REQ-TEST-005 did not permit in M1B,
+      so the disallowed-origin case was carried to M3B (user decision
+      2026-10-12). Also found then: Chromium blocks every request from
+      another origin to the device's local address until the user allows
+      local network access (documented in the README).

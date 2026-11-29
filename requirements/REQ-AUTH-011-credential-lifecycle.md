@@ -3,8 +3,8 @@ id: REQ-AUTH-011
 title: Credentials held in memory and discarded on logout
 status: verified
 priority: must
-revision: 4
-source: start_point G13
+revision: 5
+source: start_point G13; user decision 2026-11-29 (firmware 1.3.x only); OAS 9402-9406 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-API-009"]
 supersedes: null
 superseded_by: null
@@ -19,6 +19,9 @@ of them when the caller logs out.
 
 **Rationale:** Nothing that unlocks the device should outlive the client
 object or the caller's decision to end the session. Introduced in M1.
+Revision 5 (M4, record-only): the behaviour is client-side; the challenge
+`eid` the derived key is bound to is the device's EncedoID, constant per
+device on firmware 1.3.1 (OAS 9402-9406).
 
 **Acceptance criteria:**
 - [x] After logout, an authenticated call raises `HemUnauthenticatedError`

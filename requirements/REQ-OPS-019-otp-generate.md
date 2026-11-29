@@ -1,0 +1,65 @@
+---
+id: REQ-OPS-019
+title: HOTP and TOTP code computed on the device
+status: approved
+priority: must
+revision: 1
+source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 441, 5572-5733, 5578-5583, 5682-5713, 11808-11886); https://github.com/KajtomatO/encedo-hem-c-api
+depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-009", "REQ-NET-003"]
+supersedes: null
+superseded_by: null
+traces:
+  architecture: ["ARCHITECTURE.md#6-protocol-bindings"]
+---
+
+# HOTP and TOTP code computed on the device
+
+The library SHALL provide a call for `POST /api/crypto/hmac/otp` without
+`code` that returns a HOTP or TOTP code computed from a stored `SHA1` key,
+together with the step the device used.
+
+- **Inputs** [OAS] 11808-11866: `mode` `TOTP` or `HOTP`; `digits` 6 or 8
+  (default 6); for TOTP `period` 15..300 seconds (default 30) and `time`
+  0..2^53-1 (absent: the device clock, which must be set, else 409); for
+  HOTP `counter` 0..2^53-1, required.
+- **Reply:** `{code, step}` — the code with leading zeros and the TOTP step
+  or HOTP counter used [OAS] 11868-11886.
+
+**Rationale:** HOTP (RFC 4226) and TOTP (RFC 6238) with a seed that never
+leaves the device [OAS] 5578-5583; new in 1.3.1 with the key type `SHA1`
+[OAS] 441 (the key comes from key creation, KEY area). The library sends
+`time` and `counter` as integers: the reference truncates a fraction, the
+virtual HEM refuses it [C-SDK]. The reply is checked — the code must be
+exactly `digits` decimal digits, and `step` must equal the counter (HOTP)
+or floor(time / period) (TOTP with `time`) — because [C-SDK] found that the
+1.3.1 firmware may print a step above 2^31-1 wrongly; this check is
+Claude's proposal, on the STEP-M4A-290 review list for the user. A 409 for
+TOTP without `time` gets a message naming the unset device clock and the
+remedies (check-in, or pass `time`). Statuses: 400 for field errors and a
+key that is not `SHA1`, 404 for an unknown key, 406 for an HMAC failure,
+409 for a device state or the unset clock [OAS] 5682-5713. A code is a
+credential (REQ-API-009). Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
+
+**Acceptance criteria:**
+- [ ] The body is `{kid, mode}` plus `digits`, `period` and `time` (TOTP) or
+      `counter` (HOTP) as given; the scope used is `keymgmt:use:<kid>`; the
+      result is `{ code: string, step: number }`.
+- [ ] A mode other than `TOTP` / `HOTP`; `digits` other than 6 / 8; a
+      `period` outside 15..300 or with HOTP; a `time` or `counter` that is
+      not an integer in 0..2^53-1; `time` with HOTP; `counter` with TOTP; or
+      HOTP without `counter` raises `HemValidationError` with zero `fetch`
+      calls.
+- [ ] A reply whose code is not exactly `digits` decimal digits, or whose
+      step differs from the counter (HOTP) or from floor(time / period)
+      (TOTP with `time`), raises `HemProtocolError` that does not carry the
+      code.
+- [ ] A 409 to a TOTP request without `time` raises `HemDeviceStateError`
+      whose message names the unset device clock.
+- [ ] Live on the local virtual HEM with a created `SHA1` key: HOTP codes
+      for counters 0, 1 and 2 are 6 digits, equal for equal counters and
+      returned with their counter as step; TOTP with `time` T and T + 30
+      gives steps that differ by 1; 8-digit codes have 8 digits; an HMAC
+      `SHA2-256` key raises `HemBadRequestError`. (No known-answer vector:
+      the seed never leaves the device.)
+- [ ] (M4B) a TOTP code computed without `time` on the physical 1.3.1
+      device after a check-in, verified through REQ-OPS-020.

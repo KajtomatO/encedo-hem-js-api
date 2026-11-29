@@ -3,8 +3,8 @@ id: REQ-BUILD-007
 title: Releases are published from CI on a version tag
 status: verified
 priority: must
-revision: 8
-source: user decision 2026-10-27; approved 2026-10-27
+revision: 9
+source: user decision 2026-10-27; approved 2026-10-27; user decision 2026-11-29 (M3B cancelled; the next release candidate is 1.0.0-rc.1 at the M4A gate)
 depends_on: ["REQ-BUILD-005", "REQ-BUILD-006"]
 supersedes: null
 superseded_by: null
@@ -44,6 +44,10 @@ Provenance is kept by staging (observed 2026-11-03, 0.2.1-rc.1 and 0.2.1).
 0.1.0 was published by hand on 2026-10-27 because a trusted publisher is
 configured on a package that already exists on the registry. Introduced
 after M1B; implemented in M2A, first exercised at the 0.2.1 release (M2B).
+Revision 9: M3B is cancelled and the next release candidate is
+`1.0.0-rc.1`, cut at the M4A gate (user decision 2026-11-29), so the open
+published-release criterion names it; nothing else changes, and the
+workflow does not depend on the firmware version.
 
 **Acceptance criteria:**
 - [x] `.github/workflows/release.yml` runs on `push` of tags `v*` only, plus
@@ -132,9 +136,11 @@ after M1B; implemented in M2A, first exercised at the 0.2.1 release (M2B).
       cannot be edited, only replaced — the user chose staged publishing
       instead (2026-10-28), 0.2.0 is skipped because tags are never moved,
       and a release candidate goes first.
-- [ ] (M2B) The next release candidate's tag, annotated, publishes its
+- [ ] The next release candidate's tag, annotated, publishes its
       pre-release page with the tag message and the install block, and the
       integrity in that block equals the registry's `dist.integrity` once
       the version is approved — first live run of the published-release
-      path (STEP-M2B-095 implements it; checked at the next rc, whether
-      that is a 0.2.2-rc.1 or the 1.0.0-rc.1 of M3B — the user's call).
+      path (STEP-M2B-095 implemented it). The next candidate is
+      `v1.0.0-rc.1`, at the M4A gate (STEP-M4A-290) — carried from M2B —
+      user decision 2026-11-29 (M3B, which was to cut it, is cancelled; the
+      check needs the registry and GitHub, not the device).

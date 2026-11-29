@@ -3,8 +3,8 @@ id: REQ-BUILD-003
 title: Only APIs present in both Node.js and browsers
 status: verified
 priority: must
-revision: 6
-source: start_point G3; ARCHITECTURE.md §1; user decision 2026-10-07 (Node transport exception, REQ-NET-013)
+revision: 7
+source: start_point G3; ARCHITECTURE.md §1; user decision 2026-10-07 (Node transport exception, REQ-NET-013); user decision 2026-11-29 (standing approval; the Node transport kept on firmware 1.3.1); ref/api/hem-api-1.3.1.yaml (OAS 51 header names)
 depends_on: ["REQ-TEST-002"]
 supersedes: null
 superseded_by: null
@@ -23,9 +23,14 @@ a browser.
 **Rationale:** The same files have to run in both runtimes. Networking goes
 through `fetch` and cryptography through Web Crypto; a `node:` import would
 break the browser build. Amended 2026-10-07 (user decision, REQ-NET-013):
-firmware 1.2.2 cannot be driven through Node's `fetch` (ARCHITECTURE.md §6
-quirk 18), so the Node.js device transport is the one file that uses a
+firmware 1.2.2 could not be driven through Node's `fetch` (ARCHITECTURE.md
+§6 quirk 18), so the Node.js device transport is the one file that uses a
 `node:` module, behind a dynamic import that a browser never executes.
+Firmware 1.3.1 matches header names case-insensitively [OAS] 51; the
+transport, and with it this exception, is kept for the reasons REQ-NET-013
+gives (user decision 2026-11-29, standing approval). The test-harness
+scripts that start and initialise the local virtual HEM live outside
+`src/` and are not bound by this requirement. Revision 7: rationale only.
 Introduced in M1.
 
 **Acceptance criteria:**

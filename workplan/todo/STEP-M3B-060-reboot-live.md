@@ -11,7 +11,7 @@ evidence:
   tests: []
   notes: null
 reopened: []
-cancelled: null
+cancelled: "Superseded by the firmware 1.3.1 milestone M4 (user decision 2026-11-29): 1.2.2 hardware verification abandoned; reboot runs in the disposable class on the virtual HEM (STEP-M4A-250); the physical reboot and the dropped-connection report are carried to STEP-M4B-010"
 ---
 
 **Goal:** `system.reboot()` is run on the device; what the Node transport reports (acknowledged or dropped, `requestSent`) and the time until the device answers again are recorded.

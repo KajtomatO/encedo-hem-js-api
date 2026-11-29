@@ -1,11 +1,11 @@
 ---
 id: REQ-AUTH-014
 title: Mobile approval step 1 — authorization request
-status: verified
+status: needs-reverify
 priority: must
-revision: 3
-source: start_point M1.2; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-c-api
-depends_on: ["REQ-API-005"]
+revision: 4
+source: start_point M1.2; https://github.com/KajtomatO/encedo-hem-c-api (strict epk, byte limits, ctx binding, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 362-372, 413-414, 1298-1402, 9844-9873 (ref/api/hem-api-1.3.1.yaml)
+depends_on: ["REQ-API-005", "REQ-API-018", "REQ-API-020", "REQ-AUTH-028", "REQ-AUTH-029"]
 supersedes: null
 superseded_by: null
 traces:
@@ -15,23 +15,50 @@ traces:
 # Mobile approval step 1 — authorization request
 
 The library SHALL provide a call for `POST /api/auth/ext/request` that takes
-the relay-provided public key, a scope and an optional context and note, and
-returns the device's authorization request.
+the relay-provided public key, a scope or scope set and an optional context
+and note, and returns the device's authorization request.
 
 **Rationale:** This is the first of the two device steps of mobile approval.
-It needs no token [YAML]. What it returns is opaque to the client and is
-meant for the paired apps. Introduced in M1.
+It needs no token (OAS 1309). What it returns is opaque to the client and is
+meant for the paired apps; the device seals the scope for at most the first
+8 paired apps (OAS 1337-1344). Introduced in M1. Revision 4 (M4, meaning
+change), from the 1.3.1 contract: (1) `scope` follows the token-request
+grammar and may be an array of up to 8 values (OAS 1377-1379, 9853-9854;
+REQ-AUTH-028, REQ-AUTH-029), replacing the 1023-character free text; (2)
+`epk` is checked strictly: standard alphabet, padded, canonical, exactly 32
+bytes (OAS 362-372, 9848-9852) — the broker's key is canonical [C-SDK], a
+custom relay's may not be; (3) `ctx` (1..64) and `note` (1..128) are
+limited in UTF-8 bytes, not characters, and out-of-range values are now
+refused by the device with 400 instead of being dropped (OAS 1318-1326,
+1376-1377, 9855-9873); (4) `ctx` is bound into the request's nonce, so the
+app's reply must carry exactly the same `ctx`, else `ext/token` answers 401
+(OAS 413-414, 1318-1323, 1432-1435). Whether the Encedo app echoes `ctx`
+is not known (only a simulated authenticator was tested, [C-SDK]); the
+documentation of `ctx` says that it must be echoed, and no `ctx` is sent
+unless the caller sets one. Re-approved: user decision 2026-11-29 (standing
+approval).
 
 **Acceptance criteria:**
-- [x] The body is `{epk, scope}` plus `ctx` and `note` when given; no
+- [ ] The body is `{epk, scope}` plus `ctx` and `note` when given, with
+      `scope` a JSON string for one value and a JSON array for a set; no
       `Authorization` header is sent; the result is `{authreq, epk}` as
-      opaque strings.
-- [x] `HemValidationError` is raised when `epk` does not decode to 32 bytes,
-      the scope exceeds 1023 characters, `ctx` is not 1 to 64 characters or
-      `note` is not 1 to 128 characters (the firmware silently drops
-      out-of-range values [C-SDK]).
+      opaque strings (rewritten 2026-11-29: `scope` may be a set).
+- [ ] `HemValidationError` is raised with no request when `epk` is not
+      canonical padded standard base64 of exactly 32 bytes (a URL-safe,
+      unpadded or non-canonical form included), the scope fails
+      REQ-AUTH-028, `ctx` is not 1 to 64 UTF-8 bytes or `note` is not 1 to
+      128 UTF-8 bytes (rewritten 2026-11-29; was: lenient `epk`, scope up to
+      1023 characters, lengths in characters).
 - [x] A 403 (clock not set) leads to the same single check-in recovery as a
       login (REQ-AUTH-009).
+- [ ] The TSDoc of the `ctx` parameter (approval details and mobile-login
+      options) states the byte limit and that the app's reply must carry the
+      same `ctx` or the redeem fails with 401.
 - [x] (M1B) the device returns an authorization request for the scope
       `keymgmt:list` — 2026-10-20 [device]: `authreq` of 529 characters
-      (a three-part JWS), `epk` echoed unchanged.
+      (a three-part JWS), `epk` echoed unchanged. Firmware 1.2.2 evidence.
+- [ ] Live on the local virtual HEM: the device returns an authorization request for
+      `keymgmt:list`, for the set {`keymgmt:list`, `keymgmt:gen`} and with a
+      `ctx` and a `note` of the maximum byte length.
+- [ ] (M4B) attended: whether the real Encedo app echoes a requested `ctx`
+      in its reply, so that the approval is redeemed, is recorded.

@@ -11,7 +11,7 @@ evidence:
   tests: []
   notes: null
 reopened: []
-cancelled: null
+cancelled: "Superseded by the firmware 1.3.1 milestone M4 (user decision 2026-11-29): 1.2.2 hardware verification abandoned; config write, CSR, self-test and attestation run on the virtual HEM in STEP-M4A-080 / STEP-M4A-220 / STEP-M4A-230; device criteria carried to STEP-M4B-010 or resolved by decision"
 ---
 
 **Goal:** The non-destructive administration calls are run on the device and their `(M3B)` boxes settled.

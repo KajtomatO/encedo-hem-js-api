@@ -1,42 +1,76 @@
 ---
 id: REQ-SYS-013
-title: User passphrase change
-status: verified
+title: User passphrase change with proof of the current passphrase
+status: needs-reverify
 priority: must
-revision: 4
-source: start_point §5; ref/api/hem-api-1.2.2.yaml; https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/encedo/encedo-manager
-depends_on: ["REQ-SYS-008", "REQ-AUTH-003", "REQ-AUTH-011"]
+revision: 5
+source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 490-496 change since 1.3.0, 2056-2058 config `nonce`, 2247-2255 user-key change, 10412-10420 `spk` / `nonce`, 10605-10639 `userkey`, `userkey_hmac`, `userkey_nonce`, 2232-2233 roles); https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/encedo/encedo-manager
+depends_on: ["REQ-SYS-008", "REQ-AUTH-003", "REQ-AUTH-010", "REQ-AUTH-011"]
 supersedes: null
 superseded_by: null
 traces:
-  architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#11-risks--open-questions"]
+  architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#51-passphrase-login", "ARCHITECTURE.md#11-risks--open-questions"]
 ---
 
-# User passphrase change
+# User passphrase change with proof of the current passphrase
 
 The library SHALL provide a call that changes the user passphrase by
-rotating the device's user key through `POST /api/system/config`.
+rotating the device's user key through `POST /api/system/config`, proving
+the current user passphrase as well when the session holds the user role.
 
 The request carries `userkey`, `userkey_hmac` and `userkey_nonce` together
-[YAML]. The new key is derived from the new passphrase as in REQ-AUTH-003;
-the nonce is the one returned by the configuration read.
+[OAS] 10605-10639. The new key is derived from the new passphrase as in
+REQ-AUTH-003; `userkey_nonce` is the `nonce` of a configuration read made
+for this attempt, unchanged; `userkey_hmac` is HMAC-SHA256 over the decoded
+nonce, keyed with [OAS] 2247-2255, 10619-10629:
+
+- **user role** (`sub` `U`): X25519(new private key, `spk`) followed by
+  X25519(current private key, `spk`), 64 bytes — the current user key is
+  the one the session derived for its login;
+- **master role** (`sub` `M`, recovery of a forgotten user passphrase):
+  X25519(new private key, `spk`), 32 bytes.
+
+`spk` comes from the same configuration read as the nonce.
 
 **Rationale:** The reference lists user-key rotation among the uses of this
-endpoint. It says the three fields go together and that the nonce is echoed
-from the configuration read, but not how `userkey_hmac` is computed. [DOC]
-states the computation, and Encedo Manager's passphrase-change flow performs
-it the same way [MGR]; no device has confirmed it yet (M3B). Reworded from
-an open criterion on 2026-11-03 (user decision). Introduced in M3.
+endpoint. Firmware 1.3.1 makes a user token alone insufficient: the proof
+must include the current user key, while a master token keeps the 1.2.2
+form [OAS] 490-496, 2247-2255. A proof that does not check out (wrong HMAC,
+expired, unknown or used nonce, a `userkey` that is not a valid X25519
+public key) is a validator failure: 400 `{"updated":false}` when nothing
+else changed, the key unchanged [OAS] 2249-2255, 10605-10618 (it was 200
+with the key unchanged); the nonce is consumed even then, so a retry needs a
+new configuration read [OAS] 10630-10639. An external-authenticator token
+is refused with 403 [OAS] 2232-2233. The 1.2.2 computation came from [DOC]
+and [MGR]; whether Encedo Manager already uses the 1.3.1 form is not
+recorded, so the OAS is the source here. The [C-SDK] does not bind this
+change. After success a user-role session continues with the new
+credential; a master-role session keeps its own (master) credential.
+Offering the master recovery form and this credential rule were chosen by
+Claude under the standing approval (user decision 2026-11-29) and are on
+the STEP-M4A-290 review list.
+Introduced in M3; revised in M4 for firmware 1.3.1 — re-approved: user
+decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
 - [x] The three fields are sent together and never individually.
-- [x] After success the session's credential is the new one and the token
-      cache is empty.
-- [x] A 406 (wrong role) raises `HemOperationFailedError`.
-- [x] `userkey_hmac` is HMAC-SHA256 keyed with X25519(new private key, `spk`
-      from the configuration read) over the decoded `nonce` from the same
-      read, as the API doc repo states and Encedo Manager computes [DOC],
-      [MGR]; `userkey_nonce` is that nonce unchanged; a unit test reproduces
-      a fixed vector.
-- [ ] (M3B) attended: the passphrase of the test device is changed and
-      changed back.
+- [ ] After success the user-role session's credential is the new one and
+      the token cache is empty; a master-role session's credential is
+      unchanged.
+- [ ] A 400 (proof refused) raises `HemBadRequestError` and a 403 raises
+      `HemForbiddenError`; the call never repeats a request with the same
+      nonce (unit test).
+- [ ] Unit: a fixed vector reproduces `userkey_hmac` for the user role (64-byte
+      key: new, then current) and for the master role (32-byte key);
+      `userkey_nonce` is the read's nonce unchanged; both shared secrets are
+      zeroed after use.
+- [ ] The TSDoc states both proof forms, the single-use nonce, the 400 and
+      403 meanings and the role rule, citing [OAS] 2247-2255.
+- [ ] Live on the local virtual HEM, disposable module (rewritten from the
+      open M3B box — user decision 2026-11-29: the virtual HEM settles
+      it): a user session changes the passphrase, a login with the new one
+      succeeds, and it is changed back; a session whose current key is no
+      longer the device's gets 400; a master session sets a new user
+      passphrase.
+- [ ] (M4B) attended: the user passphrase of the physical unit is changed
+      and changed back on 1.3.1.

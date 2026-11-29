@@ -145,8 +145,10 @@ is reported in the trace matrix but never counts as verification evidence.
 Build/CI REQs, test-infrastructure REQs (`TEST`) and REQs whose normative
 statement is about the README may be realized outside `src/` (e.g.
 `package.json`, `tsconfig.json`, `vitest.config.ts`, `.github/workflows/`,
-the test setup under `tests/`, `README.md`); scan those locations too and say
-so in TRACE.md (user decision 2026-10-05).
+the test setup under `tests/`, `README.md`, and from M4 the virtual-HEM
+tooling under `scripts/`); scan those locations too and say so in TRACE.md
+(user decision 2026-10-05; `scripts/` added with M4, user decision
+2026-11-29).
 
 ### 4.3 PROCEDURE: regenerate the trace matrix
 
@@ -253,25 +255,40 @@ Every milestone is split in two (user decision 2026-10-02):
 
 - **A — implementation and unit tests.** No device, no network. Claude can
   carry an A part from decomposition to gate without the user present.
+  From M4 an A part MAY also run live tests, unattended, against a local
+  disposable virtual HEM (a hem-playground module the run itself starts on
+  loopback; ARCHITECTURE.md §8) — its only network besides
+  `api.encedo.com` for check-in (user decision 2026-11-29).
 - **B — tests and verification on hardware, with user interaction.**
-  Integration runs against a real device, attended checks (phone approval,
-  power cycle), and anything disruptive.
+  Integration runs against the physical device, attended checks (phone
+  approval, power cycle), and anything disruptive.
 
 Rules:
 
-- **Strict order:** M1A → M1B → M2A → M2B → M3A → M3B. A part is decomposed
-  (§5.3) only after the previous part's gate has passed.
+- **Strict order:** M1A → M1B → M2A → M2B → M3A → M4A → M4B (M3B was
+  cancelled, user decision 2026-11-29). A part is decomposed (§5.3) only
+  after the previous part's gate has passed.
 - **B steps need the user.** Before starting a B step Claude states what the
   step will do to the device and what the user has to do, then **stops**
   until the user says to go. Disruptive actions are never run automatically,
-  inside a B part or anywhere else.
+  inside a B part or anywhere else — with one exception from M4: against a
+  disposable loopback virtual-HEM module that the run itself created, behind
+  the opt-in `EHEM_TEST_DISPOSABLE=1` and the host guard of ARCHITECTURE.md
+  §8 (user decision 2026-11-29). The hosted modules `*.playground.ence.do`
+  are never a test target.
 - **Device criteria** (`(MnB)` prefix, §3.3) are checked only at their B
   part, with the finding written next to the box. One that cannot be settled
   is carried forward only by an explicit human decision, recorded in the REQ.
+  A criterion the local virtual HEM can settle is written without a prefix
+  and checked in the A part; the `(MnB)` prefix is kept for what needs the
+  physical device.
 - **REQ status** still follows §3.2. A REQ can become `verified` in an A
   part on unit-test evidence while its `(MnB)` criteria are still open; the
   B gate is what closes them.
-- **Releases** are cut only after a B gate.
+- **Releases** are cut only after a B gate. Exception: a release candidate
+  MAY be cut at an A gate when ARCHITECTURE.md says so for that milestone —
+  so far only M4A (`1.0.0-rc.1`); the final release still follows the B gate
+  (user decision 2026-11-29).
 
 ## 6. Change management & impact analysis
 
@@ -329,22 +346,34 @@ Claude SHOULD propose capturing it as a REQ on the spot.
 
   | Source | Authoritative for |
   |---|---|
-  | the real HEM device (dev machine, later CI) | final arbiter for all device behavior; wins over every document |
-  | https://github.com/KajtomatO/encedo-hem-c-api | device-verified C client for the same API: auth flow and KDF facts, recorded firmware quirks, endpoint coverage dispositions |
-  | `ref/api/hem-api-1.2.2.yaml` | HEM REST API (fw 1.2.2): endpoints, request/response payloads, scopes, error codes |
+  | the real HEM device (the physical unit; from M4 on firmware 1.3.1) | final arbiter for all device behavior; wins over every document |
+  | https://github.com/KajtomatO/encedo-hem-c-api | device-verified C client for the same API: auth flow and KDF facts, recorded firmware quirks, endpoint coverage dispositions; covers fw 1.3.1 since its 2.0.0 (verified on the virtual HEM, physical validation pending) |
+  | `ref/api/hem-api-1.3.1.yaml` | HEM REST API of fw 1.3.1 — **the contract since M4** (user decision 2026-11-29): endpoints, request/response payloads, scopes, error codes, check orders; vendored unchanged, SHA-256 and provenance in `ref/api/README.md`; cited by line number of this copy |
+  | `ref/api/hem-api-1.2.2.yaml` | historical: HEM REST API of fw 1.2.2, the contract of M1–M3 and the 0.x releases |
   | https://github.com/KajtomatO/encedo-hem-api-doc | HEM REST API prose documentation, incl. its record of known doc/implementation divergences |
   | https://github.com/encedo/encedo-manager | Encedo's own web client for the device: how the vendor uses the API in practice (request sequences, which values it passes through untouched) (user decision 2026-10-06) |
   | `requirements/start_point/` (`high-level-requirements.md`) | the user's brief: scope, milestones, consumer needs |
 
-  REQs and `ARCHITECTURE.md` abbreviate the C client, the yaml, the API doc
-  repo and Encedo Manager as **[C-SDK]**, **[YAML]**, **[DOC]** and **[MGR]**,
-  and the brief as **[BRIEF]** or `start_point` followed by the item (`G6`,
-  `M1.2`, `§6 Q4`).
+  REQs and `ARCHITECTURE.md` abbreviate the C client, the 1.3.1 OpenAPI
+  file, the 1.2.2 yaml, the API doc repo and Encedo Manager as **[C-SDK]**,
+  **[OAS]** (cited as `[OAS] <line>` or `OAS <line>`), **[YAML]**,
+  **[DOC]** and **[MGR]**, and the brief as **[BRIEF]** or `start_point`
+  followed by the item (`G6`, `M1.2`, `§6 Q4`).
 
   Precedence when sources conflict: device > encedo-hem-c-api > OpenAPI
-  yaml > API doc repo > Encedo Manager; conflicts are recorded in the
-  affected REQ, not silently resolved. `start_point/` states intent, not
-  device behavior.
+  1.3.1 (`ref/api/hem-api-1.3.1.yaml`) > API doc repo > Encedo Manager;
+  the 1.2.2 yaml is history and decides nothing for firmware 1.3.x. The
+  OpenAPI 1.3.1 file states that it was generated from the firmware source
+  and that the source decides where the two differ. Conflicts are recorded
+  in the affected REQ, not silently resolved. `start_point/` states intent,
+  not device behavior.
+
+  **Test vehicle, not a source:** the virtual HEM,
+  https://github.com/encedo/hem-playground (a simulator reporting
+  `v1.3.1-sim`), is what the M4A live runs use. It is never cited as
+  evidence of device or API behavior; where it differs from the OpenAPI
+  file the difference is logged in `docs/FW-1.3.1-DIFFERENCES.md` and the
+  physical device settles it (user decision 2026-11-29).
 
 - **No references outside this repo.** Files in this repo never reference
   local machine paths or individual files in other repositories. Other
