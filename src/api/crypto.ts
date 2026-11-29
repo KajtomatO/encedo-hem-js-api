@@ -3,17 +3,19 @@
  * (M1); HMAC verify, ECDSA/EdDSA sign and verify, AES encrypt and decrypt,
  * ECDH, the ECDH-agreed key mode of the symmetric operations, ML-KEM
  * encapsulation and decapsulation, ML-DSA sign and verify (M2);
- * ChaCha20-Poly1305, the HKDF-SHA512 agreed-key derivation and ECDH
- * followed by HKDF on the device, of firmware 1.3.1 (M4). Every operation uses the exact per-key scope
- * `keymgmt:use:<kid>` and needs an `https:` device URL.
+ * ChaCha20-Poly1305, the HKDF-SHA512 agreed-key derivation, ECDH
+ * followed by HKDF on the device, random bytes, KDF output and HOTP / TOTP
+ * codes, of firmware 1.3.1 (M4). Every operation needs an `https:` device
+ * URL and, except random bytes (any valid token, none on a device that is
+ * not initialised), uses the exact per-key scope `keymgmt:use:<kid>`.
  *
  * @packageDocumentation
  */
 import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
 import { MAX_CIPHERTEXT_BYTES, validateKid, validateMessage, validateOptionalBytes } from '../codec/validate.js';
-import { HemForbiddenError, HemProtocolError, HemValidationError, copyError } from '../errors.js';
+import { HemDeviceStateError, HemForbiddenError, HemProtocolError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
-import { type BindingContext, type OperationSpec, type ResponseObject, invoke, readBase64, readString } from './core.js';
+import { ANY_TOKEN, type BindingContext, type OperationSpec, type ResponseObject, invoke, readBase64, readInteger, readString } from './core.js';
 import { type KeyPeer, MAX_PEER_PUBKEY_BYTES, peerFields } from './peer.js';
 import { invokeVerify } from './verify.js';
 
@@ -170,8 +172,75 @@ export const CRYPTO_MLDSA_VERIFY: OperationSpec = {
   required: ['verified'],
 };
 
+/**
+ * `GET /api/crypto/random`: 32 random bytes. No key and no scope: any valid
+ * token on an initialised device, none on one that is not initialised
+ * (OAS 250-257, 6886-6889); HTTPS only.
+ */
+// implements: REQ-OPS-017, REQ-AUTH-030, REQ-SYS-017
+export const CRYPTO_RANDOM: OperationSpec = {
+  name: 'crypto.random',
+  group: 'crypto',
+  method: 'GET',
+  path: '/api/crypto/random',
+  scope: ANY_TOKEN,
+  tlsOnly: true,
+  required: ['rnd'],
+  // Random output is secret material (REQ-API-009): errors never carry the body.
+  sensitive: true,
+  freshDevice: true,
+};
+
+/** `GET /api/crypto/random/{n}`: `n` random bytes, 1..8192 in decimal (OAS 9038-9048). */
+export const CRYPTO_RANDOM_N: OperationSpec = { ...CRYPTO_RANDOM, path: '/api/crypto/random/{n}' };
+
+/** `POST /api/crypto/kdf`: HKDF or SP 800-108 output from a stored HMAC key (OAS 6739-6870). */
+export const CRYPTO_KDF: OperationSpec = {
+  name: 'crypto.kdf',
+  group: 'crypto',
+  method: 'POST',
+  path: '/api/crypto/kdf',
+  scope: 'keymgmt:use:{kid}',
+  tlsOnly: true,
+  required: ['okm'],
+  // The reply is key material (REQ-API-009): errors never carry the body.
+  sensitive: true,
+};
+
+/** `POST /api/crypto/hmac/otp` without `code`: the reply is `{code, step}` (OAS 11868-11886). */
+export const CRYPTO_OTP_GENERATE: OperationSpec = {
+  name: 'crypto.otpGenerate',
+  group: 'crypto',
+  method: 'POST',
+  path: '/api/crypto/hmac/otp',
+  scope: 'keymgmt:use:{kid}',
+  tlsOnly: true,
+  required: ['code', 'step'],
+  // A one-time code is a credential (REQ-API-009): errors never carry the body.
+  sensitive: true,
+};
+
+/** `POST /api/crypto/hmac/otp` with `code`: the reply is `{verified}`, plus `step` on a match (OAS 11868-11886). */
+export const CRYPTO_OTP_VERIFY: OperationSpec = {
+  name: 'crypto.otpVerify',
+  group: 'crypto',
+  method: 'POST',
+  path: '/api/crypto/hmac/otp',
+  scope: 'keymgmt:use:{kid}',
+  tlsOnly: true,
+  // The verdict is the required boolean `verified` of a 200 reply, never an empty body (REQ-OPS-004).
+  required: ['verified'],
+  // The request carries the code under test (REQ-API-009): errors never carry the body.
+  sensitive: true,
+};
+
 /** Operations of this module. */
 export const CRYPTO_OPERATIONS: readonly OperationSpec[] = [
+  CRYPTO_RANDOM,
+  CRYPTO_RANDOM_N,
+  CRYPTO_KDF,
+  CRYPTO_OTP_GENERATE,
+  CRYPTO_OTP_VERIFY,
   CRYPTO_MLKEM_ENCAPS,
   CRYPTO_MLKEM_DECAPS,
   CRYPTO_MLDSA_SIGN,
@@ -390,6 +459,259 @@ function addHmacMode(body: Record<string, unknown>, params: AgreedKeyParams & { 
     // ARCHITECTURE.md §6 quirk 10: with a stored key the device ignores alg; refusing it keeps callers from relying on it.
     throw new HemValidationError('Invalid alg: with a stored key its type decides the hash; alg applies to the agreed-key mode only', { parameter: 'alg' });
   }
+}
+
+/** Random bytes {@link CryptoApi.random} returns when no length is given (OAS 6879-6880). */
+export const DEFAULT_RANDOM_BYTES = 32;
+/** Most random bytes one {@link CryptoApi.random} call returns (`API_CRYPTO_RANDOM_MAX`, OAS 9038-9048). */
+export const MAX_RANDOM_BYTES = 8192;
+
+/**
+ * Algorithms of {@link CryptoApi.kdf} (`alg`, OAS 12378-12385): HKDF
+ * (RFC 5869, the stored key as input key material) and the NIST
+ * SP 800-108r1 KDF in counter mode with an HMAC PRF.
+ */
+export const KDF_ALGORITHMS = Object.freeze(['HKDF', 'SP800-108'] as const);
+
+/** An algorithm of {@link CryptoApi.kdf}. */
+export type KdfAlgorithm = (typeof KDF_ALGORITHMS)[number];
+
+/** Shortest output of {@link CryptoApi.kdf}, in bytes (`len`, OAS 12386-12391). */
+export const MIN_KDF_OUTPUT_BYTES = 16;
+/** Longest output of {@link CryptoApi.kdf}, in bytes (`len`, OAS 12386-12391). */
+export const MAX_KDF_OUTPUT_BYTES = 128;
+/** Largest salt and largest info of {@link CryptoApi.kdf}, in bytes (OAS 12392-12407). */
+const MAX_KDF_INPUT_BYTES = 128;
+
+/** Parameters of {@link CryptoApi.kdf}. */
+export interface KdfParams {
+  /** Stored HMAC key of type `SHA2-256`, `SHA2-384` or `SHA2-512`; its type is the PRF hash. */
+  kid: string;
+  /** `HKDF` or `SP800-108` (one of {@link KDF_ALGORITHMS}). */
+  alg: KdfAlgorithm;
+  /** Output length in bytes, an integer from 16 to 128, sent as `len`. */
+  length: number;
+  /** HKDF salt, 1 to 128 bytes; `HKDF` only (refused with `SP800-108`). Omit for none; an empty value is refused. */
+  salt?: Uint8Array | undefined;
+  /**
+   * 1 to 128 bytes: the HKDF info, or for `SP800-108` the fixed input data
+   * between the counter and the length (normally `Label || 0x00 ||
+   * Context`, built by the caller). It may not start with the ASCII bytes
+   * `encedo-`, which the device reserves (400); absent, the info is empty.
+   * Omit for none; an empty value is refused.
+   */
+  info?: Uint8Array | undefined;
+}
+
+/** OTP modes of {@link CryptoApi.otpGenerate} and {@link CryptoApi.otpVerify} (OAS 11821-11826). */
+export const OTP_MODES = Object.freeze(['TOTP', 'HOTP'] as const);
+
+/** An OTP mode: TOTP (RFC 6238, time steps) or HOTP (RFC 4226, a counter). */
+export type OtpMode = (typeof OTP_MODES)[number];
+
+/** Shortest TOTP step, in seconds (`period`, OAS 11834-11840). */
+export const MIN_OTP_PERIOD_SECONDS = 15;
+/** Longest TOTP step, in seconds (`period`, OAS 11834-11840). */
+export const MAX_OTP_PERIOD_SECONDS = 300;
+/** Widest verification window of {@link CryptoApi.otpVerify} (`window`, OAS 11859-11866). */
+export const MAX_OTP_WINDOW = 10;
+
+/** The device defaults: 6 digits, a 30-second step, a window of 1 (OAS 11832, 11838, 11863). */
+const DEFAULT_OTP_DIGITS = 6;
+const DEFAULT_OTP_PERIOD = 30;
+const DEFAULT_OTP_WINDOW = 1;
+/** Largest `time` and `counter`, 2^53 - 1 (OAS 11844, 11851). */
+const MAX_OTP_MOVING_FACTOR = Number.MAX_SAFE_INTEGER;
+
+/** A TOTP request (RFC 6238): the step is floor(`time` / `period`). */
+export interface TotpParams {
+  /** Stored `SHA1` key: the 20-byte seed, made by `keys.create` or `keys.derive` with type `SHA1`. */
+  kid: string;
+  mode: 'TOTP';
+  /** Code length, 6 or 8 digits; the device default is 6. */
+  digits?: 6 | 8 | undefined;
+  /** Step length in seconds, an integer from 15 to 300; the device default is 30. */
+  period?: number | undefined;
+  /**
+   * Unix time in seconds, an integer from 0 to 2^53 - 1. Omit to use the
+   * device clock, which must be set (a check-in sets it); otherwise the
+   * device answers 409.
+   */
+  time?: number | undefined;
+  /** Not a TOTP parameter: refused when given. */
+  counter?: undefined;
+}
+
+/** A HOTP request (RFC 4226): the moving factor is `counter`. */
+export interface HotpParams {
+  /** Stored `SHA1` key: the 20-byte seed, made by `keys.create` or `keys.derive` with type `SHA1`. */
+  kid: string;
+  mode: 'HOTP';
+  /** Code length, 6 or 8 digits; the device default is 6. */
+  digits?: 6 | 8 | undefined;
+  /** The counter, an integer from 0 to 2^53 - 1; required. */
+  counter: number;
+  /** Not a HOTP parameter: refused when given. */
+  period?: undefined;
+  /** Not a HOTP parameter: refused when given. */
+  time?: undefined;
+}
+
+/** Parameters of {@link CryptoApi.otpGenerate}: a TOTP or a HOTP request. */
+export type OtpParams = TotpParams | HotpParams;
+
+/** Parameters of {@link CryptoApi.otpVerify}: the request of {@link OtpParams} plus the code to check. */
+export type OtpVerifyParams = OtpParams & {
+  /** The code to check: exactly `digits` (default 6) decimal digits, leading zeros kept. */
+  code: string;
+  /**
+   * Steps to search around the request, an integer from 0 to 10; the device
+   * default is 1. TOTP checks the steps T - window (not below 0) to
+   * T + window, HOTP the counters `counter` to `counter + window`.
+   */
+  window?: number | undefined;
+};
+
+/** Result of {@link CryptoApi.otpGenerate}. */
+export interface OtpCode {
+  /** The code, exactly `digits` decimal digits with leading zeros. A credential: do not log it. */
+  readonly code: string;
+  /** The step used: the TOTP step T or the HOTP counter. */
+  readonly step: number;
+}
+
+/** Result of {@link CryptoApi.otpVerify}. */
+export interface OtpVerification {
+  /** `true` when the code matches a step inside the window. */
+  readonly verified: boolean;
+  /** The matching step (TOTP step or HOTP counter), present exactly when `verified` is `true`. Store it and refuse a later step that is not larger. */
+  readonly step?: number;
+}
+
+/** Bytes of a secret reply field, of exactly `length`: the errors carry neither the bytes nor their text (REQ-API-009). */
+// implements: REQ-API-009
+function readSecretBytes(spec: OperationSpec, r: ResponseObject, field: string, length: number): Uint8Array {
+  const fail = (what: string): HemProtocolError => new HemProtocolError(`${spec.name}: response field "${field}" ${what}`, { operation: spec.name });
+  const value = r[field];
+  let bytes: Uint8Array | undefined;
+  try {
+    bytes = typeof value === 'string' ? base64ToBytes(value) : undefined;
+  } catch {
+    bytes = undefined;
+  }
+  if (bytes === undefined) throw fail('is not a base64 string');
+  if (bytes.length !== length) throw fail(`is ${bytes.length} bytes, not the ${length} requested`);
+  return bytes;
+}
+
+/** An integer in `min..max`, or `HemValidationError` naming `parameter`. */
+function requireInteger(value: unknown, parameter: string, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new HemValidationError(`Invalid ${parameter}: must be an integer from ${min} to ${max}`, { parameter });
+  }
+  return value;
+}
+
+/** The body of a KDF request, checked in the device's order (OAS 6783-6784): `alg`, `len`, `salt`, `info`. */
+// implements: REQ-OPS-018, REQ-API-019
+function kdfBody(params: KdfParams): { kid: string; length: number; body: Record<string, unknown> } {
+  const kid = validateKid(params?.kid);
+  if (!(KDF_ALGORITHMS as readonly string[]).includes(params.alg as string)) {
+    throw new HemValidationError(`Invalid alg: must be one of ${KDF_ALGORITHMS.join(', ')}`, { parameter: 'alg' });
+  }
+  const length = requireInteger(params.length, 'length', MIN_KDF_OUTPUT_BYTES, MAX_KDF_OUTPUT_BYTES);
+  const body: Record<string, unknown> = { kid, alg: params.alg, len: length };
+  // A present but empty salt or info is 400 (OAS 12392-12407, 6822-6826): "omit for none".
+  const salt = validateOptionalBytes(params.salt, 'salt', MAX_KDF_INPUT_BYTES);
+  if (salt !== undefined) {
+    if (params.alg !== 'HKDF') throw new HemValidationError('Invalid salt: a salt applies to HKDF only; SP800-108 takes none', { parameter: 'salt' });
+    body['salt'] = bytesToBase64(salt);
+  }
+  const info = validateOptionalBytes(params.info, 'info', MAX_KDF_INPUT_BYTES);
+  if (info !== undefined) {
+    // The reserved prefix of OAS 385-387 covers the kdf info as well.
+    if (hasReservedHkdfPrefix(info)) throw new HemValidationError('Invalid info: an info starting with "encedo-" is reserved by the device', { parameter: 'info' });
+    body['info'] = bytesToBase64(info);
+  }
+  return { kid, length, body };
+}
+
+/** What an OTP reply's step is checked against: the step the request names, and the window of a verification. */
+interface OtpExpectation {
+  readonly digits: number;
+  /** The HOTP counter or the TOTP step of `time`; `undefined` for TOTP on the device clock. */
+  readonly step: number | undefined;
+  readonly mode: OtpMode;
+}
+
+/**
+ * The body of an OTP request, checked in the device's order (OAS 5615-5617):
+ * `mode`, `digits`, `period`, `time`, `counter`. `time` and `counter` go as
+ * integers: the reference truncates a fraction, the virtual HEM refuses it.
+ */
+// implements: REQ-OPS-019
+function otpBody(params: OtpParams): { kid: string; body: Record<string, unknown>; expected: OtpExpectation } {
+  const kid = validateKid(params?.kid);
+  const { mode } = params;
+  if (!(OTP_MODES as readonly string[]).includes(mode as string)) throw new HemValidationError(`Invalid mode: must be one of ${OTP_MODES.join(', ')}`, { parameter: 'mode' });
+  const body: Record<string, unknown> = { kid, mode };
+  const loose = params as { digits?: unknown; period?: unknown; time?: unknown; counter?: unknown };
+  if (loose.digits !== undefined) {
+    if (loose.digits !== 6 && loose.digits !== 8) throw new HemValidationError('Invalid digits: must be 6 or 8', { parameter: 'digits' });
+    body['digits'] = loose.digits;
+  }
+  const digits = (loose.digits as number | undefined) ?? DEFAULT_OTP_DIGITS;
+  const notFor = (parameter: string, other: OtpMode): HemValidationError => new HemValidationError(`Invalid ${parameter}: not a parameter of ${other}`, { parameter });
+  if (loose.period !== undefined) {
+    if (mode === 'HOTP') throw notFor('period', 'HOTP');
+    body['period'] = requireInteger(loose.period, 'period', MIN_OTP_PERIOD_SECONDS, MAX_OTP_PERIOD_SECONDS);
+  }
+  if (loose.time !== undefined) {
+    if (mode === 'HOTP') throw notFor('time', 'HOTP');
+    body['time'] = requireInteger(loose.time, 'time', 0, MAX_OTP_MOVING_FACTOR);
+  }
+  if (mode === 'TOTP') {
+    if (loose.counter !== undefined) throw notFor('counter', 'TOTP');
+    const time = body['time'] as number | undefined;
+    const period = (body['period'] as number | undefined) ?? DEFAULT_OTP_PERIOD;
+    return { kid, body, expected: { digits, mode, step: time === undefined ? undefined : Math.floor(time / period) } };
+  }
+  if (loose.counter === undefined) throw new HemValidationError('Invalid counter: HOTP needs a counter', { parameter: 'counter' });
+  body['counter'] = requireInteger(loose.counter, 'counter', 0, MAX_OTP_MOVING_FACTOR);
+  return { kid, body, expected: { digits, mode, step: body['counter'] as number } };
+}
+
+/** The message added to a 409 of a TOTP request on the device clock (REQ-OPS-019). */
+const TOTP_CLOCK_409 = 'a TOTP request without time uses the device clock, which may not be set: run system.checkin() or pass time (409 also means busy, not initialised or a key repository that is not ready)';
+
+/** Run an OTP request; a 409 of a TOTP request without `time` gets the clock reading in its message. */
+async function invokeOtp<T>(params: OtpParams, spec: OperationSpec, send: () => Promise<T>): Promise<T> {
+  try {
+    return await send();
+  } catch (error) {
+    // Only the reply of the OTP route itself: a 409 of the login this call ran keeps its own message.
+    if (params.mode === 'TOTP' && params.time === undefined && error instanceof HemDeviceStateError && error.status === 409 && error.operation === spec.name) {
+      throw copyError(error, {}, `${error.message}: ${TOTP_CLOCK_409}`);
+    }
+    throw error;
+  }
+}
+
+/** The step of an OTP reply: a non-negative integer, equal to the requested step, or for a verification inside the window. */
+function checkOtpStep(spec: OperationSpec, step: number, expected: OtpExpectation, window?: number): number {
+  const fail = (what: string): HemProtocolError => new HemProtocolError(`${spec.name}: ${what}`, { operation: spec.name });
+  if (step < 0) throw fail(`response field "step" is ${step}, not a step`);
+  if (expected.step === undefined) return step;
+  if (window === undefined) {
+    // [C-SDK]: firmware 1.3.1 may print a step above 2^31 - 1 wrongly; a step other than the requested one is never returned.
+    if (step !== expected.step) throw fail(`response field "step" is ${step}, not the requested ${expected.mode === 'HOTP' ? 'counter' : 'step'} ${expected.step}`);
+    return step;
+  }
+  // TOTP checks T - window (not below 0) .. T + window, HOTP counter .. counter + window (OAS 11859-11866).
+  const low = expected.mode === 'HOTP' ? expected.step : Math.max(0, expected.step - window);
+  const high = expected.step + window;
+  if (step < low || step > high) throw fail(`response field "step" is ${step}, outside the window ${low}..${high}`);
+  return step;
 }
 
 /** ML-KEM ciphertext sizes in bytes, by parameter set (FIPS 203; OAS 12465-12468). */
@@ -1120,6 +1442,116 @@ export interface CryptoApi {
   ecdhHkdf(params: EcdhHkdfParams, options?: CallOptions): Promise<Uint8Array[]>;
 
   /**
+   * Random bytes from the device: `length` bytes, 1 to 8192, or 32 when
+   * `length` is omitted. They come from the device's Hash_DRBG seeded from
+   * its TRNG, never raw TRNG output (OAS 6879-6880, 12419-12428). One call
+   * is one request: a length above 8192 is refused, not split. A reply that
+   * does not decode to the requested length raises `HemProtocolError`
+   * carrying none of the bytes; the device writes no audit entry.
+   *
+   * No key and no scope: on an initialised device any valid token is sent
+   * — the most recently obtained cached one, or with an empty cache a new
+   * token for `keymgmt:list`; a master token is accepted too. On a device
+   * that is not initialised the request goes without a token and no login
+   * is attempted (OAS 250-257, 6886-6889). A device in the self-test
+   * failure state, or busy with a software install or the disk format,
+   * raises `HemDeviceStateError` (409); "not initialised" is not a 409 here
+   * (OAS 6919-6923).
+   *
+   * Device call: `GET /api/crypto/random` without `length`, else
+   * `GET /api/crypto/random/<length>`. HTTPS only.
+   *
+   * @remarks Token scope: any valid token (none on a device that is not initialised). Introduced in M4.
+   */
+  random(length?: number, options?: CallOptions): Promise<Uint8Array>;
+
+  /**
+   * Key material derived from a stored HMAC key, returned to the caller:
+   * `length` bytes (16 to 128) by HKDF (RFC 5869, the key as input key
+   * material, `salt` and `info`) or by the NIST SP 800-108r1 KDF in counter
+   * mode with an HMAC PRF, K(i) = HMAC(key, [i]32 || info || [L]32) with
+   * L = length × 8, 32-bit big-endian (OAS 6741-6750, 12377-12385). The PRF
+   * hash is the key type's: the key must be an HMAC `SHA2-256`, `SHA2-384`
+   * or `SHA2-512` key. To keep the result inside the device as a new key
+   * use `keys.derive` instead.
+   *
+   * Checked before sending (`HemValidationError`): the algorithm, the
+   * length, `salt` and `info` (1 to 128 bytes each), a salt with
+   * `SP800-108`, and an info starting with the ASCII bytes `encedo-`. A
+   * reply whose output is not `length` bytes raises `HemProtocolError`
+   * carrying none of it.
+   *
+   * Errors (OAS 6822-6850): `HemBadRequestError` (400) for a key that is not
+   * an HMAC SHA2 key (a `SHA3-*` or `SHA1` key included); `HemNotFoundError`
+   * (404) for an unknown key; `HemOperationFailedError` (406) when the KDF
+   * fails (the output is zeroed); `HemDeviceStateError` (409) for a busy or
+   * uninitialised device or a key repository that is not ready.
+   *
+   * Device call: `POST /api/crypto/kdf`. HTTPS only.
+   *
+   * @remarks Token scope: `keymgmt:use:<kid>`. Introduced in M4.
+   */
+  kdf(params: KdfParams, options?: CallOptions): Promise<Uint8Array>;
+
+  /**
+   * A HOTP (RFC 4226) or TOTP (RFC 6238) code computed on the device from a
+   * stored `SHA1` key, whose 20-byte seed never leaves it, and the step it
+   * used: the HOTP `counter`, or the TOTP step T = floor(`time` /
+   * `period`) (OAS 5578-5583). Without `time` a TOTP code uses the device
+   * clock; when that clock is not set the device answers 409, raised as
+   * `HemDeviceStateError` whose message names the unset clock — run
+   * `system.checkin()` or pass `time`.
+   *
+   * Checked before sending (`HemValidationError`): the mode, `digits` (6 or
+   * 8), `period` (15 to 300, TOTP only), `time` (TOTP only) and `counter`
+   * (HOTP only, required) as integers from 0 to 2^53 - 1. The reply is
+   * checked too: a code that is not exactly `digits` decimal digits, or a
+   * step other than the counter (HOTP) or floor(`time` / `period`) (TOTP
+   * with `time`), raises `HemProtocolError` that does not carry the code.
+   *
+   * Errors (OAS 5682-5713): `HemBadRequestError` (400) for a key that is
+   * not a `SHA1` key; `HemNotFoundError` (404) for an unknown key;
+   * `HemOperationFailedError` (406) when the HMAC fails;
+   * `HemDeviceStateError` (409) for a busy or uninitialised device, a key
+   * repository that is not ready, or the unset clock. A master token is
+   * refused (403).
+   *
+   * Device call: `POST /api/crypto/hmac/otp` without `code`. HTTPS only.
+   *
+   * @remarks Token scope: `keymgmt:use:<kid>`. Introduced in M4.
+   */
+  otpGenerate(params: OtpParams, options?: CallOptions): Promise<OtpCode>;
+
+  /**
+   * Check a HOTP or TOTP code on the device, inside a window: TOTP checks
+   * the steps T - `window` (not below 0) to T + `window`, HOTP the counters
+   * `counter` to `counter + window` (look-ahead); `window` defaults to 1 on
+   * the device (OAS 11859-11866). The result is the device's verdict, read
+   * fail-closed: `verified` is `true` only for a 200 reply with
+   * `"verified": true`, which must carry the matching step inside the
+   * window, and `false` for `"verified": false`; any other reply raises — a
+   * 200 without a boolean `verified`, or a `true` without a step or with a
+   * step outside the window, is `HemProtocolError`, and every error status
+   * raises its class, never `false`.
+   *
+   * **Replays are the caller's to refuse.** The device keeps no replay
+   * state: the same code verifies again. Keep the last accepted `step` per
+   * key and refuse a step that is not larger; for HOTP, continue from the
+   * returned counter + 1 (OAS 5578-5583, 11880-11886). The library stores
+   * nothing.
+   *
+   * The request rules of {@link CryptoApi.otpGenerate} apply, plus `code`
+   * (exactly `digits` decimal digits) and `window` (an integer from 0 to
+   * 10), checked before sending; so do its errors, the 409 of an unset
+   * device clock included.
+   *
+   * Device call: `POST /api/crypto/hmac/otp` with `code`. HTTPS only.
+   *
+   * @remarks Token scope: `keymgmt:use:<kid>`. Introduced in M4.
+   */
+  otpVerify(params: OtpVerifyParams, options?: CallOptions): Promise<OtpVerification>;
+
+  /**
    * ML-KEM encapsulation against a stored ML-KEM key: returns a fresh
    * 32-byte shared secret and the ciphertext (768, 1088 or 1568 bytes for
    * ML-KEM-512, -768 and -1024) that lets the key's holder recover it with
@@ -1308,6 +1740,62 @@ export class CryptoApiImpl implements CryptoApi {
     const body: Record<string, unknown> = { kid, ...peer, alg: params.alg, hkdf_args: items };
     const r = await invoke(this.#context, CRYPTO_ECDH_HKDF, { params: { kid }, body }, options);
     return readHkdfOutputs(r, lengths);
+  }
+
+  // implements: REQ-OPS-017, REQ-AUTH-030, REQ-SYS-017, REQ-API-009
+  async random(length?: number, options?: CallOptions): Promise<Uint8Array> {
+    if (length === undefined) {
+      const r = await invoke(this.#context, CRYPTO_RANDOM, {}, options);
+      return readSecretBytes(CRYPTO_RANDOM, r, 'rnd', DEFAULT_RANDOM_BYTES);
+    }
+    // One request per call; the path takes 1..8192 in decimal, written without leading zeros (OAS 9038-9048).
+    const n = requireInteger(length, 'length', 1, MAX_RANDOM_BYTES);
+    const r = await invoke(this.#context, CRYPTO_RANDOM_N, { params: { n: String(n) } }, options);
+    return readSecretBytes(CRYPTO_RANDOM_N, r, 'rnd', n);
+  }
+
+  // implements: REQ-OPS-018, REQ-API-009
+  async kdf(params: KdfParams, options?: CallOptions): Promise<Uint8Array> {
+    const { kid, length, body } = kdfBody(params);
+    const r = await invoke(this.#context, CRYPTO_KDF, { params: { kid }, body }, options);
+    return readSecretBytes(CRYPTO_KDF, r, 'okm', length);
+  }
+
+  // implements: REQ-OPS-019, REQ-API-009
+  async otpGenerate(params: OtpParams, options?: CallOptions): Promise<OtpCode> {
+    for (const parameter of ['code', 'window'] as const) {
+      // Present, the device would verify instead of computing (OAS 11854-11866).
+      if ((params as unknown as Record<string, unknown> | undefined)?.[parameter] !== undefined) {
+        throw new HemValidationError(`Invalid ${parameter}: checking a code is crypto.otpVerify`, { parameter });
+      }
+    }
+    const { kid, body, expected } = otpBody(params);
+    const spec = CRYPTO_OTP_GENERATE;
+    const r = await invokeOtp(params, spec, () => invoke(this.#context, spec, { params: { kid }, body }, options));
+    const code = r['code'];
+    // The code is a credential: the error names its expected form, never its value.
+    if (typeof code !== 'string' || !new RegExp(`^[0-9]{${expected.digits}}$`).test(code)) {
+      throw new HemProtocolError(`${spec.name}: response field "code" is not ${expected.digits} decimal digits`, { operation: spec.name });
+    }
+    return { code, step: checkOtpStep(spec, readInteger(spec, r, 'step'), expected) };
+  }
+
+  // implements: REQ-OPS-020, REQ-OPS-004, REQ-API-009
+  async otpVerify(params: OtpVerifyParams, options?: CallOptions): Promise<OtpVerification> {
+    const { kid, body, expected } = otpBody(params);
+    const code = params.code as unknown;
+    if (typeof code !== 'string' || !new RegExp(`^[0-9]{${expected.digits}}$`).test(code)) {
+      throw new HemValidationError(`Invalid code: must be exactly ${expected.digits} decimal digits`, { parameter: 'code' });
+    }
+    body['code'] = code;
+    if (params.window !== undefined) body['window'] = requireInteger(params.window, 'window', 0, MAX_OTP_WINDOW);
+    const window = (body['window'] as number | undefined) ?? DEFAULT_OTP_WINDOW;
+    const spec = CRYPTO_OTP_VERIFY;
+    const { verified, response } = await invokeOtp(params, spec, () => invokeVerify(this.#context, spec, { params: { kid }, body }, options));
+    // A step beside false is ignored: false is the answer, and the result carries a step only on a match.
+    if (!verified) return { verified };
+    if (response['step'] === undefined || response['step'] === null) throw new HemProtocolError(`${spec.name}: a match without the matching step`, { operation: spec.name });
+    return { verified, step: checkOtpStep(spec, readInteger(spec, response, 'step'), expected, window) };
   }
 
   // implements: REQ-OPS-011

@@ -59,6 +59,26 @@ function ecdhReply(request: RecordedRequest): { body: Record<string, unknown> } 
   return { body: { hkdf: outputs } };
 }
 
+const b64Of = (data: Uint8Array): string => btoa(String.fromCharCode(...data));
+
+/** `GET /api/crypto/random[/<n>]`: `n` bytes (32 without a length) of 0x2a (OAS 6872-7005). */
+function randomReply(request: RecordedRequest): { body: Record<string, unknown> } {
+  const n = request.path === '/api/crypto/random' ? 32 : Number(request.path.slice('/api/crypto/random/'.length));
+  return { body: { rnd: b64Of(new Uint8Array(n).fill(0x2a)) } };
+}
+
+/** `POST /api/crypto/kdf`: `len` bytes of 0x2b (OAS 12409-12417). */
+function kdfReply(request: RecordedRequest): { body: Record<string, unknown> } {
+  return { body: { okm: b64Of(new Uint8Array((request.json() as { len: number }).len).fill(0x2b)) } };
+}
+
+/** `POST /api/crypto/hmac/otp`: a code of `digits` zeros with the requested step, or a match at the requested step (OAS 11868-11886). */
+function otpReply(request: RecordedRequest): { body: Record<string, unknown> } {
+  const body = request.json() as { mode: string; digits?: number; counter?: number; time?: number; period?: number; code?: string };
+  const step = body.mode === 'HOTP' ? body.counter : Math.floor((body.time ?? 0) / (body.period ?? 30));
+  return { body: body.code === undefined ? { code: '0'.repeat(body.digits ?? 6), step } : { verified: true, step } };
+}
+
 /** A fake device answering every M1 operation and every login. */
 function device(): FakeFetch {
   return new FakeFetch()
@@ -104,6 +124,9 @@ function device(): FakeFetch {
     .always('POST', '/api/crypto/cipher/encrypt', { body: { ciphertext: 'Dw==', iv: IV12, tag: IV16 } })
     .always('POST', '/api/crypto/cipher/decrypt', { body: { plaintext: 'EA==' } })
     .always('POST', '/api/crypto/ecdh', ecdhReply)
+    .always('GET', /^\/api\/crypto\/random/, randomReply)
+    .always('POST', '/api/crypto/kdf', kdfReply)
+    .always('POST', '/api/crypto/hmac/otp', otpReply)
     .always('POST', '/api/crypto/pqc/mlkem/encaps', { body: { alg: 'MLKEM768', ss: 'Ew==', ct: 'FA==' } })
     .always('POST', '/api/crypto/pqc/mlkem/decaps', { body: { alg: 'garbage', ss: 'Ew==' } })
     .always('POST', '/api/crypto/pqc/mldsa/sign', { body: { alg: 'MLDSA65', sign: 'FQ==' } })
@@ -353,6 +376,26 @@ const samples: Record<string, Sample> = {
     body: { kid: KID, ext_kid: NEW_KID, alg: 'HKDF-SHA2-384', hkdf_args: [{}, { hkdf_len: 16 }] },
     result: [new Uint8Array(48).fill(1), new Uint8Array(16).fill(2)],
   },
+  'crypto.random /api/crypto/random': { run: (c) => c.crypto.random(), path: '/api/crypto/random', body: undefined, result: new Uint8Array(32).fill(0x2a) },
+  'crypto.random /api/crypto/random/{n}': { run: (c) => c.crypto.random(8192), path: '/api/crypto/random/8192', body: undefined, result: new Uint8Array(8192).fill(0x2a) },
+  'crypto.kdf /api/crypto/kdf': {
+    run: (c) => c.crypto.kdf({ kid: UPPER_KID, alg: 'HKDF', length: 16 }),
+    path: '/api/crypto/kdf',
+    body: { kid: KID, alg: 'HKDF', len: 16 },
+    result: new Uint8Array(16).fill(0x2b),
+  },
+  'crypto.otpGenerate /api/crypto/hmac/otp': {
+    run: (c) => c.crypto.otpGenerate({ kid: UPPER_KID, mode: 'HOTP', counter: 7 }),
+    path: '/api/crypto/hmac/otp',
+    body: { kid: KID, mode: 'HOTP', counter: 7 },
+    result: { code: '000000', step: 7 },
+  },
+  'crypto.otpVerify /api/crypto/hmac/otp': {
+    run: (c) => c.crypto.otpVerify({ kid: UPPER_KID, mode: 'TOTP', time: 59, code: '287082' }),
+    path: '/api/crypto/hmac/otp',
+    body: { kid: KID, mode: 'TOTP', time: 59, code: '287082' },
+    result: { verified: true, step: 1 },
+  },
   'crypto.mlkemEncaps /api/crypto/pqc/mlkem/encaps': {
     run: (c) => c.crypto.mlkemEncaps({ kid: UPPER_KID }),
     path: '/api/crypto/pqc/mlkem/encaps',
@@ -461,6 +504,11 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'crypto.mlkemDecaps': `keymgmt:use:${KID}`,
   'crypto.mldsaSign': `keymgmt:use:${KID}`,
   'crypto.mldsaVerify': `keymgmt:use:${KID}`,
+  // Any valid token (REQ-AUTH-030): with an empty cache the session logs in for keymgmt:list.
+  'crypto.random': 'keymgmt:list',
+  'crypto.kdf': `keymgmt:use:${KID}`,
+  'crypto.otpGenerate': `keymgmt:use:${KID}`,
+  'crypto.otpVerify': `keymgmt:use:${KID}`,
   'logger.key': 'logger:get',
   'logger.list': 'logger:get',
   'logger.download': 'logger:get',
@@ -487,7 +535,12 @@ const FRESH_DEVICE_OPERATIONS = new Set([
   'system.activateDashboard',
   'system.rebootIntoUsbMode',
   'system.reboot',
+  'crypto.random',
 ]);
+
+// Operations that take any valid token and no particular scope (REQ-AUTH-030, OAS 252-257).
+// Grows with the attestation (STEP-M4A-220 / -230) and HPKE seal (STEP-M4A-190) steps.
+const ANY_TOKEN_OPERATIONS = new Set(['crypto.random']);
 
 // Operations after which the device closes the connection and restarts
 // (REQ-API-013): firmware install, reboot, shutdown, wipe, USB mode.
@@ -545,6 +598,11 @@ describe('scopes', () => {
     expect(loginScopes(fake)).toEqual([expected]);
     const request = requestOf(fake, spec.method, (samples[key] as Sample).path, spec.name);
     expect(claimsOf((request.headers['authorization'] as string).replace('Bearer ', ''))['scope']).toBe(expected);
+  });
+
+  // verifies: REQ-AUTH-030
+  it('declares "any token" for exactly the operations that take any valid token', () => {
+    for (const { spec } of operations) expect(spec.scope === 'any', spec.name).toBe(ANY_TOKEN_OPERATIONS.has(spec.name));
   });
 
   // verifies: REQ-AUTH-005
@@ -614,7 +672,9 @@ describe('restart operations', () => {
 });
 
 // The operations whose result is the device's `verified` verdict (REQ-OPS-004).
-const VERIFY_OPERATIONS = new Set(['crypto.hmacVerify', 'crypto.verify', 'crypto.mldsaVerify']);
+const VERIFY_OPERATIONS = new Set(['crypto.hmacVerify', 'crypto.verify', 'crypto.mldsaVerify', 'crypto.otpVerify']);
+/** The verdict of a verify call: a boolean, or the `verified` of OTP verify's `{ verified, step? }`. */
+const verdictOf = (result: unknown): unknown => (typeof result === 'object' && result !== null ? (result as { verified: unknown }).verified : result);
 
 describe('verify operations', () => {
   // verifies: REQ-OPS-004
@@ -632,7 +692,7 @@ describe('verify operations', () => {
   it.each(operations.filter((o) => VERIFY_OPERATIONS.has(o.spec.name)))('$key: verified false gives false, an empty 200 raises', async ({ spec, key }) => {
     const sample = samples[key] as Sample;
     const no = device().on(spec.method, sample.path, { body: { verified: false } });
-    expect(await sample.run(conformanceClient(no))).toBe(false);
+    expect(verdictOf(await sample.run(conformanceClient(no)))).toBe(false);
     const empty = device().on(spec.method, sample.path, { status: 200 });
     await expect(sample.run(conformanceClient(empty))).rejects.toThrow(HemProtocolError);
   });
@@ -665,8 +725,8 @@ describe('plain HTTP', () => {
 // Request-body fields that carry base64 (strict on firmware 1.3.1, OAS 362-366), and the
 // fields that carry text or an opaque token. Every string field a binding sends must be in
 // one of the two lists, so a new field has to be classified here.
-const BASE64_FIELDS = new Set(['msg', 'descr', 'pubkey', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'aad', 'iv', 'tag', 'mac', 'sign', 'epk', 'pid', 'ct', 'crt', 'emp', 'userkey', 'userkey_hmac', 'userkey_nonce']);
-const TEXT_FIELDS = new Set(['kid', 'ext_kid', 'label', 'type', 'mode', 'alg', 'scope', 'auth', 'init', 'authreply', 'reply', 'origin', 'user', 'email', 'genuine']);
+const BASE64_FIELDS = new Set(['msg', 'descr', 'pubkey', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'aad', 'iv', 'tag', 'mac', 'sign', 'epk', 'pid', 'ct', 'crt', 'emp', 'userkey', 'userkey_hmac', 'userkey_nonce']);
+const TEXT_FIELDS = new Set(['kid', 'ext_kid', 'label', 'type', 'mode', 'alg', 'code', 'scope', 'auth', 'init', 'authreply', 'reply', 'origin', 'user', 'email', 'genuine']);
 /** Fields made of `.`-separated base64 segments, each strict: the TLS bundle's `"<IV>.<ciphertext>"` (OAS 10440-10447). */
 const DOTTED_BASE64_FIELDS = new Set(['key']);
 /** A canonical TLS bundle key: base64 of a 16-byte IV, `.`, base64 of a 64-byte ciphertext — 113 characters. */
@@ -683,6 +743,7 @@ const OPTIONAL_FIELD_RUNS: ((client: HemClient) => Promise<unknown>)[] = [
   (c) => c.keys.search({ descr: Uint8Array.from([0xfb]), match: 'suffix' }),
   (c) => c.crypto.encrypt({ kid: KID, msg: Uint8Array.from([0xff]), alg: 'AES256-GCM', aad: Uint8Array.from([0xfe]), peer: { pubkey: Uint8Array.from([0xfb, 0xef]) }, hkdfCtx: Uint8Array.from([0xff]), hkdfSalt: Uint8Array.from([0xfb]) }),
   (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { pubkey: Uint8Array.from([0xfb, 0xef]) }, alg: 'HKDF-SHA2-256', derivations: [{ salt: Uint8Array.from([0xfb]), info: Uint8Array.from([0xff]), length: 16 }] }),
+  (c) => c.crypto.kdf({ kid: KID, alg: 'HKDF', length: 32, salt: Uint8Array.from([0xfb, 0xff]), info: Uint8Array.from([0xff, 0xfe]) }),
   (c) => c.crypto.sign({ kid: KID, msg: Uint8Array.from([1, 2]), alg: 'Ed448', ctx: Uint8Array.from([0xff, 0xfe]) }),
   (c) => c.crypto.mldsaSign({ kid: KID, msg: Uint8Array.from([1]), ctx: Uint8Array.from([3]) }),
   (c) => c.crypto.wrap({ kid: KID, msg: new Uint8Array(16).fill(0xff), iv: new Uint8Array(8).fill(0xfb) }),
@@ -733,7 +794,7 @@ describe('base64 in request bodies', () => {
     for (const run of OPTIONAL_FIELD_RUNS) await run(client);
     expect(base64Problems(fake)).toEqual([]);
     const sent = new Set(fake.requests.flatMap((r) => (r.body !== undefined && r.headers['content-type'] === 'application/json' ? stringFields(r.json()).map(([name]) => name) : [])));
-    for (const name of ['descr', 'aad', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'iv', 'emp', 'key', 'crt', 'pubkey', 'msg', 'epk']) expect(sent, name).toContain(name);
+    for (const name of ['descr', 'aad', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'iv', 'emp', 'key', 'crt', 'pubkey', 'msg', 'epk']) expect(sent, name).toContain(name);
   });
 
   // verifies: REQ-API-018
@@ -841,6 +902,25 @@ const LIMITS: Limit[] = [
   { name: 'agreed-key hkdfSalt: 1 byte, not 0', parameter: 'hkdfSalt', atLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16), peer: { extKid: NEW_KID }, hkdfSalt: bytes(1) }), pastLimit: (c) => c.crypto.decrypt({ kid: KID, msg: bytes(1), alg: 'AES256-GCM', iv: bytes(12), tag: bytes(16), peer: { extKid: NEW_KID }, hkdfSalt: bytes(0) }) },
   { name: 'agreed-key hkdfSalt: 128 bytes, not 129', parameter: 'hkdfSalt', atLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), peer: { extKid: NEW_KID }, hkdfSalt: bytes(128) }), pastLimit: (c) => c.crypto.wrap({ kid: KID, msg: bytes(16), peer: { extKid: NEW_KID }, hkdfSalt: bytes(129) }) },
   { name: 'ecdh pubkey: 70 bytes, not 71', parameter: 'peer.pubkey', atLimit: (c) => c.crypto.ecdh({ kid: KID, peer: { pubkey: bytes(70) }, alg: 'SHA2-256' }), pastLimit: (c) => c.crypto.ecdh({ kid: KID, peer: { pubkey: bytes(71) }, alg: 'SHA2-256' }) },
+  // OAS 9038-9048: 1..8192 random bytes per request.
+  { name: 'random length: 8192, not 8193', parameter: 'length', atLimit: (c) => c.crypto.random(8192), pastLimit: (c) => c.crypto.random(8193) },
+  { name: 'random length: 1, not 0', parameter: 'length', atLimit: (c) => c.crypto.random(1), pastLimit: (c) => c.crypto.random(0) },
+  // OAS 12386-12407: KDF length 16..128, salt and info 1..128 bytes, the info prefix encedo- reserved.
+  { name: 'kdf length: 16, not 15', parameter: 'length', atLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'SP800-108', length: 16 }), pastLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'SP800-108', length: 15 }) },
+  { name: 'kdf length: 128, not 129', parameter: 'length', atLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'HKDF', length: 128 }), pastLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'HKDF', length: 129 }) },
+  { name: 'kdf salt: 1 byte, not 0', parameter: 'salt', atLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'HKDF', length: 32, salt: bytes(1) }), pastLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'HKDF', length: 32, salt: bytes(0) }) },
+  { name: 'kdf salt: 128 bytes, not 129', parameter: 'salt', atLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'HKDF', length: 32, salt: bytes(128) }), pastLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'HKDF', length: 32, salt: bytes(129) }) },
+  { name: 'kdf info: 1 byte, not 0', parameter: 'info', atLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'SP800-108', length: 32, info: bytes(1) }), pastLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'SP800-108', length: 32, info: bytes(0) }) },
+  { name: 'kdf info: 128 bytes, not 129', parameter: 'info', atLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'HKDF', length: 32, info: bytes(128) }), pastLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'HKDF', length: 32, info: bytes(129) }) },
+  { name: 'kdf info: "encedo" allowed, "encedo-" reserved', parameter: 'info', atLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'HKDF', length: 32, info: new TextEncoder().encode('encedo') }), pastLimit: (c) => c.crypto.kdf({ kid: KID, alg: 'HKDF', length: 32, info: new TextEncoder().encode('encedo-') }) },
+  // OAS 11834-11866: TOTP period 15..300, time and counter 0..2^53-1, window 0..10, the code exactly digits digits.
+  { name: 'otp period: 15, not 14', parameter: 'period', atLimit: (c) => c.crypto.otpGenerate({ kid: KID, mode: 'TOTP', period: 15, time: 0 }), pastLimit: (c) => c.crypto.otpGenerate({ kid: KID, mode: 'TOTP', period: 14, time: 0 }) },
+  { name: 'otp period: 300, not 301', parameter: 'period', atLimit: (c) => c.crypto.otpGenerate({ kid: KID, mode: 'TOTP', period: 300, time: 0 }), pastLimit: (c) => c.crypto.otpGenerate({ kid: KID, mode: 'TOTP', period: 301, time: 0 }) },
+  { name: 'otp time: 2^53 - 1, not 2^53', parameter: 'time', atLimit: (c) => c.crypto.otpGenerate({ kid: KID, mode: 'TOTP', time: 2 ** 53 - 1 }), pastLimit: (c) => c.crypto.otpGenerate({ kid: KID, mode: 'TOTP', time: 2 ** 53 }) },
+  { name: 'otp counter: 0, not -1', parameter: 'counter', atLimit: (c) => c.crypto.otpGenerate({ kid: KID, mode: 'HOTP', counter: 0 }), pastLimit: (c) => c.crypto.otpGenerate({ kid: KID, mode: 'HOTP', counter: -1 }) },
+  { name: 'otp counter: 2^53 - 1, not 2^53', parameter: 'counter', atLimit: (c) => c.crypto.otpGenerate({ kid: KID, mode: 'HOTP', counter: 2 ** 53 - 1 }), pastLimit: (c) => c.crypto.otpGenerate({ kid: KID, mode: 'HOTP', counter: 2 ** 53 }) },
+  { name: 'otp window: 10, not 11', parameter: 'window', atLimit: (c) => c.crypto.otpVerify({ kid: KID, mode: 'HOTP', counter: 0, code: '123456', window: 10 }), pastLimit: (c) => c.crypto.otpVerify({ kid: KID, mode: 'HOTP', counter: 0, code: '123456', window: 11 }) },
+  { name: 'otp code: 8 digits with digits 8, not 7', parameter: 'code', atLimit: (c) => c.crypto.otpVerify({ kid: KID, mode: 'HOTP', counter: 0, digits: 8, code: '01234567' }), pastLimit: (c) => c.crypto.otpVerify({ kid: KID, mode: 'HOTP', counter: 0, digits: 8, code: '0123456' }) },
   { name: 'ecdhHkdf derivations: 8, not 9', parameter: 'derivations', atLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: Array.from({ length: 8 }, () => ({})) }), pastLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: Array.from({ length: 9 }, () => ({})) }) },
   { name: 'ecdhHkdf derivations: 1, not 0', parameter: 'derivations', atLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [{}] }), pastLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-256', derivations: [] }) },
   { name: 'ecdhHkdf length: 16, not 15', parameter: 'derivations[0].length', atLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-512', derivations: [{ length: 16 }] }), pastLimit: (c) => c.crypto.ecdhHkdf({ kid: KID, peer: { extKid: NEW_KID }, alg: 'HKDF-SHA2-512', derivations: [{ length: 15 }] }) },
@@ -941,6 +1021,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'authreply', 'body', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'crt', 'ct', 'ctx', 'derivations', 'derivations[0].info', 'derivations[0].length', 'derivations[0].salt', 'descr', 'dosProtectionMode', 'email', 'epk', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'authreply', 'body', 'code', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'counter', 'crt', 'ct', 'ctx', 'derivations', 'derivations[0].info', 'derivations[0].length', 'derivations[0].salt', 'descr', 'dosProtectionMode', 'email', 'epk', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'info', 'iv', 'key', 'kid', 'label', 'length', 'limit', 'mac', 'masterPassphrase', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'period', 'pid', 'pubkey', 'reply', 'salt', 'scope', 'settings', 'sign', 'slot', 'tag', 'time', 'user', 'userPassphrase', 'window', 'wipeout']);
   });
 });

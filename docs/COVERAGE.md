@@ -86,7 +86,7 @@ builds are out of scope (see the end).
 |---|---|---|---|---|
 | `postCryptoHmacHash` | `POST /api/crypto/hmac/hash` | `crypto.hmac` | M1 |  |
 | `postCryptoHmacVerify` | `POST /api/crypto/hmac/verify` | `crypto.hmacVerify` | M2 |  |
-| `postCryptoHmacOtp` | `POST /api/crypto/hmac/otp` | pending (STEP-M4A-170) | M4 | HMAC-based one-time password. |
+| `postCryptoHmacOtp` | `POST /api/crypto/hmac/otp` | `crypto.otpGenerate`, `crypto.otpVerify` | M4 | HOTP / TOTP on a `SHA1` key: `crypto.otpGenerate` without `code`, `crypto.otpVerify` with it. |
 | `postCryptoExdsaSign` | `POST /api/crypto/exdsa/sign` | `crypto.sign` | M2 |  |
 | `postCryptoExdsaVerify` | `POST /api/crypto/exdsa/verify` | `crypto.verify` | M2 |  |
 | `postCryptoCipherEncrypt` | `POST /api/crypto/cipher/encrypt` | `crypto.encrypt` | M2 |  |
@@ -94,9 +94,9 @@ builds are out of scope (see the end).
 | `postCryptoCipherWrap` | `POST /api/crypto/cipher/wrap` | `crypto.wrap` | M1 |  |
 | `postCryptoCipherUnwrap` | `POST /api/crypto/cipher/unwrap` | `crypto.unwrap` | M1 |  |
 | `postCryptoEcdh` | `POST /api/crypto/ecdh` | `crypto.ecdh`, `crypto.ecdhHkdf` | M2 | `crypto.ecdh` the raw secret or its digest; `crypto.ecdhHkdf` (M4) the HKDF outputs through `hkdf_args`. |
-| `postCryptoKdf` | `POST /api/crypto/kdf` | pending (STEP-M4A-170) | M4 | Key derivation output. |
-| `getCryptoRandom` | `GET /api/crypto/random` | pending (STEP-M4A-170) | M4 | Random bytes; one call with `getCryptoRandomN`. |
-| `getCryptoRandomN` | `GET /api/crypto/random/{n}` | pending (STEP-M4A-170) | M4 | Random bytes of a given length; one call with `getCryptoRandom`. |
+| `postCryptoKdf` | `POST /api/crypto/kdf` | `crypto.kdf` | M4 | HKDF or SP 800-108 output from a stored HMAC SHA2 key. |
+| `getCryptoRandom` | `GET /api/crypto/random` | `crypto.random` | M4 | 32 random bytes: `crypto.random()` without a length; one call with `getCryptoRandomN`. |
+| `getCryptoRandomN` | `GET /api/crypto/random/{n}` | `crypto.random` | M4 | 1 to 8192 random bytes: `crypto.random(n)`; one call with `getCryptoRandom`. |
 | `postCryptoPqcMlkemEncaps` | `POST /api/crypto/pqc/mlkem/encaps` | `crypto.mlkemEncaps` | M2 |  |
 | `postCryptoPqcMlkemDecaps` | `POST /api/crypto/pqc/mlkem/decaps` | `crypto.mlkemDecaps` | M2 |  |
 | `postCryptoPqcXwingEncaps` | `POST /api/crypto/pqc/xwing/encaps` | pending (STEP-M4A-180) | M4 | X-Wing encapsulation. |

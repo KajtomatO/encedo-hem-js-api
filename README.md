@@ -137,7 +137,18 @@ const { sharedSecret, ciphertext: kemCt } = await hem.crypto.mlkemEncaps({ kid: 
 const sameSecret = await hem.crypto.mlkemDecaps({ kid: kemKid, ct: kemCt });
 const { signature: pq } = await hem.crypto.mldsaSign({ kid: dsaKid, msg });
 const pqOk = await hem.crypto.mldsaVerify({ kid: dsaKid, msg, sign: pq });
+
+// Random bytes (any valid token), KDF output from an HMAC SHA2 key, HOTP / TOTP on a SHA1 key.
+const nonce = await hem.crypto.random(16);                           // 1..8192 bytes; 32 without a length
+const okm = await hem.crypto.kdf({ kid: hmacKid, alg: 'HKDF', length: 32, salt, info });
+const { code, step } = await hem.crypto.otpGenerate({ kid: otpKid, mode: 'TOTP', time: Math.floor(Date.now() / 1000) });
+const check = await hem.crypto.otpVerify({ kid: otpKid, mode: 'HOTP', counter: nextCounter, code: userCode }); // { verified, step? }
 ```
+
+- **OTP replays are yours to refuse.** The device keeps no replay state: a
+  code verifies again until its step leaves the window. Store the `step`
+  `crypto.otpVerify` returns per key and refuse a step that is not larger
+  than the last accepted one; for HOTP continue from that step + 1.
 
 - **Verify operations return `true` or `false` and fail closed.** The
   result is the `verified` field of the device's 200 reply: `true` only for

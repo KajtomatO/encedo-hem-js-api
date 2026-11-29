@@ -265,6 +265,24 @@ surface is frozen again and only grows within 1.x.
   order; the secret never leaves the device, so no policy is needed. The
   inputs are checked before sending and the reply after (one output per
   derivation, each of its length).
+- **Added — `crypto.random`, `crypto.kdf`, `crypto.otpGenerate`,
+  `crypto.otpVerify`** (OAS 250-257, 385-387, 5572-5733, 6739-7005,
+  11808-11886, 12364-12428): `crypto.random(length?)` returns 1 to
+  `MAX_RANDOM_BYTES` (8192) device random bytes, `DEFAULT_RANDOM_BYTES`
+  (32) without a length, in one request, with any valid token (the newest
+  cached one, else a `keymgmt:list` login) and none on a device that is
+  not initialised. `crypto.kdf` derives 16 to 128 bytes from a stored HMAC
+  `SHA2-*` key by `HKDF` or `SP800-108` (`KDF_ALGORITHMS`; optional salt,
+  HKDF only, and info, 1 to 128 bytes, no `encedo-` prefix).
+  `crypto.otpGenerate` returns `{ code, step }` of a HOTP (`counter`) or
+  TOTP (`time` or the device clock, `period` 15 to 300) code from a stored
+  `SHA1` key, 6 or 8 digits; `crypto.otpVerify` returns
+  `{ verified, step? }` for a code inside a `window` (0 to 10), read
+  fail-closed. Inputs are checked before sending; replies are checked
+  after (exact lengths, the code's digits, the step against the counter,
+  floor(time / period) or the window), and their errors never carry the
+  output. A 409 to TOTP on the device clock names the unset clock. The
+  device keeps no OTP replay state: the caller stores the step.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

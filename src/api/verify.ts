@@ -14,10 +14,9 @@
  */
 import { HemProtocolError } from '../errors.js';
 import type { CallOptions, TransportResponse } from '../transport/transport.js';
-import { type BindingContext, type Invocation, type OperationSpec, type ResponseObject, invokeRaw, parseResponse } from './core.js';
+import { type BindingContext, type Invocation, type OperationSpec, type ResponseObject, invokeRaw, parseResponse, redact } from './core.js';
 
 /** A verify reply: the device's verdict and the whole parsed object (OTP verify also reads `step`). */
-// Reused by OTP verify (REQ-OPS-020, STEP-M4A-170, which carries its trace tag), which takes `step` from `response`.
 export interface VerifyReply {
   readonly verified: boolean;
   readonly response: ResponseObject;
@@ -27,10 +26,18 @@ export interface VerifyReply {
  * Run a verify operation and read its verdict: see {@link readVerified}.
  * Every failure of the request — validation, TLS guard, transport, any
  * error status — propagates unchanged; nothing is turned into a verdict.
+ * For a `sensitive` operation (OTP verify, whose request carries the code)
+ * a malformed reply's error carries neither the body nor a cause.
  */
-// implements: REQ-OPS-004
+// implements: REQ-OPS-004, REQ-OPS-020
 export async function invokeVerify(context: BindingContext, spec: OperationSpec, invocation: Invocation, options?: CallOptions): Promise<VerifyReply> {
-  return readVerified(spec, await invokeRaw(context, spec, invocation, options));
+  const response = await invokeRaw(context, spec, invocation, options);
+  try {
+    return readVerified(spec, response);
+  } catch (error) {
+    // implements: REQ-API-009
+    throw spec.sensitive ? redact(error) : error;
+  }
 }
 
 /**
