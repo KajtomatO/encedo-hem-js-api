@@ -144,6 +144,12 @@ is the vehicle, not a source — D16):
   by STEP-M4A-020…050; a test for behaviour a later step implements is
   marked `todo` naming that step (list in the evidence; empty by
   STEP-M4A-290).
+- **Handed over by STEP-M4A-030** (live verify cases written, not yet run):
+  `tests/integration/signatures.test.ts` and `tests/integration/pqc.test.ts`
+  verify true/false and unknown-KID cases; record the logged outcome of
+  HMAC verify with an asymmetric KID (reference `verified: false`, [OAS]
+  5491-5494, or 404 on the simulator) as a difference-log row; mark the
+  P-256 DER-signature test `todo` for STEP-M4A-140.
 - What stays for M4B: the physical unit's policy, the real phone, power
   cycles, drift, load (REQ-TEST-009, REQ-TEST-016 open rows). Size L.
 
