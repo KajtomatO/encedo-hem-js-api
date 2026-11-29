@@ -434,6 +434,12 @@ surface is frozen again and only grows within 1.x.
   on the disposable module a reclaim after keys were created and deleted,
   the restart, a login through the clock recovery and a key from before
   still usable.
+- **Changed — restarting calls and a dropped login**: `system.reboot`,
+  `system.shutdown`, `system.wipe`, `system.installFirmware`,
+  `system.rebootIntoUsbMode`, `system.defragStart` and the other restarting
+  calls count a dropped connection as a restart only when their own request
+  went out; a drop of the login before it raises `HemUnreachableError` and
+  keeps the cached tokens (listed in `docs/MIGRATION-1.0.md`).
 - **Tests — a simulated authenticator** (`tests/support/sim-authenticator.ts`,
   Web Crypto only): its own X25519 keys per run, the pairing reply and the
   check of the device's confirmation code, opening the `authreq` and sealing

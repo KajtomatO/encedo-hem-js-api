@@ -1239,3 +1239,17 @@ Before, both were sent and the empty 200 resolved as
 `{ emp, key, crt }` (or use `system.recoverTls`); on an EPA that is not
 initialised, use `system.bootstrapEpa({ tls })`. On an initialised device
 nothing changes.
+
+### Restarting calls: a dropped login is an error, not a restart
+
+**Done (STEP-M4A-240).** `system.reboot`, `system.shutdown`, `system.wipe`,
+`system.installFirmware`, `system.rebootIntoUsbMode` and the other calls
+after which the device restarts resolve `{ acknowledged: false }` when the
+connection drops after their own request went out. A drop of the login
+before it (the challenge or the proof, when no token was cached) was taken
+for that case too, in a browser always; such a call now raises
+`HemUnreachableError` and keeps the cached tokens, since nothing was
+requested. The new `system.defragStart` follows the same rule.
+
+*What to change:* treat `HemUnreachableError` from these calls as "nothing
+was sent" and retry when the device is reachable.

@@ -589,6 +589,16 @@ cancelled: null
 - STEP-M4A-240: REQ-TEST-004 box 6 (the location check) still not ticked:
   `defragStart` is now in the check's list, the only remaining blocker is
   the `scripts/m3b-cycle.mjs` decision above (STEP-M4A-050).
+- STEP-M4A-240 (finalisation, review fix): a dropped connection counts as
+  "sent, device restarting" only when the error belongs to the restarting
+  request itself (its `operation`); a drop of the login (challenge or
+  proof) or of a check-in before it is raised as `HemUnreachableError` and
+  the tokens stay. Applied to `defragStart` and to the shared
+  `invokeRestart` (reboot, shutdown, wipe, install, USB mode and the other
+  restarting calls), which had the same gap: before, a login that dropped
+  in a browser (no sent flag) resolved `{ acknowledged: false }`. None of
+  these calls was in 0.2.1; listed in `docs/MIGRATION-1.0.md` under the
+  calls changed before 1.0.0.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
