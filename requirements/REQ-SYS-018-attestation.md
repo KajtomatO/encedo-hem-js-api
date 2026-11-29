@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-018
 title: Secure-element attestation material
-status: needs-reverify
+status: verified
 priority: must
 revision: 4
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 398-400 attestation on both builds, 436 raw `r||s`, 2561-2689 operation, 2571-2597 builds and reply table, 2599-2612 access, check order and routing, 2614-2619 `genuine` format, 2643-2649 409, 2670-2685 500 tags, 10707-10743 `SystemAttestationGetReply`); https://github.com/KajtomatO/encedo-hem-c-api

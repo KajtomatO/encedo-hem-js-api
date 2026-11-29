@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-042
 title: EPA bootstrap of a device that is not initialised
-status: approved
+status: verified
 priority: should
 revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound; EPA-specific behaviour handled where the OAS defines replies, no EPA slot addressing helpers); ref/api/hem-api-1.3.1.yaml (OAS 26-35 builds, 2163-2168 busy 409, 2170-2176 bootstrap mode, 2191-2227 EPA `tls` / `att` and check order, 2495-2498 406, 2518-2523 409, 10461-10536 `SystemConfigBootstrapTlsEpa`, `SystemConfigBootstrapAtt`, `SystemConfigBootstrapRequest`, `SystemConfigBootstrapReply`)

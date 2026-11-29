@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-032
 title: TLS recovery through the provisioning cloud
-status: needs-reverify
+status: verified
 priority: should
 revision: 5
 source: user decision 2026-11-03 ("refer to hem-tool recovery"); user decision 2026-11-29 (standing approval; M3B cancelled); https://github.com/KajtomatO/encedo-hem-c-api; https://github.com/KajtomatO/encedo-hem-tool; ref/api/hem-api-1.3.1.yaml (OAS 46 HTTPS listener, 436 raw `r||s` genuine, 452-463 upgrade from 1.2.2, 2170-2189 PPA bootstrap, 2280-2292 bundle mode PPA only, 2318-2325 wipe forms, 2614-2619 `genuine` format, 10140-10144 `hwv`)

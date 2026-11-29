@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-019
 title: Write the attestation certificate
-status: needs-reverify
+status: verified
 priority: must
 revision: 4
 source: start_point §5; start_point M3.2; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 2968-3080 operation, 2976-2977 PPA only, 2979-2981 access, 2983-2990 check order, 2992-3001 `genuine` check, 3003-3006 `crt` check, 3008-3014 slot write order, 2905-2907 nonce-bound tokens refused, 11133-11156 `SystemProvisioningBody`)

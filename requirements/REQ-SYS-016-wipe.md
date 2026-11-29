@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-016
 title: Device wipe
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point §5; start_point M3.2; start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 46 HTTPS listener, 452-463 upgrade from 1.2.2, 540-543 classic wipe keeps `/tmp`, 2163-2168 no FLS check, 2318-2328 `wipeout`, 10547-10558 `wipeout` field)

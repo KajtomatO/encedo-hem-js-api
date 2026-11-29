@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-035
 title: Factory wipe on explicit request
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 46 HTTPS listener, 2318-2328 `wipeout`, 10547-10558 `wipeout` field); https://github.com/KajtomatO/encedo-hem-c-api (its factory wipe, 2.0.0)

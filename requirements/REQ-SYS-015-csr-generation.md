@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-015
 title: Certificate signing request
-status: needs-reverify
+status: verified
 priority: must
 revision: 4
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 444 PKCS#10 v1, 2308-2316 `gen_csr`, 10660-10665 `gen_csr` field, 10693-10705 `csr` and `genuine`)
