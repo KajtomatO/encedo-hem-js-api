@@ -1,7 +1,9 @@
 // The five destructive actions are reachable only through dedicated calls
 // (REQ-API-012): each is its own named method, the general configuration
 // write cannot send wipeout, and no other method's input carries an option
-// that would turn it into one of these actions.
+// that would turn it into one of these actions. Where tests and scripts may
+// call them (tests/attended/, tests/disposable/, the init helper) is checked
+// in tests/unit/harness.node.test.ts (REQ-TEST-004).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

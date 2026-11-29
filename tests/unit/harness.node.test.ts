@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import unitConfig from '../../vitest.config.js';
 import deviceConfig from '../../vitest.integration.config.js';
+import { HemClient } from '../../src/index.js';
+import { FakeFetch } from '../support/fake-fetch.js';
 import { DEFAULT_PACE_MS, readDeviceEnv } from '../support/integration-env.js';
 import { TEST_LABEL_PREFIX } from '../support/test-keys.js';
 
@@ -101,6 +103,59 @@ describe('attended tests', () => {
       const source = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
       expect(source, relative(root, file)).not.toMatch(/EHEM_ALLOW_DISRUPTIVE['"\]]*\s*[=:]\s*['"]?1/);
     }
+  });
+});
+
+/**
+ * The library's disruptive operations (REQ-TEST-004): provisioning, wipe,
+ * reboot, shutdown, firmware and dashboard install, USB mode, and the
+ * key-storage reclaim start (`defragStart`, bound in STEP-M4A-240).
+ */
+const DISRUPTIVE_METHODS: Record<string, (client: HemClient) => unknown> = {
+  provision: (c) => c.auth.provision,
+  wipe: (c) => c.system.wipe,
+  reboot: (c) => c.system.reboot,
+  shutdown: (c) => c.system.shutdown,
+  installFirmware: (c) => c.system.installFirmware,
+  activateDashboard: (c) => c.system.activateDashboard,
+  rebootIntoUsbMode: (c) => c.system.rebootIntoUsbMode,
+};
+const PLANNED_DISRUPTIVE_METHODS = ['defragStart'];
+const DISRUPTIVE_CALL = new RegExp(`\\.(${[...Object.keys(DISRUPTIVE_METHODS), ...PLANNED_DISRUPTIVE_METHODS].join('|')})\\s*\\(`);
+
+/**
+ * Where such a call may appear outside tests/unit/: the attended class, the
+ * disposable class, and the init helper of the local virtual HEM, which the
+ * disposable-module guard protects (REQ-TEST-012, STEP-M4A-060).
+ * `scripts/m3b-cycle.mjs` is the attended M3B cycle the user runs by hand
+ * (every phase confirmed); it stays allowed until the user decides its fate
+ * (review list of STEP-M4A-290).
+ */
+const DISRUPTIVE_PLACES = ['tests/attended/', 'tests/disposable/', 'scripts/playground-init.mjs', 'scripts/m3b-cycle.mjs'];
+
+describe('disruptive calls', () => {
+  // verifies: REQ-TEST-004
+  it('the list of disruptive methods names real methods of the client', () => {
+    const client = new HemClient({ url: 'https://my.ence.do', fetch: new FakeFetch().fetch, passphrase: 'p' });
+    for (const [name, method] of Object.entries(DISRUPTIVE_METHODS)) expect(typeof method(client), name).toBe('function');
+  });
+
+  // verifies: REQ-TEST-004, REQ-API-012
+  it('outside tests/unit/ appear only under tests/attended/, tests/disposable/ and in the init helper script', () => {
+    const files = [...listFiles(join(root, 'tests')), ...listFiles(join(root, 'scripts'))]
+      .map((file) => relative(root, file).split('\\').join('/'))
+      .filter((file) => !file.startsWith('tests/unit/') && /\.(ts|mts|js|mjs|cjs)$/.test(file));
+    expect(files.length).toBeGreaterThan(10);
+    const offenders = files.filter((file) => !DISRUPTIVE_PLACES.some((place) => file === place || file.startsWith(place)) && DISRUPTIVE_CALL.test(readFileSync(join(root, file), 'utf8')));
+    expect(offenders).toEqual([]);
+  });
+
+  // verifies: REQ-TEST-004
+  it('the check sees a call in a disallowed place (negative case)', () => {
+    expect(DISRUPTIVE_CALL.test('await client.auth.provision({ userPassphrase })')).toBe(true);
+    expect(DISRUPTIVE_CALL.test('await hem.system.defragStart()')).toBe(true);
+    expect(DISRUPTIVE_CALL.test('await hem.system.status()')).toBe(false);
+    expect(DISRUPTIVE_CALL.test('const provisioned = true;')).toBe(false);
   });
 });
 

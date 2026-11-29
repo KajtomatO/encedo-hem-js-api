@@ -618,6 +618,25 @@ function tlsBody(material: unknown): Record<string, string> {
 }
 
 /**
+ * The names of the device policy, in the order the library sends them
+ * (OAS 380-384, 9658-9664). The policy is set once, at provisioning
+ * (`ProvisionConfig.policy`), and is read-only afterwards; a name that is
+ * absent is off.
+ *
+ * - `raw_ecdh_enabled`: ECDH without `alg` may return the raw shared secret
+ *   (a key created with mode `ECDH_RAW` may do so without it, OAS 474-477).
+ * - `pubkey_in_search`: key search may return public keys.
+ * - `pubkey_in_list`: key list may return public keys.
+ *
+ * @since M4
+ */
+// implements: REQ-AUTH-031
+export const DEVICE_POLICY_NAMES = Object.freeze(['raw_ecdh_enabled', 'pubkey_in_search', 'pubkey_in_list'] as const);
+
+/** One name of the device policy; see {@link DEVICE_POLICY_NAMES}. */
+export type DevicePolicyName = (typeof DEVICE_POLICY_NAMES)[number];
+
+/**
  * Device configuration and identity, as read by {@link SystemApi.config}.
  * Field names follow the device's (`eid_sign` → `eidSign`); key material is
  * bytes. Fields the device sends only on some builds are optional.

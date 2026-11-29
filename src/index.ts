@@ -67,7 +67,9 @@ export type {
   ProvisionResult,
   ProvisionStorageConfig,
   RedeemApprovalParams,
+  StorageMode,
 } from './api/auth-api.js';
+export { STORAGE_MODES } from './api/auth-api.js';
 export { EncedoApprovalRelay, ENCEDO_NOTIFY_URL } from './relay/approval.js';
 export type { ApprovalCheck, ApprovalRelay, ApprovalSubmission, EncedoApprovalRelayOptions } from './relay/approval.js';
 export type { Role, SessionInfo } from './auth/session.js';
@@ -88,6 +90,7 @@ export type {
   ConfigUpdateResult,
   CsrResult,
   DeviceConfig,
+  DevicePolicyName,
   FirmwareFilename,
   FirmwareUploadOptions,
   HealthReport,
@@ -104,6 +107,7 @@ export type {
 } from './api/system.js';
 export {
   DEFAULT_UPGRADE_CHECK_TIMEOUT_MS,
+  DEVICE_POLICY_NAMES,
   DEFAULT_UPGRADE_POLL_INTERVAL_MS,
   FIRMWARE_FILENAMES,
   MAX_DASHBOARD_BYTES,

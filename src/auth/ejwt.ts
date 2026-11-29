@@ -106,7 +106,9 @@ export interface InitClaims {
  * Build the provisioning JWT: the login proof's header and signature, the
  * claims `jti`, `aud`, `exp`, `iat`, `iss` (the master public key) and
  * `cfg`, signed with X25519(master private key, spk) — the layout Encedo
- * Manager sends and the C client confirmed on a device.
+ * Manager sends and the C client confirmed on a device. Firmware 1.3.1
+ * requires `iss`, `jti` and `cfg`, checks `exp` when present and ignores
+ * `aud` and `iat` (OAS 9516-9541), which are kept as Encedo Manager sends them.
  */
 // implements: REQ-AUTH-022
 export async function buildInitProof(masterKey: LoginKey, claims: InitClaims): Promise<string> {

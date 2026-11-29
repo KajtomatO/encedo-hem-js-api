@@ -27,5 +27,7 @@ export function issueToken(sub = 'U'): Reply {
 /** Decode the claims segment of a proof or token. */
 export function claimsOf(jwt: string): Record<string, unknown> {
   const part = (jwt.split('.')[1] as string).replace(/-/g, '+').replace(/_/g, '/');
-  return JSON.parse(atob(part)) as Record<string, unknown>;
+  // The claims are UTF-8 JSON: decode the bytes, not the Latin-1 string atob returns.
+  const bytes = Uint8Array.from(atob(part), (c) => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
 }

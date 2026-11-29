@@ -108,8 +108,12 @@ export async function redeemReply(context: BindingContext, authreply: string, op
   return token;
 }
 
-/** Operations of this module. */
-/** Provisioning of a factory-fresh device (M3): both calls are unauthenticated. */
+/**
+ * Provisioning of a factory-fresh device (M3): both calls are
+ * unauthenticated. On 1.3.1 `genuine` is optional in the challenge (an EPA
+ * without a bootstrap attestation key leaves it out, OAS 9408-9428) and only
+ * `instanceid` is required in the reply (OAS 9671-9692).
+ */
 export const AUTH_INIT_CHALLENGE: OperationSpec = {
   name: 'auth.initChallenge',
   group: 'auth',
@@ -117,7 +121,7 @@ export const AUTH_INIT_CHALLENGE: OperationSpec = {
   path: '/api/auth/init',
   scope: null,
   tlsOnly: false,
-  required: ['exp', 'spk', 'jti', 'genuine', 'eid'],
+  required: ['exp', 'spk', 'jti', 'eid'],
 };
 
 export const AUTH_INIT: OperationSpec = {
@@ -127,7 +131,7 @@ export const AUTH_INIT: OperationSpec = {
   path: '/api/auth/init',
   scope: null,
   tlsOnly: false,
-  required: ['instanceid', 'token'],
+  required: ['instanceid'],
   sensitive: true,
 };
 
@@ -173,6 +177,7 @@ export const AUTH_EXT_MAC: OperationSpec = {
   required: ['nonce', 'mac', 'eid'],
 };
 
+/** Operations of this module. */
 export const AUTH_OPERATIONS: readonly OperationSpec[] = [
   AUTH_CHALLENGE,
   AUTH_LOGIN,

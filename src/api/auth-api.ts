@@ -7,14 +7,14 @@
 import { ApprovalEngine, type ApprovalDetails, type PendingApproval, type WaitOptions } from '../auth/approval.js';
 import { type PairOptions, type PairingOutcome, type PairingWaitOptions, type PendingPairing, PairingEngine } from '../auth/pairing.js';
 import type { PairingRelay } from '../relay/pairing.js';
-import { SYSTEM_CONFIG } from './system.js';
+import { DEVICE_POLICY_NAMES, type DevicePolicyName, SYSTEM_CONFIG } from './system.js';
 import type { Clock } from '../auth/login.js';
 import type { ClockRecovery } from '../auth/recovery.js';
 import type { ApprovalRelay } from '../relay/approval.js';
 import type { Role, Session, SessionInfo } from '../auth/session.js';
 import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
 import { validateBase64, validateText } from '../codec/validate.js';
-import { HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
+import { HemDeviceError, HemDeviceStateError, HemError, HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { AUTH_EXT_INIT, AUTH_EXT_MAC, AUTH_EXT_REQUEST, AUTH_EXT_VALIDATE, AUTH_INIT, AUTH_INIT_CHALLENGE, AUTH_USERKEY_ROTATE, redeemReply } from './auth.js';
 import { buildInitProof, deriveLoginKey } from '../auth/ejwt.js';
@@ -62,35 +62,63 @@ export interface InitChallenge {
   readonly eid: string;
   /** Per-boot session public key, base64 text of 32 bytes. */
   readonly spk: string;
-  /** Single-use nonce. */
+  /** Single-use nonce, accepted once by the provisioning within 120 s. */
   readonly jti: string;
   /** Submission deadline, device time, Unix seconds. */
   readonly exp: number;
-  /** Hardware attestation token. */
-  readonly genuine: string;
+  /**
+   * Hardware genuineness token, passed on unchanged. A PPA always sends it,
+   * as an empty string when its secure element fails; an EPA sends it only
+   * when it holds a bootstrap attestation key (OAS 869-875, 9423-9428).
+   * Absent when the device did not send it.
+   */
+  readonly genuine?: string;
 }
 
-/** Mass-storage settings of a provisioning; all four are required together on such hardware (OAS 9619-9640). */
+/**
+ * The storage modes a PPA accepts at provisioning (`storage_mode`,
+ * OAS 9626-9633): the low nibble is Disk0 (0x0 hidden, 0x1 read-only, 0x3
+ * writable), the high nibble the Disk1 encryption (0x5 CTR, 0xA XTS).
+ *
+ * @since M4
+ */
+// implements: REQ-AUTH-022
+export const STORAGE_MODES = Object.freeze([80, 81, 83, 160, 161, 163] as const);
+
+/** One of the {@link STORAGE_MODES}. */
+export type StorageMode = (typeof STORAGE_MODES)[number];
+
+/**
+ * Mass-storage settings of a provisioning (PPA): required there, all four
+ * together, and ignored by an EPA (OAS 931-932, 9619-9643).
+ */
 export interface ProvisionStorageConfig {
-  /** Device address in CIDR form, for example `192.168.7.1/24`. */
+  /** Device address `a.b.c.d` or `a.b.c.d/prefix` (prefix 0..32, default 24), for example `192.168.7.1/24`. */
   ip: string;
-  /** Storage mode (`storage_mode`). */
-  storageMode: number;
-  /** Disk 0 size in sectors (`storage_disk0size`). */
+  /** Storage mode (`storage_mode`), one of {@link STORAGE_MODES}. */
+  storageMode: StorageMode;
+  /** Plain Disk0 size in sectors, 0 or more (`storage_disk0size`); above the card size the device uses the card size less 65 536 sectors. */
   storageDisk0Size: number;
   /** DNS daemon option (`dnsd`). */
   dnsd: boolean;
 }
 
-/** The initial configuration of a provisioning; the two public keys are added by the library. */
+/**
+ * The initial configuration of a provisioning; the two public keys are added
+ * by the library. The text limits are bytes of UTF-8, checked before any
+ * request: the device would cut a longer value silently (OAS 9572-9605).
+ *
+ * The self-test mode (`cc_mode`) is not offered: the library never sends
+ * it, so the device keeps CC mode and runs every self-test (OAS 9649-9657).
+ */
 export interface ProvisionConfig {
-  /** Owner's user label, 1 to 32 characters. */
+  /** Owner's user label, 1 to 63 bytes as UTF-8; the login challenge returns it as `lbl`. */
   user: string;
-  /** Owner's e-mail address. */
+  /** Owner's e-mail address, 1 to 63 bytes as UTF-8; also the CSR subject e-mail. */
   email: string;
-  /** Hostname; not changeable afterwards. */
+  /** Hostname, 1 to 55 bytes as UTF-8; not changeable afterwards. */
   hostname: string;
-  /** Browser origin allow-list (`origin`), for example `*`. */
+  /** Browser origin allow-list (`origin`), space separated, 1 to 127 bytes as UTF-8, for example `*`. */
   origin: string;
   /** Trusted-time option (`trusted_ts`). */
   trustedTime: boolean;
@@ -104,6 +132,13 @@ export interface ProvisionConfig {
   generateCsr?: boolean | undefined;
   /** Mass-storage hardware only: its four settings, given together. */
   storage?: ProvisionStorageConfig | undefined;
+  /**
+   * The device policy (`policy`), set here once and read-only afterwards
+   * (OAS 380-384, 9658-9664). Each name is sent once, in the order of
+   * {@link DEVICE_POLICY_NAMES}, whatever the order or repetitions given;
+   * absent or empty sends nothing, which leaves every policy off.
+   */
+  policy?: readonly DevicePolicyName[] | undefined;
 }
 
 /** Parameters of {@link AuthApi.provision}. */
@@ -116,15 +151,21 @@ export interface ProvisionParams {
   config: ProvisionConfig;
 }
 
-/** Result of {@link AuthApi.provision}; the issued token is cached, never returned. */
+/** Result of {@link AuthApi.provision}; an issued token is cached, never returned. */
 export interface ProvisionResult {
   /** Device instance UUID for remote management. */
   readonly instanceid: string;
+  /**
+   * Whether the device issued a `system:config` token (now cached). It is
+   * `false` when the device could not build one (OAS 9686-9692): the device
+   * is provisioned all the same, and a login is needed for the next call.
+   */
+  readonly tokenIssued: boolean;
   /** Present (`true`) when network or storage settings need a reboot. */
   readonly rebootRequired?: boolean;
-  /** PEM certificate signing request, when `generateCsr` was set and generation succeeded. */
-  readonly csr?: string;
-  /** Hardware attestation token, when present. */
+  /** DER PKCS#10 certificate signing request, when `generateCsr` was set and generation succeeded (OAS 9693-9697). */
+  readonly csr?: Uint8Array;
+  /** Hardware genuineness token, when present. */
   readonly genuine?: string;
 }
 
@@ -132,10 +173,8 @@ function invalidParam(parameter: string, problem: string): never {
   throw new HemValidationError(`Invalid ${parameter}: ${problem}`, { parameter });
 }
 
-function requireText(value: unknown, parameter: string, max = Number.MAX_SAFE_INTEGER): string {
-  if (typeof value !== 'string' || value === '' || value.length > max) {
-    invalidParam(parameter, max === Number.MAX_SAFE_INTEGER ? 'must be a non-empty string' : `must be 1 to ${max} characters long`);
-  }
+function requireText(value: unknown, parameter: string): string {
+  if (typeof value !== 'string' || value === '') invalidParam(parameter, 'must be a non-empty string');
   return value as string;
 }
 
@@ -145,34 +184,102 @@ function requireFlag(value: unknown, parameter: string): boolean {
 }
 
 function requireCount(value: unknown, parameter: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) invalidParam(parameter, 'must be a whole number of 0 or more');
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) invalidParam(parameter, 'must be a whole number of 0 or more');
   return value as number;
 }
 
-/** The `cfg` claim of a provisioning, without the keys: every required field checked, wire names. */
-// implements: REQ-AUTH-022
+/** PPA `ip`: the pattern of OAS 9619-9625 with every octet 0..255 and a prefix 0..32 (400 otherwise). */
+const IPV4_CIDR = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/;
+
+function requireIpv4(value: unknown, parameter: string): string {
+  const match = typeof value === 'string' ? IPV4_CIDR.exec(value) : null;
+  const octetsValid = match !== null && match.slice(1, 5).every((octet) => Number(octet) <= 255);
+  const prefixValid = match !== null && (match[5] === undefined || Number(match[5]) <= 32);
+  if (!octetsValid || !prefixValid) invalidParam(parameter, 'must be an IPv4 address a.b.c.d, optionally with a prefix /0 to /32');
+  return value as string;
+}
+
+/** Largest provisioning `user`, in bytes of UTF-8 (OAS 9576-9580). */
+const MAX_PROVISION_USER_BYTES = 63;
+/** Largest provisioning `email`, in bytes of UTF-8 (OAS 9581-9585). */
+const MAX_PROVISION_EMAIL_BYTES = 63;
+/** Largest provisioning `hostname`, in bytes of UTF-8 (OAS 9596-9600). */
+const MAX_PROVISION_HOSTNAME_BYTES = 55;
+/** Largest provisioning `origin`, in bytes of UTF-8 (OAS 9601-9605). */
+const MAX_PROVISION_ORIGIN_BYTES = 127;
+
+/** The policy names, each once, in the order of {@link DEVICE_POLICY_NAMES}; `undefined` for none. */
+// implements: REQ-AUTH-031
+function provisionPolicy(value: unknown): DevicePolicyName[] | undefined {
+  if (value === undefined) return undefined;
+  const known: readonly string[] = DEVICE_POLICY_NAMES;
+  if (!Array.isArray(value)) invalidParam('config.policy', `must be a list of the names ${DEVICE_POLICY_NAMES.join(', ')}`);
+  for (const name of value as unknown[]) {
+    if (typeof name !== 'string' || !known.includes(name)) invalidParam('config.policy', `must contain only the names ${DEVICE_POLICY_NAMES.join(', ')}`);
+  }
+  const chosen = DEVICE_POLICY_NAMES.filter((name) => (value as unknown[]).includes(name));
+  return chosen.length === 0 ? undefined : chosen;
+}
+
+/**
+ * The `cfg` claim of a provisioning, without the keys: every field checked
+ * against OAS 9565-9669, wire names. `cc_mode` is never part of it
+ * (REQ-AUTH-022).
+ */
+// implements: REQ-AUTH-022, REQ-API-020
 function provisionConfig(config: unknown): Record<string, unknown> {
   if (typeof config !== 'object' || config === null) invalidParam('config', 'must be the initial configuration object');
   const c = config as ProvisionConfig;
   const cfg: Record<string, unknown> = {
-    user: requireText(c.user, 'config.user', 32),
-    hostname: requireText(c.hostname, 'config.hostname'),
-    origin: requireText(c.origin, 'config.origin'),
+    user: validateText(c.user, 'config.user', { min: 1, max: MAX_PROVISION_USER_BYTES }),
+    hostname: validateText(c.hostname, 'config.hostname', { min: 1, max: MAX_PROVISION_HOSTNAME_BYTES }),
+    origin: validateText(c.origin, 'config.origin', { min: 1, max: MAX_PROVISION_ORIGIN_BYTES }),
     trusted_ts: requireFlag(c.trustedTime, 'config.trustedTime'),
     trusted_backend: requireFlag(c.trustedBackend, 'config.trustedBackend'),
     allow_keysearch: requireFlag(c.allowKeysearch, 'config.allowKeysearch'),
-    email: requireText(c.email, 'config.email'),
+    email: validateText(c.email, 'config.email', { min: 1, max: MAX_PROVISION_EMAIL_BYTES }),
   };
   if (c.storage !== undefined) {
     if (typeof c.storage !== 'object' || c.storage === null) invalidParam('config.storage', 'must hold ip, storageMode, storageDisk0Size and dnsd');
-    cfg['ip'] = requireText(c.storage.ip, 'config.storage.ip');
-    cfg['storage_mode'] = requireCount(c.storage.storageMode, 'config.storage.storageMode');
+    cfg['ip'] = requireIpv4(c.storage.ip, 'config.storage.ip');
+    const modes: readonly number[] = STORAGE_MODES;
+    if (!modes.includes(c.storage.storageMode)) invalidParam('config.storage.storageMode', `must be one of ${STORAGE_MODES.join(', ')}`);
+    cfg['storage_mode'] = c.storage.storageMode;
     cfg['storage_disk0size'] = requireCount(c.storage.storageDisk0Size, 'config.storage.storageDisk0Size');
     cfg['dnsd'] = requireFlag(c.storage.dnsd, 'config.storage.dnsd');
   }
   if (c.ctx !== undefined) cfg['ctx'] = requireCount(c.ctx, 'config.ctx');
   if (c.generateCsr !== undefined) cfg['gen_csr'] = requireFlag(c.generateCsr, 'config.generateCsr');
+  const policy = provisionPolicy(c.policy);
+  if (policy !== undefined) cfg['policy'] = policy;
   return cfg;
+}
+
+/** The message of a provisioning 409 (OAS 908-911, 1038-1040). */
+const INIT_STATE_CONFLICT = 'the device is already initialised, busy or in a self-test failure state';
+
+/**
+ * The provisioning statuses with their 1.3.1 meanings (OAS 903-911,
+ * 1028-1054): 403 clock not set, 409 already initialised / busy / self-test
+ * failure state, 406 configuration not written (still uninitialised), 500
+ * possibly initialised. The class stays the status class.
+ */
+// implements: REQ-AUTH-021, REQ-AUTH-022
+function initError(operation: string, error: unknown): unknown {
+  if (!(error instanceof HemError)) return error;
+  if (error instanceof HemForbiddenError && error.status === 403) {
+    return copyError(error, {}, `${operation}: HTTP 403 — the device clock is not set; run a check-in (system.checkin) first`);
+  }
+  if (error instanceof HemDeviceStateError && error.status === 409) {
+    return copyError(error, {}, `${operation}: HTTP 409 — ${INIT_STATE_CONFLICT}`);
+  }
+  if (error instanceof HemOperationFailedError && error.status === 406) {
+    return copyError(error, {}, `${operation}: HTTP 406 — the device could not write the configuration; it is still uninitialised, and provisioning can be tried again (with a new challenge)`);
+  }
+  if (error instanceof HemDeviceError && error.status === 500 && operation === AUTH_INIT.name) {
+    return copyError(error, {}, `${operation}: HTTP 500 — the device may already be initialised (the configuration can be stored before this error); check system.status() before trying again`);
+  }
+  return error;
 }
 
 function validate32(value: unknown, parameter: string): string {
@@ -335,16 +442,16 @@ export interface AuthApi {
 
   /**
    * The provisioning challenge of a factory-fresh device: the same material
-   * as a login challenge plus the hardware attestation token. Exists only
-   * while the device is uninitialised. No check-in is run here: a 403 means
-   * the device clock is not set and a check-in is needed first
-   * ({@link SystemApi.checkin}).
+   * as a login challenge, without `lbl`, plus the hardware genuineness token
+   * when the device sends one. Exists only while the device is
+   * uninitialised. No check-in is run here: a 403 means the device clock is
+   * not set and a check-in is needed first ({@link SystemApi.checkin}).
    *
    * Device call: `GET /api/auth/init`.
    *
-   * @throws HemOperationFailedError (406) when the device is already initialised.
-   * @throws HemForbiddenError (403) when the device clock is not set.
-   * @remarks Token scope: none. Introduced in M3.
+   * @throws HemForbiddenError (403) when the device clock is not set; the device checks this first (OAS 863-864).
+   * @throws HemDeviceStateError (409) when the device is already initialised, busy or in a self-test failure state (OAS 908-911).
+   * @remarks Token scope: none. Introduced in M3. On firmware 1.3.1 "already initialised" is 409 (was 406) and `genuine` is optional.
    */
   initChallenge(options?: CallOptions): Promise<InitChallenge>;
 
@@ -355,18 +462,30 @@ export interface AuthApi {
    * with the challenge `eid`), put their public keys into the configuration
    * and submit it as a JWT signed with the master key, the way Encedo
    * Manager provisions and the C client confirmed on a device. One-shot:
-   * the passphrases given here are the only ones that will ever log in; the
-   * call is never repeated automatically. The issued `system:config` token
-   * is cached in the session (never returned). Works over plain HTTP, which
+   * the passphrases and the device policy given here are the only ones the
+   * device will ever have; the call is never repeated automatically. An
+   * issued `system:config` token is cached in the session (never returned);
+   * `tokenIssued` says whether there was one. Works over plain HTTP, which
    * a fresh device without TLS material needs. Construct the client with
    * the user passphrase to go on working with the device afterwards.
    *
+   * The self-test mode is not sent, so the device keeps CC mode (all
+   * self-tests run, OAS 9649-9657).
+   *
+   * After the reply a device with mass storage (PPA) formats its disks in
+   * the background; until that is done every call except
+   * {@link SystemApi.status} and {@link SystemApi.version} is refused with
+   * 409 (`HemDeviceStateError`), and `system.status()` reports the format
+   * progress (OAS 157-166, 966-969). This call does not wait for it.
+   *
    * Device calls: `GET /api/auth/init`, `POST /api/auth/init`.
    *
-   * @throws HemValidationError when a required configuration field is missing; nothing is sent.
-   * @throws HemOperationFailedError (406) when the device is already initialised.
+   * @throws HemValidationError when a configuration field is missing or breaks its limit; nothing is sent.
    * @throws HemForbiddenError (403) when the device clock is not set.
-   * @remarks Token scope: none. Introduced in M3.
+   * @throws HemDeviceStateError (409) when the device is already initialised, busy or in a self-test failure state.
+   * @throws HemOperationFailedError (406) when writing the configuration failed: the device is still uninitialised and the call can be made again, with a new challenge (OAS 1035-1037).
+   * @throws HemDeviceError (500) when the device failed after the configuration may already have been stored: check `system.status()` before anything else (OAS 1045-1054).
+   * @remarks Token scope: none. Introduced in M3. Reworked in M4 for firmware 1.3.1 (policy, byte limits, storage modes, optional token, CSR as DER bytes, 409 for "already initialised").
    */
   provision(params: ProvisionParams, options?: CallOptions): Promise<ProvisionResult>;
 
@@ -599,17 +718,15 @@ export class AuthApiImpl implements AuthApi {
     try {
       r = await invoke(this.#context, spec, {}, options);
     } catch (error) {
-      if (error instanceof HemForbiddenError && error.status === 403) {
-        throw copyError(error, {}, `${spec.name}: HTTP 403 — the device clock is not set; run a check-in (system.checkin) first`);
-      }
-      throw error;
+      throw initError(spec.name, error);
     }
-    const challenge = {
+    const genuine = optional(readString, spec, r, 'genuine');
+    const challenge: InitChallenge = {
       eid: readString(spec, r, 'eid'),
       spk: readString(spec, r, 'spk'),
       jti: readString(spec, r, 'jti'),
       exp: readInteger(spec, r, 'exp'),
-      genuine: readString(spec, r, 'genuine'),
+      ...(genuine === undefined ? {} : { genuine }),
     };
     let spk: Uint8Array | undefined;
     try {
@@ -621,7 +738,7 @@ export class AuthApiImpl implements AuthApi {
     return challenge;
   }
 
-  // implements: REQ-AUTH-022, REQ-API-012 — the one dedicated call that provisions.
+  // implements: REQ-AUTH-022, REQ-AUTH-031, REQ-API-012 — the one dedicated call that provisions.
   async provision(params: ProvisionParams, options?: CallOptions): Promise<ProvisionResult> {
     const userPassphrase = requireText(params?.userPassphrase, 'userPassphrase');
     const masterPassphrase = requireText(params.masterPassphrase, 'masterPassphrase');
@@ -636,16 +753,24 @@ export class AuthApiImpl implements AuthApi {
       cfg: { ...cfg, masterkey: bytesToBase64(masterKey.publicKey), userkey: bytesToBase64(userKey.publicKey) },
     });
     const spec = AUTH_INIT;
-    const r = await invoke(this.#context, spec, { body: { init } }, options);
-    const token = readString(spec, r, 'token');
-    const result: ProvisionResult = { instanceid: readString(spec, r, 'instanceid') };
+    let r;
+    try {
+      r = await invoke(this.#context, spec, { body: { init } }, options);
+    } catch (error) {
+      throw initError(spec.name, error);
+    }
+    const instanceid = readString(spec, r, 'instanceid');
+    // Only `instanceid` is required: the token is absent when the device could not build one (OAS 9686-9692).
+    const token = optional(readString, spec, r, 'token');
     const rebootRequired = optional(readBoolean, spec, r, 'reboot_required');
-    const csr = optional(readString, spec, r, 'csr');
+    const csr = optional(readBase64, spec, r, 'csr');
     const genuine = optional(readString, spec, r, 'genuine');
-    // The reference: a system:config bearer with an 8-hour lifetime; its exp claim decides when it is renewed.
-    this.#session.store('system:config', { token, requestedExp: Math.floor(this.#now() / 1000) + 8 * 3600 });
+    const tokenIssued = token !== undefined && token !== '';
+    // The reference: a system:config bearer with an 8-hour lifetime (OAS 992); its exp claim decides when it is renewed.
+    if (tokenIssued) this.#session.store('system:config', { token, requestedExp: Math.floor(this.#now() / 1000) + 8 * 3600 });
     return {
-      ...result,
+      instanceid,
+      tokenIssued,
       ...(rebootRequired === undefined ? {} : { rebootRequired }),
       ...(csr === undefined ? {} : { csr }),
       ...(genuine === undefined ? {} : { genuine }),

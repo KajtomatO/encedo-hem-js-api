@@ -133,7 +133,7 @@ const samples: Record<string, Sample> = {
     run: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: PROVISION_CONFIG }),
     path: '/api/auth/init',
     body: 'init',
-    result: { instanceid: 'inst' },
+    result: { instanceid: 'inst', tokenIssued: true },
   },
   'auth.pairingRequest /api/auth/ext/init': {
     run: (c) => c.auth.pairingRequest(new Uint8Array(32).fill(1)),
@@ -827,7 +827,11 @@ const LIMITS: Limit[] = [
   { name: 'pairing reply: not empty', parameter: 'reply', atLimit: (c) => c.auth.pairingReply({ pid: bytes(32), reply: 'r' }), pastLimit: (c) => c.auth.pairingReply({ pid: bytes(32), reply: '' }) },
   { name: 'provision userPassphrase: not empty', parameter: 'userPassphrase', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: PROVISION_CONFIG }), pastLimit: (c) => c.auth.provision({ userPassphrase: '', masterPassphrase: 'm', config: PROVISION_CONFIG }) },
   { name: 'provision masterPassphrase: not empty', parameter: 'masterPassphrase', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: PROVISION_CONFIG }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: '', config: PROVISION_CONFIG }) },
-  { name: 'provision config.user: 32 characters, not 33', parameter: 'config.user', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, user: chars(32) } }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, user: chars(33) } }) },
+  // OAS 9576-9605: provisioning text limits in bytes of UTF-8 (multi-byte cases: tests/unit/provisioning.test.ts).
+  { name: 'provision config.user: 63 bytes, not 64', parameter: 'config.user', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, user: chars(63) } }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, user: chars(64) } }) },
+  { name: 'provision config.email: 63 bytes, not 64', parameter: 'config.email', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, email: chars(63) } }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, email: chars(64) } }) },
+  { name: 'provision config.hostname: 55 bytes, not 56', parameter: 'config.hostname', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, hostname: chars(55) } }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, hostname: chars(56) } }) },
+  { name: 'provision config.origin: 127 bytes, not 128', parameter: 'config.origin', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, origin: chars(127) } }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, origin: chars(128) } }) },
   { name: 'provision config.ctx: 0, not -1', parameter: 'config.ctx', atLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, ctx: 0 } }), pastLimit: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: { ...PROVISION_CONFIG, ctx: -1 } }) },
   // OAS 108: the device refuses an image of 3 MiB or more.
   { name: 'firmware image: under 3 MiB', parameter: 'image', atLimit: (c) => c.system.uploadFirmware(bytes(3 * 1024 * 1024 - 1)), pastLimit: (c) => c.system.uploadFirmware(bytes(3 * 1024 * 1024)) },
@@ -876,6 +880,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['aad', 'access', 'archive', 'authreply', 'body', 'config.ctx', 'config.user', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'email', 'epk', 'file', 'filename', 'genuine', 'image', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['aad', 'access', 'archive', 'authreply', 'body', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'crt', 'ct', 'ctx', 'descr', 'dosProtectionMode', 'email', 'epk', 'file', 'filename', 'genuine', 'image', 'iv', 'key', 'kid', 'label', 'limit', 'mac', 'masterPassphrase', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'pid', 'pubkey', 'reply', 'scope', 'settings', 'sign', 'slot', 'tag', 'user', 'userPassphrase', 'wipeout']);
   });
 });
