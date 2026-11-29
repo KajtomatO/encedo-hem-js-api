@@ -3,7 +3,7 @@ id: REQ-API-002
 title: Typed errors that identify the cause of a failure
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point G14; ARCHITECTURE.md §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 334-358 status table, 434-435 status clean-up, 157-166 busy, 4627-4630, 5114-5118, 6541-6546)
 depends_on: []
 supersedes: null
@@ -60,23 +60,32 @@ Introduced in M1; revised in M4 for firmware 1.3.1 — re-approved: user
 decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] A table-driven unit test with a substituted `fetch` shows each status
+- [x] A table-driven unit test with a substituted `fetch` shows each status
       in the list (400, 401, 403, 404, 406, 409, 412, 413, 418, 500, 503)
-      mapping to its own class.
+      mapping to its own class — STEP-M4A-020 (2026-11-29):
+      `tests/unit/errors.test.ts` (eleven statuses, eleven classes).
 - [x] All classes extend one exported base class that carries a stable
       `code`, the HTTP `status` when a response exists, and the name of the
       operation.
-- [ ] A status outside the list (for example 405, 410, 411, 414, 501) maps
-      to the device-error class with the raw status preserved.
+- [x] A status outside the list (for example 405, 410, 411, 414, 501) maps
+      to the device-error class with the raw status preserved — STEP-M4A-020
+      (2026-11-29): 405, 410, 411, 414, 501, 402, 502, 504, 302 in
+      `tests/unit/errors.test.ts`.
 - [x] The classes are exported from the package root and work with
       `instanceof`.
-- [ ] The not-found class (code `NOT_FOUND`) is a subclass of the
+- [x] The not-found class (code `NOT_FOUND`) is a subclass of the
       device-error class and the remote-lock class a subclass of the
-      device-state class; both are exported from the package root.
+      device-state class; both are exported from the package root —
+      STEP-M4A-020 (2026-11-29): `HemNotFoundError` (`NOT_FOUND`) and
+      `HemRemoteLockError` (`REMOTE_LOCK`), `tests/unit/errors.test.ts`,
+      `tests/unit/status-mapping.test.ts`.
 - [ ] The documentation of the 403, 404, 406, 409 and 503 classes states the
       1.3.1 meanings above ([OAS] 345-349, 357, 157-166); no TSDoc in `src/`
       still says that a device 406 means "not found" or "already exists"
-      (grep recorded at STEP-M4A-270).
+      (grep recorded at STEP-M4A-270). Partial: the class documentation is
+      rewritten and held by `tests/unit/error-docs.node.test.ts`
+      (STEP-M4A-020, 2026-11-29); binding TSDoc of keymgmt, crypto, auth and
+      storage still names 406 for those cases until their steps.
 - [x] (M1B) 401, 403 and 406 are each provoked on the real device and map as
       specified — firmware 1.2.2 record, kept as history; the 1.3.1 checks
       are the two criteria below. 2026-10-09: a wrong passphrase and a

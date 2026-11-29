@@ -80,6 +80,33 @@ describe('the 404 conversion helpers with the 1.3.1 not-found class', () => {
   });
 });
 
+describe('a 404 from each PPA-only operation (OAS 78, 346)', () => {
+  type Call = (client: ReturnType<typeof loggedInClient>) => Promise<unknown>;
+  const cases: readonly (readonly [string, 'GET' | 'POST', string, Call])[] = [
+    ['system.writeAttestationCertificate', 'POST', '/api/system/config/provisioning', (c) => c.system.writeAttestationCertificate({ genuine: 'tok', crt: Uint8Array.from([1]) })],
+    ['system.checkFirmware', 'GET', '/api/system/upgrade/check_fw', (c) => c.system.checkFirmware()],
+    ['system.checkDashboard', 'GET', '/api/system/upgrade/check_ui', (c) => c.system.checkDashboard()],
+    ['system.installFirmware', 'GET', '/api/system/upgrade/install_fw', (c) => c.system.installFirmware()],
+    ['system.activateDashboard', 'GET', '/api/system/upgrade/install_ui', (c) => c.system.activateDashboard()],
+    ['storage.lock', 'GET', '/api/storage/lock', (c) => c.storage.lock(0)],
+    ['storage.unlock ro', 'GET', '/api/storage/unlock/ro', (c) => c.storage.unlock(0, 'ro')],
+    ['storage.unlock rw', 'GET', '/api/storage/unlock/rw', (c) => c.storage.unlock(1, 'rw')],
+    ['logger.list', 'GET', '/api/logger/list', (c) => c.logger.list()],
+    ['logger.list from an offset', 'GET', '/api/logger/list/2', (c) => c.logger.list({ offset: 2 })],
+    ['logger.download', 'GET', '/api/logger/0000a1b2', (c) => c.logger.download('0000a1b2')],
+  ];
+
+  // verifies: REQ-API-011
+  it.each(cases)('%s raises HemUnsupportedError with status 404 and the HemNotFoundError as the cause', async (_name, method, path, call) => {
+    const fake = device().on(method, path, { status: 404 });
+    const error = await failure(call(loggedInClient(fake)));
+    expect(error).toBeInstanceOf(HemUnsupportedError);
+    expect((error as HemUnsupportedError).status).toBe(404);
+    expect((error as HemUnsupportedError).message).toContain('mass-storage hardware');
+    expect((error as HemUnsupportedError).cause).toBeInstanceOf(HemNotFoundError);
+  });
+});
+
 describe('a remotely locked device (503)', () => {
   // verifies: REQ-API-002
   it('raises HemRemoteLockError from any operation', async () => {

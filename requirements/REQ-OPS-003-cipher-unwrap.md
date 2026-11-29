@@ -3,7 +3,7 @@ id: REQ-OPS-003
 title: AES key unwrap
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 497-501, 6435-6573, 6521-6553, 12200-12248); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -37,10 +37,10 @@ user decision 2026-11-29 (standing approval).
       longer than 2064 bytes, or an `iv` that is not 8 bytes, raises
       `HemValidationError` with zero `fetch` calls (rewritten 2026-11-29:
       the 0.2.1 check covered the multiple of 8 only).
-- [ ] A 406 (integrity check failed or wrong key, `alg`, `iv` or HKDF
+- [x] A 406 (integrity check failed or wrong key, `alg`, `iv` or HKDF
       inputs) raises `HemOperationFailedError`, and a 404 (unknown key) the
       not-found class (rewritten 2026-11-29: on 1.2.2 a missing key was
-      406 too).
+      406 too) — STEP-M4A-020 (2026-11-29): `tests/unit/status-mapping.test.ts`.
 - [x] (M1B) unwrapping the output of REQ-OPS-002 on the test device returns
       the original 32 bytes; unwrapping altered input fails — firmware 1.2.2
       record, kept as history. 2026-10-09: round trip exact; one flipped

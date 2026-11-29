@@ -3,7 +3,7 @@ id: REQ-SYS-020
 title: Firmware image upload
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §5; start_point M3.5; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 107-108 upload limits, 258-261 upload scopes, 431-433 answered refusals, 3471-3586 operation, 3485 EPA 400, 3487-3491 access, 3493-3508 check order and state reset, 3513-3520 body deadline and connection close, 3526-3533 `Content-Disposition`, 3541-3552 size)
 depends_on: ["REQ-SYS-017", "REQ-API-011", "REQ-NET-009", "REQ-NET-004"]
 supersedes: null
@@ -57,6 +57,9 @@ revised in M4 for firmware 1.3.1 — re-approved: user decision 2026-11-29
       and the state reset, and the body deadline with the call option that
       raises the time limit for a large image; the default time limit for
       this call is at least the device's deadline for the image size.
+      Partial (STEP-M4A-020, 2026-11-29): the TSDoc states the EPA 400, the
+      409 meanings, the state reset and the body deadline; the size-derived
+      default time limit and its call option are STEP-M4A-250's.
 - [ ] Live on a disposable local virtual-HEM module (rewritten from the open M3B
       box — user decision 2026-11-29: the virtual HEM settles it): a
       test image is uploaded and the firmware check of REQ-SYS-021 starts.

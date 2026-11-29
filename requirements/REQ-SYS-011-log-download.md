@@ -3,7 +3,7 @@ id: REQ-SYS-011
 title: Audit-log download as raw content
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §4; start_point M2.3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 442 format v2, 514-523 new audit entries, 8229-8336 operation, 8235-8237 current file, 8239-8261 line format, chain and keys, 8293-8303 build, route, access and reply headers, 8325-8333 statuses, 9078-9085 `LoggerFileId`); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-011"]
 supersedes: null
@@ -42,8 +42,10 @@ M2; revised in M4 for firmware 1.3.1 — re-approved: user decision
       through the new raw-response path `invokeRaw` of the binding core.
 - [x] A file id that is not 8 hex characters raises `HemValidationError`
       (upper-case ids are accepted and sent in lower case).
-- [ ] A 409 (the current session's file, not initialised or busy) raises
-      `HemDeviceStateError`; the 1.2.2 mapping of 406 is gone from the TSDoc.
+- [x] A 409 (the current session's file, not initialised or busy) raises
+      `HemDeviceStateError`; the 1.2.2 mapping of 406 is gone from the TSDoc
+      — STEP-M4A-020 (2026-11-29): TSDoc of `logger.download`,
+      `tests/unit/logger.test.ts`, `tests/unit/status-mapping.test.ts`.
 - [ ] A body shorter than the `Content-Length` the device announced raises
       `HemProtocolError` instead of returning a truncated file (unit test).
 - [x] The documentation states that the operation needs mass-storage

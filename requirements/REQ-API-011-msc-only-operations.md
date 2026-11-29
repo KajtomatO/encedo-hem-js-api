@@ -3,7 +3,7 @@ id: REQ-API-011
 title: Clear error for operations the hardware build does not provide
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point G20; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 26-35 builds, 78 PPA-only routes on EPA, 107 and 3485 EPA uploads, 346 404 meaning, 2624, 2784, 2919, 3091 operations of all builds, 2979, 3151, 3206, 3228, 3278, 3366, 7812, 7877, 7929, 7963, 8110, 8161, 8200, 8293 PPA-only operations); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -31,6 +31,11 @@ mode exist on both builds [OAS] 2624, 2784, 2919, 3091, so they leave the
 [OAS] 107, 3485. Without translation either looks like a library bug.
 Because the library checks the upload name and size before sending, a 400
 from an upload most likely means an EPA build; the error names both causes.
+Decision (Claude, standing approval 2026-11-29, STEP-M4A-020): such a 400
+raises `HemUnsupportedError` with status 400 and the `HemBadRequestError`
+as its `cause`; a 404 of a PPA-only operation keeps the device's
+`HemNotFoundError` as the `cause` of its `HemUnsupportedError` in the same
+way.
 On 1.3.1 a 404 also means "object not found" [OAS] 346: an unknown log file
 id, or for `check_fw` "nothing uploaded" [OAS] 3206, so those errors name
 both causes too. The local virtual HEM runs a PPA module, so the EPA path
@@ -41,18 +46,24 @@ re-approved: user decision 2026-11-29 (standing approval).
 - [ ] The documentation of each PPA-only operation states that it needs a
       PPA (mass-storage) build (checked together with REQ-API-007); the
       attestation and USB-mode operations no longer carry that note.
-- [ ] A 404 from each PPA-only operation other than the two uploads (the
+- [x] A 404 from each PPA-only operation other than the two uploads (the
       provisioning write included, [OAS] 2979) raises `HemUnsupportedError`
-      (unit test per operation).
-- [ ] A 400 from the firmware or dashboard upload, sent after the library's
+      (unit test per operation) — STEP-M4A-020 (2026-11-29): eleven calls in
+      `tests/unit/status-mapping.test.ts`, each with the `HemNotFoundError`
+      as the `cause`.
+- [x] A 400 from the firmware or dashboard upload, sent after the library's
       own name and size checks, raises `HemUnsupportedError` whose message
       names both causes: an EPA build, or input the device refused
-      ([OAS] 107, 3485).
+      ([OAS] 107, 3485) — STEP-M4A-020 (2026-11-29):
+      `unsupportedUpload` in `src/api/core.ts`,
+      `tests/unit/status-mapping.test.ts`.
 - [x] For audit-log download, where 404 also means an unknown file id, the
       error states both possible causes — STEP-M2A-070 (2026-10-27); still
       true on 1.3.1 ([OAS] 346, 8293).
-- [ ] For the firmware check, a 404 error states both possible causes:
-      nothing uploaded, or an EPA build ([OAS] 3206).
+- [x] For the firmware check, a 404 error states both possible causes:
+      nothing uploaded, or an EPA build ([OAS] 3206) — STEP-M4A-020
+      (2026-11-29): "nothing uploaded, or the last upload failed" next to
+      "mass-storage hardware", `tests/unit/status-mapping.test.ts`.
 - [x] (M2B) the M2 operations of this kind run on the test device, and its
       hardware build is recorded — firmware 1.2.2 record, kept as history.
       Live 2026-10-27 (STEP-M2B-060): the test device is a mass-storage

@@ -3,7 +3,7 @@ id: REQ-OPS-002
 title: AES key wrap
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 497-501, 6293-6433, 6306-6309, 6381-6413, 11711-11722, 12151-12198); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -43,8 +43,9 @@ approval).
       `HemValidationError` with zero `fetch` calls (the device answers 400
       or 406 for these, [OAS] 12163-12180) — rewritten 2026-11-29: the
       0.2.1 note "the device answers 406" no longer holds.
-- [ ] A 404 raises the not-found class and a 400 `HemBadRequestError`
-      (unit test with a substituted `fetch`).
+- [x] A 404 raises the not-found class and a 400 `HemBadRequestError`
+      (unit test with a substituted `fetch`) — STEP-M4A-020 (2026-11-29):
+      `tests/unit/status-mapping.test.ts`.
 - [ ] The TSDoc states that with a stored key the key size must equal the
       KEK size of `alg` (an `AES128` / `AES192` key needs `alg`), and that
       the device answers 400 otherwise.

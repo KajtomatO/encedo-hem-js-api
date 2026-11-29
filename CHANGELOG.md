@@ -27,6 +27,21 @@ surface is frozen again and only grows within 1.x.
 - **Changed:** `MAX_FIRMWARE_BYTES` is 3 145 727: the device refuses an
   image of 3 MiB or more (413), so `system.uploadFirmware` refuses it
   before sending.
+- **Breaking — status mapping for firmware 1.3.1** (OAS 334-358, 434-435):
+  a device 404 (missing key, KID or path) raises the new
+  `HemNotFoundError` (code `NOT_FOUND`, extends `HemDeviceError`); a 503
+  (device remotely locked after a check-in soft brick) raises the new
+  `HemRemoteLockError` (code `REMOTE_LOCK`, extends `HemDeviceStateError`);
+  `HemErrorCode` gains both codes. 406 now means "operation failed" only;
+  an existing key and the open audit-log file are 409, `HemDeviceStateError`.
+  405, 411, 414, 501 and other unlisted statuses stay `HemDeviceError` with
+  the raw status. The error classes document the 1.3.1 meanings.
+- **Changed:** `system.uploadFirmware` and `system.uploadDashboard` raise
+  `HemUnsupportedError` (status 400, naming an EPA build or a malformed
+  request, the `HemBadRequestError` as `cause`) for the 400 an EPA build
+  answers every upload with (OAS 107, 3485). A 404 of a mass-storage-only
+  operation keeps the device's `HemNotFoundError` as the `cause` of its
+  `HemUnsupportedError`.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface
