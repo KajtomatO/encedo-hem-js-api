@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-011
 title: ML-KEM encapsulation
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 439, 7006-7091, 7021-7025, 7069-7080, 12430-12468); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api

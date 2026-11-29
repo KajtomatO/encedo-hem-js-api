@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-013
 title: ML-DSA signature
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 502, 7590-7703, 7596-7625, 7673-7694, 12703-12745); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api

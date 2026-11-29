@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-021
 title: X-Wing encapsulation
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 264-268, 7171-7254, 7232-7245, 12493-12515); https://github.com/KajtomatO/encedo-hem-c-api
