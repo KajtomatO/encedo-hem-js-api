@@ -426,13 +426,41 @@ peers use DER (WebCrypto uses `r || s` already). Stored DER signatures from
 
 ### Key update works field by field
 
-**Planned (STEP-M4A-110).** On firmware 1.3.1 `POST /api/keymgmt/update`
-changes only the fields it is given: an absent description is kept, an
-empty one removes it (OAS 478-480). Under 0.2.1 on firmware 1.2.2 an update
-with a label only also removed the description.
+**Done (STEP-M4A-110).** On firmware 1.3.1 `POST /api/keymgmt/update`
+changes only the fields it is given: an absent label or description is
+kept, an empty description removes it, and a request with neither field is
+refused (OAS 478-483, 4889-4894). Under 0.2.1 on firmware 1.2.2 the device
+rewrote the whole record: the label was required and an update without a
+description removed it, so 0.2.1 *left `descr` out* to clear it. On
+firmware 1.3.1 that omission keeps the description — a 0.2.1
+`keys.update({ kid, label, descr: new Uint8Array(0) })` silently leaves the
+old description in place.
 
-*What to change:* to remove a description, ask for it explicitly; do not
-rely on a label-only `keys.update` clearing it.
+1.0.0 changes `UpdateKeyParams`:
+
+- `UpdateKeyParams.label` is optional (`label?: string`): left out, the
+  stored label is kept.
+- `UpdateKeyParams.descr` is optional (`descr?: Uint8Array`): left out, the
+  stored description is kept; an empty array removes it and is sent as
+  `descr: ""`; a given one replaces the description as a whole.
+- A call with neither `label` nor `descr` raises `HemValidationError`
+  (parameter `params`) before any request.
+- Changed outcomes: an unknown key id is `HemNotFoundError` (404; 0.2.1
+  saw 406, `HemOperationFailedError`). A 409 `HemDeviceStateError` now also
+  means a read-only system record (`GENERIC_DER`: TLS key or certificate,
+  attestation key or certificate) or a paired authenticator record (an
+  `EXTAID` description) given a `descr`; such a record takes a new label
+  only, and unpairing is `keys.delete` (OAS 4906-4915). A description
+  starting with `EXTAID` is refused locally (see the `EXTAID` item above).
+- The updated record may move to the end of `keys.list` (OAS 4898-4899):
+  do not rely on the list order.
+
+*What to change:* a 0.2.1 call that states both fields keeps working for a
+non-empty description. To remove a description keep passing an empty
+array — 1.0.0 now sends it as an explicit removal. To change only the
+label or only the description, leave the other field out. Code that
+expected a label-only call to clear the description must pass
+`descr: new Uint8Array(0)`.
 
 ### Label and description limits: 64 characters and 128 bytes
 

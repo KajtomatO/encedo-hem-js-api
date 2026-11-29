@@ -676,9 +676,9 @@ TlsImportResult.rebootRequired	readonly rebootRequired:boolean
 TlsRecoveryRelay	export interface TlsRecoveryRelay
 TlsRecoveryRelay.obtainBundle	obtainBundle(genuine:string,options?:RelayCallOptions):Promise<TlsBundleObject>
 UpdateKeyParams	export interface UpdateKeyParams
-UpdateKeyParams.descr	descr:Uint8Array
+UpdateKeyParams.descr	descr?:Uint8Array|undefined
 UpdateKeyParams.kid	kid:string
-UpdateKeyParams.label	label:string
+UpdateKeyParams.label	label?:string|undefined
 UpgradeCheckOptions	export interface UpgradeCheckOptions extends CallOptions
 UpgradeCheckOptions.intervalMs	intervalMs?:number|undefined
 UpgradeCheckOptions.totalTimeoutMs	totalTimeoutMs?:number|undefined

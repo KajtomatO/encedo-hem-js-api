@@ -5,6 +5,7 @@ import {
   type DeriveKeyParams,
   HemBadRequestError,
   HemDeviceStateError,
+  HemNotFoundError,
   HemOperationFailedError,
   HemProtocolError,
   HemRemoteLockError,
@@ -44,20 +45,41 @@ describe('keys.update', () => {
   });
 
   // verifies: REQ-KEY-006
-  it('clears the description by leaving the field out when descr is empty', async () => {
+  it.each([
+    ['a label only (the description is kept)', { kid: KID, label: 'renamed' }, { kid: KID, label: 'renamed' }],
+    ['a description only (the label is kept)', { kid: KID, descr: Uint8Array.from([1, 2]) }, { kid: KID, descr: 'AQI=' }],
+    ['an empty description (removed, sent as "")', { kid: KID, descr: new Uint8Array(0) }, { kid: KID, descr: '' }],
+    ['a label and an empty description', { kid: KID, label: 'k', descr: new Uint8Array(0) }, { kid: KID, label: 'k', descr: '' }],
+    ['undefined fields as absent ones', { kid: KID, label: undefined, descr: Uint8Array.from([1]) }, { kid: KID, descr: 'AQ==' }],
+  ])('sends %s as only the fields given', async (_name, params, body) => {
     const fake = loginDevice().on('POST', '/api/keymgmt/update', { status: 200 });
-    await loggedInClient(fake).keys.update({ kid: KID, label: 'k', descr: new Uint8Array(0) });
-    expect(operationRequests(fake)[0]?.json()).toEqual({ kid: KID, label: 'k' });
+    await loggedInClient(fake).keys.update(params);
+    expect(loginScopes(fake)).toEqual(['keymgmt:upd']);
+    const [request] = operationRequests(fake);
+    expect(request?.json()).toEqual(body);
+    expect(Object.keys(request?.json() as object)).toEqual(Object.keys(body));
+  });
+
+  // verifies: REQ-KEY-006
+  it.each([{ kid: KID }, { kid: KID, label: undefined, descr: undefined }])('refuses %j (neither label nor descr) naming params without any request', async (params) => {
+    const fake = loginDevice();
+    const error = await loggedInClient(fake).keys.update(params).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('params');
+    expect((error as HemValidationError).message).toMatch(/label, descr or both/);
+    expect(fake.requests).toHaveLength(0);
   });
 
   // verifies: REQ-KEY-006, REQ-API-005
   it.each([
-    [{ kid: KID, label: 'k' }, 'descr'],
     [{ kid: KID, label: 'k', descr: 'text' }, 'descr'],
+    [{ kid: KID, descr: null }, 'descr'],
     [{ kid: KID, label: 'k', descr: new Uint8Array(129) }, 'descr'],
     [{ kid: KID, label: '', descr: new Uint8Array(0) }, 'label'],
-    [{ kid: KID, descr: new Uint8Array(0) }, 'label'],
+    [{ kid: KID, label: '' }, 'label'],
+    [{ kid: KID, label: null, descr: new Uint8Array(1) }, 'label'],
     [{ kid: 'nope', label: 'k', descr: new Uint8Array(0) }, 'kid'],
+    [{ label: 'k' }, 'kid'],
   ])('refuses %j naming %s without any request', async (params, parameter) => {
     const fake = loginDevice();
     const error = await loggedInClient(fake).keys.update(params as never).catch((e: unknown) => e);
@@ -67,18 +89,63 @@ describe('keys.update', () => {
   });
 
   // verifies: REQ-KEY-014
-  it('refuses a new description starting with EXTAID, naming descr, without any request', async () => {
+  it.each([{ label: 'k' }, {}])('refuses a new description starting with EXTAID (with %j), naming descr, without any request', async (extra) => {
     const fake = loginDevice();
-    const error = await loggedInClient(fake).keys.update({ kid: KID, label: 'k', descr: EXTAID }).catch((e: unknown) => e);
+    const error = await loggedInClient(fake).keys.update({ kid: KID, ...extra, descr: EXTAID }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HemValidationError);
     expect((error as HemValidationError).parameter).toBe('descr');
     expect(fake.requests).toHaveLength(0);
   });
 
+  // verifies: REQ-KEY-014
+  it('sends a description EXTAI or one with EXTAID after byte 0', async () => {
+    const fake = loginDevice().always('POST', '/api/keymgmt/update', { status: 200 });
+    const client = loggedInClient(fake);
+    await client.keys.update({ kid: KID, descr: new TextEncoder().encode('EXTAI') });
+    await client.keys.update({ kid: KID, descr: new TextEncoder().encode('xEXTAID') });
+    expect(operationRequests(fake).map((request) => request.json())).toEqual([
+      { kid: KID, descr: 'RVhUQUk=' },
+      { kid: KID, descr: 'eEVYVEFJRA==' },
+    ]);
+  });
+
+  // verifies: REQ-KEY-006, REQ-API-002
+  it('raises HemNotFoundError for 404 (no record with this key id)', async () => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/update', { status: 404 });
+    const error = await loggedInClient(fake).keys.update({ kid: KID, label: 'k' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemNotFoundError);
+    expect((error as HemNotFoundError).status).toBe(404);
+  });
+
+  // verifies: REQ-KEY-006, REQ-API-002
+  it('raises HemDeviceStateError for 409 naming a read-only system record and a pairing record among the causes', async () => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/update', { status: 409 });
+    const error = await loggedInClient(fake).keys.update({ kid: KID, descr: new Uint8Array(0) }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemDeviceStateError);
+    expect((error as HemDeviceStateError).code).toBe('DEVICE_STATE');
+    expect((error as HemDeviceStateError).status).toBe(409);
+    expect((error as HemDeviceStateError).message).toMatch(/read-only system record \(GENERIC_DER\)/);
+    expect((error as HemDeviceStateError).message).toMatch(/paired authenticator record/);
+    expect((error as HemDeviceStateError).message).toMatch(/keys\.delete/);
+  });
+
   // verifies: REQ-KEY-006
-  it('raises HemOperationFailedError for 406 (unknown key id)', async () => {
+  it('keeps the remote-lock message of a 503 (HemRemoteLockError)', async () => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/update', { status: 503 });
+    const error = await loggedInClient(fake).keys.update({ kid: KID, label: 'k' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemRemoteLockError);
+    expect((error as HemRemoteLockError).status).toBe(503);
+    expect((error as HemRemoteLockError).message).not.toMatch(/GENERIC_DER|paired authenticator/);
+  });
+
+  // verifies: REQ-KEY-006
+  it('raises HemOperationFailedError for 406 as a storage error', async () => {
     const fake = loginDevice().on('POST', '/api/keymgmt/update', { status: 406 });
-    await expect(loggedInClient(fake).keys.update({ kid: KID, label: 'k', descr: new Uint8Array(0) })).rejects.toThrow(HemOperationFailedError);
+    const error = await loggedInClient(fake).keys.update({ kid: KID, label: 'k' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemOperationFailedError);
+    expect((error as HemOperationFailedError).status).toBe(406);
+    expect((error as HemOperationFailedError).message).toMatch(/storage error/);
+    expect((error as HemOperationFailedError).message).toMatch(/cleanup of a leftover copy/);
   });
 });
 
@@ -332,7 +399,7 @@ describe('update, import and derive over plain HTTP', () => {
   it('are refused before any request', async () => {
     const fake = loginDevice();
     const client = loggedInClient(fake, { url: 'http://192.168.7.1' });
-    await expect(client.keys.update({ kid: KID, label: 'k', descr: new Uint8Array(0) })).rejects.toThrow(HemTlsRequiredError);
+    await expect(client.keys.update({ kid: KID, label: 'k' })).rejects.toThrow(HemTlsRequiredError);
     await expect(client.keys.import({ label: 'k', pubkey: keyFor('ED25519'), type: 'ED25519' })).rejects.toThrow(HemTlsRequiredError);
     await expect(client.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: PEER_KID } })).rejects.toThrow(HemTlsRequiredError);
     expect(fake.requests).toHaveLength(0);

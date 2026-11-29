@@ -115,7 +115,7 @@ findings are in `CHANGELOG.md`.
 
 ```ts
 // Keys: rename, import a peer's public key, derive a shared key on the device.
-await hem.keys.update({ kid, label: 'tenant-42', descr: tag });      // descr is always stated; an empty array clears it
+await hem.keys.update({ kid, label: 'tenant-42' });                 // field by field: an absent descr is kept, an empty one removes it
 const peerKid = await hem.keys.import({ label: 'peer', pubkey: peerPublicKey, type: 'CURVE25519' });
 const shared = await hem.keys.derive({ kid: myX25519Kid, label: 'shared', type: 'AES256', peer: { extKid: peerKid } });
 

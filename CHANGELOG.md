@@ -165,6 +165,16 @@ surface is frozen again and only grows within 1.x.
   `keys.get` / `keys.delete` names a storage error. The key TSDoc states the
   1.3.1 flags per type and mode, the record kinds of get, the system and
   pairing records of the listing and the 404 / 406 / 409 meanings.
+- **Breaking — key update field by field** (OAS 478-483, 4883-5007):
+  `UpdateKeyParams.label` and `UpdateKeyParams.descr` are optional; a
+  field left out keeps its stored value, an empty `descr` removes the
+  description and is sent as `descr: ""` (0.2.1 left the field out, which
+  firmware 1.3.1 takes as "keep"), and a call with neither raises
+  `HemValidationError` (parameter `params`) before any request. An unknown
+  key id is `HemNotFoundError` (404); a 409 names a read-only system record
+  (`GENERIC_DER`) and a paired authenticator record given a `descr` among
+  its causes (unpair with `keys.delete`); a 406 names a storage error. The
+  TSDoc states that the updated record may move to the end of the listing.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

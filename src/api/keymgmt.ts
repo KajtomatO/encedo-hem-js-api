@@ -312,14 +312,22 @@ export interface CreateKeyParams {
   descr?: Uint8Array | undefined;
 }
 
-/** Parameters of {@link KeysApi.update}. */
+/**
+ * Parameters of {@link KeysApi.update}: the key id and at least one of
+ * `label` and `descr`. Each field is updated on its own (OAS 478-483,
+ * 11509-11538): a field left out keeps its stored value.
+ */
 export interface UpdateKeyParams {
   /** Key id, 32 hexadecimal characters. */
   kid: string;
-  /** New label, 1 to 64 printable ASCII characters; always required. */
-  label: string;
-  /** New description, at most 128 bytes, not starting with `EXTAID`. An empty array clears the description. */
-  descr: Uint8Array;
+  /** New label, 1 to 64 printable ASCII characters. Omit to keep the stored label (a label cannot be removed). */
+  label?: string | undefined;
+  /**
+   * New description, at most 128 bytes, not starting with `EXTAID`; it
+   * replaces the stored one as a whole. Omit to keep the stored
+   * description; an empty array removes it (sent as `descr: ""`).
+   */
+  descr?: Uint8Array | undefined;
 }
 
 /** Parameters of {@link KeysApi.import}. */
@@ -492,14 +500,39 @@ export interface KeysApi {
   delete(kid: string, options?: CallOptions): Promise<void>;
 
   /**
-   * Change a key's label and description. The device rewrites the whole
-   * record, so both are stated: `descr` is the new description, and an
-   * empty array clears it (the field is then left out of the request, which
-   * is how the device clears it). A description starting with the reserved
-   * `EXTAID` is refused before sending (OAS 4915). An unknown key id raises
-   * `HemNotFoundError` (404).
+   * Change a key's label, its description, or both, each field on its own
+   * (OAS 478-483, 4889-4894): a field left out keeps its stored value, a
+   * given `label` replaces the label, a given `descr` replaces the
+   * description as a whole, and an empty `descr` removes it (the request
+   * carries `descr: ""`). A call with neither `label` nor `descr` raises
+   * `HemValidationError` (parameter `params`) before any request; so does a
+   * description starting with the reserved `EXTAID` (OAS 4915). The key
+   * type, its material and `created` stay; `updated` becomes the device
+   * time.
+   *
+   * The device rewrites the record: the new copy is appended and the old
+   * one wiped, so on firmware 1.3.1 the key moves to the end of
+   * {@link KeysApi.list} (OAS 4898-4899) — do not rely on the list order.
+   *
+   * An unknown key id raises `HemNotFoundError` (404, OAS 4977-4979). A 409
+   * raises `HemDeviceStateError`: the record is a read-only system record
+   * (`GENERIC_DER`: the TLS key or certificate, the attestation key or
+   * certificate; they can only be deleted, OAS 4906-4909), the record is a
+   * paired authenticator (`EXTAID` description) and the request carries
+   * `descr` — such a record takes a new label only, and unpairing is
+   * {@link KeysApi.delete} (OAS 4911-4915) — the user part of the key
+   * storage has no room for the rewritten record, or the device is busy or
+   * not initialised (OAS 4989-4995). A 406 raises `HemOperationFailedError`
+   * and means a storage error: the old attributes are kept, except when the
+   * cleanup of a leftover copy failed after the new attributes were
+   * already stored (OAS 4900-4904, 4981-4988). When the record cannot be
+   * read nothing is written (OAS 4895-4896).
    *
    * Device call: `POST /api/keymgmt/update`. HTTPS only.
+   *
+   * Field by field since 1.0.0 (firmware 1.3.1); 0.2.1 required both
+   * fields and left `descr` out to clear it, which firmware 1.3.1 takes as
+   * "keep".
    *
    * @remarks Token scope: `keymgmt:upd`. Introduced in M2.
    */
@@ -681,15 +714,36 @@ export class KeysApiImpl implements KeysApi {
     this.#context.tokens.forget(`keymgmt:use:${id}`);
   }
 
-  // implements: REQ-KEY-006
+  // implements: REQ-KEY-006, REQ-KEY-014
   async update(params: UpdateKeyParams, options?: CallOptions): Promise<void> {
     const kid = validateKid(params?.kid);
-    const label = validateLabel(params.label);
-    const descr = validateDescription(params.descr);
-    const body: Record<string, unknown> = { kid, label };
-    // The device clears the description when the field is absent (ARCHITECTURE.md §6 quirk 5).
-    if (descr.length > 0) body['descr'] = bytesToBase64(descr);
-    await invoke(this.#context, KEY_UPDATE, { body }, options);
+    const body: Record<string, unknown> = { kid };
+    // Each field on its own (OAS 478-483, 11509-11538): an absent field keeps its stored value.
+    // The checks follow the device's order: kid, label when present, neither field, descr (OAS 4920-4924).
+    if (params.label !== undefined) body['label'] = validateLabel(params.label);
+    if (params.label === undefined && params.descr === undefined) {
+      throw new HemValidationError('Invalid params: give label, descr or both (an absent field keeps its stored value)', { parameter: 'params' });
+    }
+    if (params.descr !== undefined) {
+      // An empty description is sent as "" and removes the stored one (OAS 11532-11538); EXTAID is refused (OAS 4915).
+      body['descr'] = bytesToBase64(validateDescription(params.descr));
+    }
+    try {
+      await storage406(
+        () => invoke(this.#context, KEY_UPDATE, { body }, options),
+        'a storage error (out of memory, a failed flash write or wipe, or an unreadable record: the old attributes are kept); also when the new attributes are stored but the cleanup of a leftover copy failed',
+      );
+    } catch (error) {
+      // OAS 4906-4915, 4989-4995. Only the 409: a 503 remote lock (OAS 9118-9119) is a HemDeviceStateError too and keeps its own message.
+      if (error instanceof HemDeviceStateError && error.status === 409) {
+        throw copyError(
+          error,
+          {},
+          `${error.message}: the record is a read-only system record (GENERIC_DER), a paired authenticator record was sent a descr (unpair with keys.delete), the user part of the key storage has no room for the rewritten record, or the device is busy or not initialised`,
+        );
+      }
+      throw error;
+    }
   }
 
   // implements: REQ-KEY-008
