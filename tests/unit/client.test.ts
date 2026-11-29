@@ -84,8 +84,9 @@ describe('HemClient construction', () => {
 
   // verifies: REQ-API-001
   it('exports no function that could change an already constructed client', () => {
-    // createNodeFetch builds a new function from its arguments and keeps no state, so it cannot touch an existing client.
-    const statelessFactories = ['createNodeFetch'];
+    // createNodeFetch builds a new function from its arguments and keeps no state, and verifyLoggerKeyProof only
+    // checks the bytes it is given, so neither can touch an existing client.
+    const statelessFactories = ['createNodeFetch', 'verifyLoggerKeyProof'];
     for (const [name, value] of Object.entries(hem)) {
       if (typeof value === 'function') {
         if (statelessFactories.includes(name)) continue;

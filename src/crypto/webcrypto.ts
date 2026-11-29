@@ -1,6 +1,7 @@
 /**
  * Thin wrappers over Web Crypto (`globalThis.crypto.subtle`): PBKDF2,
- * X25519, SHA-256 and HMAC-SHA256. No primitive is implemented here.
+ * X25519, Ed25519 verification, SHA-256 and HMAC-SHA256. No primitive is
+ * implemented here.
  *
  * @packageDocumentation
  */
@@ -91,4 +92,37 @@ export async function x25519(privateKey: CryptoKey, publicKey: Uint8Array): Prom
  */
 export function x25519PublicKey(privateKey: CryptoKey): Promise<Uint8Array> {
   return x25519(privateKey, X25519_BASE_POINT);
+}
+
+/**
+ * Whether `signature` is a valid Ed25519 signature (RFC 8032) by the raw
+ * 32-byte `publicKey` over `message`. A key or signature of the wrong length,
+ * and a key Web Crypto refuses as malformed, are reported as not valid. A
+ * runtime whose Web Crypto has no Ed25519 raises `HemUnsupportedError`:
+ * Ed25519 in Web Crypto is not in every browser (REQ-BUILD-003), so it is
+ * detected at the call, never assumed.
+ */
+// implements: REQ-SYS-041
+export async function ed25519Verify(publicKey: Uint8Array, signature: Uint8Array, message: Uint8Array): Promise<boolean> {
+  const api = subtle();
+  let key: CryptoKey;
+  try {
+    key = await api.importKey('raw', bytes(publicKey), { name: 'Ed25519' }, false, ['verify']);
+  } catch (error) {
+    unsupportedOrMalformed('Ed25519', error);
+    return false;
+  }
+  if (publicKey.length !== 32 || signature.length !== 64) return false;
+  try {
+    return await api.verify({ name: 'Ed25519' }, key, bytes(signature), bytes(message));
+  } catch (error) {
+    unsupportedOrMalformed('Ed25519', error);
+    return false;
+  }
+}
+
+/** A missing algorithm raises `HemUnsupportedError`; a refused key or signature (`DataError`, `OperationError`, `InvalidAccessError`) returns; anything else is rethrown. */
+function unsupportedOrMalformed(algorithm: string, error: unknown): void {
+  if (error instanceof DOMException && (error.name === 'DataError' || error.name === 'OperationError' || error.name === 'InvalidAccessError')) return;
+  unsupported(algorithm)(error);
 }

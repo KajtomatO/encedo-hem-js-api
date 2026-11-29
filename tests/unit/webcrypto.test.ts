@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bytesToHex, hexToBytes } from '../../src/codec/base64.js';
 import { utf8Encode } from '../../src/codec/utf8.js';
-import { hmacSha256, importX25519PrivateKey, pbkdf2Sha256, x25519, x25519PublicKey } from '../../src/crypto/webcrypto.js';
+import { ed25519Verify, hmacSha256, importX25519PrivateKey, pbkdf2Sha256, x25519, x25519PublicKey } from '../../src/crypto/webcrypto.js';
 
 describe('PBKDF2-HMAC-SHA256', () => {
   // RFC 7914 §11 (PBKDF2-HMAC-SHA256 test vectors).
@@ -66,5 +66,29 @@ describe('X25519', () => {
     await expect(importX25519PrivateKey(new Uint8Array(31))).rejects.toThrow(RangeError);
     const key = await importX25519PrivateKey(new Uint8Array(32).fill(7));
     await expect(x25519(key, new Uint8Array(33))).rejects.toThrow(RangeError);
+  });
+});
+
+describe('Ed25519 verification', () => {
+  // RFC 8032 §7.1 TEST 1 (empty message) and TEST 2 (one byte 0x72).
+  const TEST1_PUBLIC = hexToBytes('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a');
+  const TEST1_SIGNATURE = hexToBytes('e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b');
+  const TEST2_PUBLIC = hexToBytes('3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c');
+  const TEST2_SIGNATURE = hexToBytes('92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00');
+
+  // verifies: REQ-SYS-041, REQ-TEST-002
+  it('accepts the RFC 8032 vectors and rejects them with a changed message, key or signature', async () => {
+    expect(await ed25519Verify(TEST1_PUBLIC, TEST1_SIGNATURE, new Uint8Array())).toBe(true);
+    expect(await ed25519Verify(TEST2_PUBLIC, TEST2_SIGNATURE, Uint8Array.from([0x72]))).toBe(true);
+    expect(await ed25519Verify(TEST2_PUBLIC, TEST2_SIGNATURE, Uint8Array.from([0x73]))).toBe(false);
+    expect(await ed25519Verify(TEST1_PUBLIC, TEST2_SIGNATURE, Uint8Array.from([0x72]))).toBe(false);
+    expect(await ed25519Verify(TEST1_PUBLIC, TEST1_SIGNATURE, Uint8Array.from([0]))).toBe(false);
+  });
+
+  // verifies: REQ-SYS-041
+  it('reports keys and signatures of the wrong length as not valid instead of throwing', async () => {
+    expect(await ed25519Verify(TEST1_PUBLIC.subarray(1), TEST1_SIGNATURE, new Uint8Array())).toBe(false);
+    expect(await ed25519Verify(TEST1_PUBLIC, TEST1_SIGNATURE.subarray(1), new Uint8Array())).toBe(false);
+    expect(await ed25519Verify(new Uint8Array(), new Uint8Array(), new Uint8Array())).toBe(false);
   });
 });
