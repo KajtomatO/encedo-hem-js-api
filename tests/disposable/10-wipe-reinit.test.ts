@@ -67,19 +67,27 @@ describeDisposable('classic wipe and re-initialisation of the run’s own module
     expect(recording.requests.every((r) => !r.authorization)).toBe(true);
   });
 
-  // verifies: REQ-SYS-017
-  it('runs self-test and attestation on the not-initialised module without a token', async () => {
+  /** The requests of the three operations that work with and without a token: self-test, attestation, random bytes. */
+  const freshOperations = (requests: typeof recorder.requests): typeof recorder.requests =>
+    requests.filter((r) => r.path === '/api/system/selftest' || r.path === '/api/system/config/attestation' || r.path.startsWith('/api/crypto/random'));
+
+  // verifies: REQ-SYS-017, REQ-OPS-017
+  it('runs self-test, attestation and random bytes on the not-initialised module without a token', async () => {
     const client = bare();
     const before = recorder.requests.length;
     const selftest = await client.system.selftest();
     const attestation = await client.system.attestation();
+    const random = await client.crypto.random();
+    const random64 = await deviceClient({ fetch: recorder.fetch }).crypto.random(64);
     const sent = recorder.requests.slice(before);
-    log('not initialised: self-test and attestation', { selftestKeys: Object.keys(selftest), attestationKeys: Object.keys(attestation), requests: sent });
-    expect(sent.filter((r) => r.path === '/api/system/selftest' || r.path === '/api/system/config/attestation').every((r) => !r.authorization)).toBe(true);
+    log('not initialised: self-test, attestation and random', { selftestKeys: Object.keys(selftest), attestationKeys: Object.keys(attestation), random: [random.length, random64.length], requests: sent });
+    expect(random).toHaveLength(32);
+    expect(random64).toHaveLength(64);
+    expect(freshOperations(sent)).toHaveLength(4);
+    expect(freshOperations(sent).every((r) => !r.authorization)).toBe(true);
+    // The client with a passphrase does not log in either: the device reports itself not initialised.
     expect(sent.some((r) => r.path === '/api/auth/token')).toBe(false);
   });
-
-  // The third operation of REQ-SYS-017's live box, random bytes, is bound in STEP-M4A-170.
 
   // verifies: REQ-AUTH-021, REQ-SYS-005
   it('refuses the init challenge with 403 before a check-in and gives it after one', async () => {
@@ -135,15 +143,17 @@ describeDisposable('classic wipe and re-initialisation of the run’s own module
     expect(masterSession.role).toEqual({ kind: 'master' });
   });
 
-  // verifies: REQ-SYS-017
-  it('runs self-test and attestation on the initialised module with a token', async () => {
+  // verifies: REQ-SYS-017, REQ-OPS-017
+  it('runs self-test, attestation and random bytes on the initialised module with a token', async () => {
     const client = deviceClient({ fetch: recorder.fetch });
     const before = recorder.requests.length;
     await client.system.selftest();
     await client.system.attestation();
-    const sent = recorder.requests.slice(before).filter((r) => r.path === '/api/system/selftest' || r.path === '/api/system/config/attestation');
-    log('initialised: self-test and attestation', { requests: sent });
-    expect(sent.length).toBeGreaterThanOrEqual(2);
+    expect(await client.crypto.random(16)).toHaveLength(16);
+    const sent = freshOperations(recorder.requests.slice(before));
+    log('initialised: self-test, attestation and random', { requests: sent });
+    expect(sent.length).toBeGreaterThanOrEqual(3);
+    expect(sent.some((r) => r.path === '/api/crypto/random/16')).toBe(true);
     expect(sent.every((r) => r.authorization)).toBe(true);
   });
 

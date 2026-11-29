@@ -4,7 +4,7 @@
 // checks. Findings go to the run log (prefix `[scopes]`).
 import { beforeAll, expect, it } from 'vitest';
 import { getChallenge, postProof } from '../../src/api/auth.js';
-import { ANY_TOKEN, type BindingContext, type OperationSpec, invoke, noTokens } from '../../src/api/core.js';
+import { type BindingContext, type OperationSpec, invoke, noTokens } from '../../src/api/core.js';
 import { buildLoginProof, deriveLoginKey, type LoginKey } from '../../src/auth/ejwt.js';
 import { contextOf } from '../../src/client.js';
 import { HemBadRequestError, type HemClient, HemForbiddenError, HemValidationError } from '../../src/index.js';
@@ -81,14 +81,12 @@ describeDevice('scopes and scope sets', () => {
     expect((error as HemForbiddenError).status).toBe(403);
   });
 
-  // verifies: REQ-AUTH-030, REQ-SYS-037
-  it('an any-token call (GET /api/crypto/random/16) is served by the cached token of a preceding key operation, with no extra login', async () => {
+  // verifies: REQ-AUTH-030, REQ-SYS-037, REQ-OPS-017
+  it('an any-token call (crypto.random(16)) is served by the cached token of a preceding key operation, with no extra login', async () => {
     const recorder = new Recorder();
     const client = deviceClient({ fetch: recorder.fetch });
     await client.keys.list();
-    const random: OperationSpec = { name: 'test.random', group: 'crypto', method: 'GET', path: '/api/crypto/random/16', scope: ANY_TOKEN, tlsOnly: true, required: ['rnd'] };
-    const reply = await invoke(contextOf(client), random, {});
-    expect(typeof reply['rnd']).toBe('string');
+    expect(await client.crypto.random(16)).toHaveLength(16);
     expect(recorder.proofs).toBe(1);
     expect(recorder.bearers).toHaveLength(2);
     expect(recorder.bearers[1]).toBe(recorder.bearers[0]);

@@ -6,8 +6,6 @@
 // power cycle (docs/FW-1.3.1-DIFFERENCES.md D-04). Findings go to the run log
 // (prefix `[reboot]`).
 import { expect, it } from 'vitest';
-import { ANY_TOKEN, type OperationSpec, invoke } from '../../src/api/core.js';
-import { contextOf } from '../../src/client.js';
 import { DeviceRecorder } from '../support/device-watch.js';
 import { describeDisposable, deviceClient, waitForStatus } from '../support/disposable-env.js';
 
@@ -50,11 +48,10 @@ describeDisposable('an API reboot of the run’s own module', () => {
     expect(earlier.proofs - proofsBefore).toBe(1);
     expect(earlier.checkins).toBe(0);
 
-    // A test-only binding of GET /api/crypto/random/16, an operation that takes any valid token (OAS 252-257).
-    const random: OperationSpec = { name: 'test.random', group: 'crypto', method: 'GET', path: '/api/crypto/random/16', scope: ANY_TOKEN, tlsOnly: true, required: ['rnd'] };
-    const reply = await invoke(contextOf(anyClient), random, {});
+    // crypto.random takes any valid token (OAS 252-257).
+    const bytes = await anyClient.crypto.random(16);
     log('any-token call with two tokens from before the reboot', { newProofs: anyRecorder.proofs - anyProofsBefore, checkins: anyRecorder.checkins });
-    expect(typeof reply['rnd']).toBe('string');
+    expect(bytes).toHaveLength(16);
     expect(anyRecorder.proofs - anyProofsBefore).toBe(1);
     expect(anyRecorder.checkins).toBe(0);
   });
