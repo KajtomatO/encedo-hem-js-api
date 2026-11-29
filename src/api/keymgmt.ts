@@ -641,7 +641,7 @@ export interface KeysApi {
    * Device call: `POST /api/keymgmt/derive`. HTTPS only.
    *
    * @remarks Token scope: `keymgmt:gen` (the device also accepts
-   * `keymgmt:derive`, OAS 5174-5176). Introduced in M2; redesigned for
+   * `keymgmt:derive`, OAS 5174-5176). Introduced in M2. Redesigned for
    * firmware 1.3.1 in M4.
    */
   derive(params: DeriveKeyParams, options?: CallOptions): Promise<string>;
