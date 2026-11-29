@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-026
 title: Reboot into USB mode
-status: needs-reverify
+status: verified
 priority: must
 revision: 4
 source: start_point §5; start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 3082-3138 operation, 3088-3091 bootloader USB mode and builds, 3093-3111 shared upgrade access and check order, 3113-3117 effect); https://github.com/KajtomatO/encedo-hem-api-doc

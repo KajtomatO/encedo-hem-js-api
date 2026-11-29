@@ -1,7 +1,7 @@
 ---
 id: REQ-API-013
 title: Dropped connection after a restart request is not an error
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 298-308 connection close, 341 defrag 202, 3113-3124 usbmode, 3239-3250 install_fw, 3876-3877 reboot, 3912-3931 shutdown, 2318-2321 wipeout, 4026, 4069, 4075 defrag/start)

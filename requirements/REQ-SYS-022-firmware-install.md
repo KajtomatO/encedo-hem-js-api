@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-022
 title: Firmware install
-status: needs-reverify
+status: verified
 priority: must
 revision: 4
 source: start_point §5; start_point M3.2; start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 3093-3111 shared upgrade access, 3218-3264 operation, 3232-3243 device state, check order and effect, 3258-3259 409, 10109-10112 `fw_upgrade`)

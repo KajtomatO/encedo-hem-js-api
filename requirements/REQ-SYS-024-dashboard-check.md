@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-024
 title: Dashboard verification as start-and-poll
-status: needs-reverify
+status: verified
 priority: must
 revision: 4
 source: start_point §5; start_point M3.4; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 3093-3111 shared upgrade access, 3265-3349 operation, 3280-3283 access and file lock, 3285-3310 task checks incl. the pinned publishers, 3312-3320 state machine, 3337-3346 406 / 409 / 500)

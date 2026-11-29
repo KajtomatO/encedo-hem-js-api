@@ -1,7 +1,7 @@
 ---
 id: REQ-API-012
 title: Destructive actions reachable only through dedicated calls
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point M3.2; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 2318-2325 and 10545-10558 wipeout, 2235 factory mode PPA only, 4016-4040 defrag/start)

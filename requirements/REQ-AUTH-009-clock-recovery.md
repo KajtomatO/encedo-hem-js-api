@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-009
 title: Login recovery when the device clock is wrong
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: ARCHITECTURE.md §5; https://github.com/KajtomatO/encedo-hem-c-api (uptime-clock rule, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; standing approval); OAS 643-646, 685-687, 741-768, 9387-9389, 9486-9493, 9606-9609 (ref/api/hem-api-1.3.1.yaml)

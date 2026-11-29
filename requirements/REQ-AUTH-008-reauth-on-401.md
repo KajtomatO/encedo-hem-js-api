@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-008
 title: Re-authentication after a 401
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point G11; user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 204-221, 709-711 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (set-aware 401 retry, 2.0.0)

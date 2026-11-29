@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-025
 title: Dashboard activation
-status: needs-reverify
+status: verified
 priority: must
 revision: 4
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 3093-3111 shared upgrade access, 3350-3402 operation, 3370-3377 check order, busy flag and audit)
