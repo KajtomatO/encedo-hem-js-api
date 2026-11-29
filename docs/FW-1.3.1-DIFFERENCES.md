@@ -60,7 +60,7 @@ documentation and not yet exercised by a test, with the step that will.
 | D-16 | `GET /api/system/version` `fwk` | 1628-1629, 10149-10151 | `fwk` is the firmware footer's X25519 application key, the same bytes as the check-in challenge's `aud`; not the Ed25519 publisher key that `blk` shows. | Observed (run of STEP-M4A-080, both legs): `fwk` equals `blk` and differs from the check-in `aud`. | recorded: `tests/integration/system.test.ts` — the comparison of `fwk`, `blk` and the decoded `aud` is logged, never asserted. | open |
 | D-17 | `POST /api/system/config` user-key change with a proof that does not check out | 2249-2261, 2464-2466, 10612-10618 | 400 with the body `{"updated":false}` when nothing else in the request changed; the key is not changed. | Observed (run of STEP-M4A-090, both legs): 400 with **no body**; the key is unchanged (the passphrase the other client set still logs in). | adapted: `tests/disposable/25-passphrase-change.test.ts` — the 400 (`HemBadRequestError`) and the unchanged key are asserted; the body is recorded and either `{"updated":false}` or none is accepted. The body is unit-tested in the passphrase-change unit tests. | open |
 | D-18 | `POST /api/keymgmt/search` reply envelope | 11338, 11347-11354 | `KeyListEnvelope` requires `invalid` in the search reply too (unreadable records met from the start of the storage, no page slot). | Observed (run of STEP-M4A-100): the search reply has `offset`, `deleted`, `total`, `listed` and `list` but no `invalid`; the list reply carries `invalid` 0. | recorded: `tests/integration/keys.test.ts` — the member names of a search reply are logged, `invalid` is never asserted there; the library reads `invalid` as optional (0 when absent, REQ-KEY-004) and the list reply's `invalid` is asserted. | open |
-| D-19 | `POST /api/keymgmt/update` — the rewritten record's place in `list` | 4898-4899 | The new record is appended at the end of the storage and the old one wiped, so the updated key moves to the end of `list`. | Expected (C SDK log of the same commit, https://github.com/KajtomatO/encedo-hem-c-api): the key keeps its position after a label-only, a description and a removal update. | recorded: `tests/integration/keys-m2.test.ts` — the positions before and after a label-only update are logged, never asserted; the library documents "do not rely on the list order" (REQ-KEY-006). | open |
+| D-19 | `POST /api/keymgmt/update` — the rewritten record's place in `list` | 4898-4899 | The new record is appended at the end of the storage and the old one wiped, so the updated key moves to the end of `list`. | Observed (run of STEP-M4A-110, both legs): of four records (the two TLS records, key A, key B) key A stayed third and B last after a label-only update — the key keeps its position; the C SDK log of the same commit (https://github.com/KajtomatO/encedo-hem-c-api) saw the same for description and removal updates. | recorded: `tests/integration/keys-m2.test.ts` — the positions before and after a label-only update are logged, never asserted; the library documents "do not rely on the list order" (REQ-KEY-006). | open |
 
 ## Runs
 
@@ -169,3 +169,21 @@ clean. Key management against OAS 4122-5131, 11264-11420:
   `HemBadRequestError`; an `ED25519` import with `ECDH` is
   `ECDH,ExDSA,ED25519`; an ML-KEM-768 public key from `node:crypto` imports
   as `PQC,MLKEM768`.
+
+### Run of STEP-M4A-110 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T092347Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 17 files, 85 tests
+passed (6 todo of later steps), disposable 5 files, 14 tests; leak check
+clean. Key update against OAS 478-483, 4883-5007, 11509-11538:
+
+- A label-only update kept the 17-byte description and `created` (read
+  back through `get`); a description-only update kept the new label and
+  stored the 19-byte description; an update with an empty description
+  (sent as `descr: ""`) removed it — `get` and the listing carry no
+  `descr`.
+- The updated key kept its place in the listing (third of four) instead of
+  moving to the end (D-19).
+- An unknown key id is 404 `HemNotFoundError` for a rename and for a
+  removal.
