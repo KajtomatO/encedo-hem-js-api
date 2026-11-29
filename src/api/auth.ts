@@ -138,7 +138,8 @@ export const AUTH_INIT: OperationSpec = {
 /**
  * User-key rotation (M3): the three fields on the configuration write,
  * always together (OAS 10605-10639). The nonce is single use, so a 401 does
- * not repeat the request (OAS 10630-10639).
+ * not re-send the request (OAS 10630-10639); `auth.changePassphrase` runs
+ * the whole attempt once more instead, with a new read and nonce.
  */
 export const AUTH_USERKEY_ROTATE: OperationSpec = {
   name: 'auth.changePassphrase',

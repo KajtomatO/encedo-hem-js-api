@@ -188,19 +188,55 @@ describe('auth.changePassphrase — the 1.3.1 proofs', () => {
   });
 
   // verifies: REQ-SYS-013, REQ-AUTH-008
-  it('a 401 on the write is raised, not repeated: the dead token is dropped and the nonce never re-sent', async () => {
+  it('a 401 on the write re-runs the whole attempt once: a new login, a new read and nonce, a new proof — the refused request is never re-sent', async () => {
     const device = await ProofDevice.create();
     const fake = device.fake('U').on('POST', '/api/system/config', { status: 401 });
     const client = loggedInClient(fake);
+    await expect(client.auth.changePassphrase(pc.passphrase)).resolves.toBeUndefined();
+    expect(operationRequests(fake).map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /api/system/config',
+      'POST /api/system/config',
+      'GET /api/system/config',
+      'POST /api/system/config',
+    ]);
+    expect(loginScopes(fake)).toEqual(['system:config', 'system:config']);
+    const posted = writes(fake).map((r) => (r.json() as { userkey_nonce: string }).userkey_nonce);
+    expect(new Set(posted).size).toBe(2);
+    expect(posted).toEqual(device.issued);
+    expect(device.userkey).toBe(pc.userkey);
+    await client.keys.list();
+    expect(loginKeys(fake).at(-1)).toBe(pc.userkey);
+  });
+
+  // verifies: REQ-SYS-013, REQ-AUTH-008
+  it('a second 401 raises HemUnauthenticatedError with no third attempt; the dead token is dropped and no nonce is re-sent', async () => {
+    const device = await ProofDevice.create();
+    const fake = device.fake('U').on('POST', '/api/system/config', { status: 401 }).on('POST', '/api/system/config', { status: 401 });
+    const client = loggedInClient(fake);
     const error = await client.auth.changePassphrase(pc.passphrase).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HemUnauthenticatedError);
-    expect((error as Error).message).toContain('not repeated');
-    expect(writes(fake)).toHaveLength(1);
-    expect(loginScopes(fake)).toEqual(['system:config']);
+    expect((error as HemUnauthenticatedError).status).toBe(401);
+    expect((error as Error).message).toContain('no third attempt');
+    expect(writes(fake)).toHaveLength(2);
+    expect(new Set(writes(fake).map((r) => (r.json() as { userkey_nonce: string }).userkey_nonce)).size).toBe(2);
+    expect(loginScopes(fake)).toEqual(['system:config', 'system:config']);
     expect(contextOf(client).tokens.has('system:config')).toBe(false);
+    expect(device.userkey).toBe(v.iss);
     // A new call: a new login, a new read, a new nonce.
     await client.auth.changePassphrase(pc.passphrase);
-    expect(new Set(writes(fake).map((r) => (r.json() as { userkey_nonce: string }).userkey_nonce)).size).toBe(2);
+    expect(new Set(writes(fake).map((r) => (r.json() as { userkey_nonce: string }).userkey_nonce)).size).toBe(3);
+    expect(device.userkey).toBe(pc.userkey);
+  });
+
+  // verifies: REQ-SYS-013
+  it('a 401 on the master-role write re-runs once with the 32-byte form; the master credential stays', async () => {
+    const device = await ProofDevice.create();
+    const fake = device.fake('M').on('POST', '/api/system/config', { status: 401 });
+    const client = loggedInClient(fake);
+    await client.auth.changePassphrase(pc.passphrase);
+    expect(writes(fake)).toHaveLength(2);
+    expect(device.userkey).toBe(pc.userkey);
+    expect(contextOf(client).tokens.has('system:config')).toBe(true);
   });
 
   // verifies: REQ-SYS-013
@@ -248,7 +284,7 @@ describe('auth.changePassphrase — no passphrase in any error', () => {
   };
   const cases: [string, (device: ProofDevice) => FakeFetch][] = [
     ['400 (proof refused)', (d) => d.fake('U').on('POST', '/api/system/config', { status: 400, body: { updated: false } })],
-    ['401 (token refused)', (d) => d.fake('U').on('POST', '/api/system/config', { status: 401 })],
+    ['401 twice (token refused)', (d) => d.fake('U').on('POST', '/api/system/config', { status: 401 }).on('POST', '/api/system/config', { status: 401 })],
     ['403 (role)', (d) => d.fake('U').on('POST', '/api/system/config', { status: 403 })],
     ['406 (flash)', (d) => d.fake('U').on('POST', '/api/system/config', { status: 406, body: { updated: false } })],
     ['409 (busy)', (d) => d.fake('U').on('POST', '/api/system/config', { status: 409, body: { updated: false } })],

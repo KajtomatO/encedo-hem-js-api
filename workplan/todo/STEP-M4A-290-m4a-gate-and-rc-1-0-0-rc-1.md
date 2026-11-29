@@ -186,12 +186,17 @@ cancelled: null
 - STEP-M4A-090: a master-role session keeps its credential **and its cached
   tokens** after the change (REQ-SYS-013 names only the credential); the
   alternative is to empty the cache for both roles.
-- STEP-M4A-090: "never repeats a request with the same nonce" is
-  implemented as no repeat at all after a 401 on the write (the session's
-  `withToken` gained a `repeat` flag, the operation a `singleUse` flag): the
-  dead token is dropped and the 401 raised with "call again". The
-  alternative is one automatic re-run of the whole call (new login, new
-  read, new nonce) after a 401.
+- STEP-M4A-090: after a 401 on the write the call runs the whole attempt
+  once more — a new login, a new configuration read (new nonce and `spk`)
+  and a new proof — and a second 401 is raised. This keeps REQ-AUTH-008
+  (one repeat after a 401) and REQ-SYS-013 (no request re-sent with the same
+  nonce) together: the 401 comes before the handler (OAS 2237-2240), so the
+  first nonce was not spent. The refused request itself is never re-sent
+  (the session's `withToken` has a `repeat` flag, the operation a
+  `singleUse` flag). Changed in review from the first implementation, which
+  raised the first 401 with no repeat — that departed from the REQ-AUTH-008
+  statement. The alternative (no repeat) would need a REQ-AUTH-008
+  amendment.
 - STEP-M4A-090: a 200 `{"updated":false}` (the new key equals the current
   one, nothing changed) resolves like `updated:true`; the library does not
   check the nonce length (the device refuses a nonce that is not 32 bytes

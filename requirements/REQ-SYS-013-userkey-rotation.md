@@ -59,7 +59,7 @@ decision 2026-11-29 (standing approval).
       unchanged. — STEP-M4A-090 (2026-11-29): `tests/unit/passphrase-change.test.ts` (a fake device checking the proof from its side: next login signs with the new key, cache empty; master role keeps its credential and tokens).
 - [x] A 400 (proof refused) raises `HemBadRequestError` and a 403 raises
       `HemForbiddenError`; the call never repeats a request with the same
-      nonce (unit test). — STEP-M4A-090 (2026-11-29): `tests/unit/passphrase-change.test.ts` (400 with one write, a retry reads a new nonce, a 401 on the write is raised and not repeated, 403, 409).
+      nonce (unit test). — STEP-M4A-090 (2026-11-29): `tests/unit/passphrase-change.test.ts` (400 with one write, a retry reads a new nonce, a 401 on the write re-runs the whole attempt once with a new read and nonce and a second 401 is raised — never the same nonce twice, 403, 409).
 - [x] Unit: a fixed vector reproduces `userkey_hmac` for the user role (64-byte
       key: new, then current) and for the master role (32-byte key);
       `userkey_nonce` is the read's nonce unchanged; both shared secrets are

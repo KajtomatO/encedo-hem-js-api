@@ -140,8 +140,9 @@ surface is frozen again and only grows within 1.x.
   makes the user-role change work on 1.3.1; a client constructed with the
   master passphrase sends the 32-byte recovery form and keeps its master
   credential. A refused proof is `HemBadRequestError` (400) with the key
-  unchanged, a 403 `HemForbiddenError`; the write is never repeated (single-use
-  nonce), not even after a 401. Both shared secrets and every copy of the
+  unchanged, a 403 `HemForbiddenError`; a write is never re-sent with its
+  single-use nonce, and after a 401 the whole attempt runs once more with a
+  new login and a new nonce (a second 401 is raised). Both shared secrets and every copy of the
   proof key are zeroed after use.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed

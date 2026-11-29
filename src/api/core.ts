@@ -76,8 +76,9 @@ export interface OperationSpec {
   /**
    * The request carries a single-use value (the configuration nonce of a
    * user-key change, OAS 2057-2058, 10630-10639): after a 401 the dead
-   * token is dropped but the request is not repeated, so the value is
-   * never sent twice.
+   * token is dropped but the request is not re-sent, so the value is
+   * never sent twice; the caller repeats the whole attempt with a new value
+   * (REQ-AUTH-008).
    */
   readonly singleUse?: boolean;
 }

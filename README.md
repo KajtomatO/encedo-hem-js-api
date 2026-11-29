@@ -204,8 +204,9 @@ proves the current passphrase too (the client uses the key it logged in
 with); afterwards the client logs in with the new one. A client constructed
 with the master passphrase sets a new user passphrase without the old one
 (recovery) and keeps its master credential. A refused proof raises
-`HemBadRequestError` and leaves the key unchanged; the call is never
-repeated automatically, since each attempt spends a single-use nonce. `hem.system.wipe()` erases every key and the
+`HemBadRequestError` and leaves the key unchanged; it is not retried
+automatically, since it spends the attempt's single-use nonce. After a 401
+the call runs once more with a new login and a new nonce. `hem.system.wipe()` erases every key and the
 configuration and reboots the device factory-fresh; it cannot be undone,
 and the client is logged out afterwards.
 

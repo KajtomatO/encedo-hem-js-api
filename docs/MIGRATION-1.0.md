@@ -464,9 +464,11 @@ is now sent. Pass a storage mode from `STORAGE_MODES`.
   key; the development-branch documentation named a 406 for the wrong role,
   and 406 now means the device could not write its configuration.
 - The nonce of each attempt is single use (OAS 2057-2058, 10630-10639), so
-  the call never repeats its write — not even after a 401, which is raised
-  (`HemUnauthenticatedError`) with the dead token dropped. Call again to
-  retry; each call reads a new nonce.
+  the call never re-sends a write with its nonce. A 401 on the write comes
+  before the device looks at the proof (OAS 2237-2240): the call then runs
+  the whole attempt once more (a new login, a new read and nonce, a new
+  proof), and a second 401 is raised (`HemUnauthenticatedError`). After any
+  other error, call again to retry; each call reads a new nonce.
 - A token of an external authenticator raises `HemUnsupportedError` before
   any request (the device answers 403, OAS 2232-2233).
 
