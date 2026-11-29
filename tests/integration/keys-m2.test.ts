@@ -1,11 +1,12 @@
 // Live: key update, import and derive on EHEMTEST keys only, plus the derive echo
 // probe (ARCHITECTURE.md §6 quirk 4) sent through the binding core without the
 // library's type validation. Findings go to the run log (prefix `[keys-m2]`).
+import { generateKeyPairSync } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { KEY_DERIVE } from '../../src/api/keymgmt.js';
 import { invoke } from '../../src/api/core.js';
 import { contextOf } from '../../src/client.js';
-import { type HemClient, HemOperationFailedError, HemProtocolError } from '../../src/index.js';
+import { HemBadRequestError, type HemClient, HemDeviceStateError, HemOperationFailedError, HemProtocolError } from '../../src/index.js';
 import { describeDevice, deviceClient, itLater } from '../support/integration-env.js';
 import { TestKeys } from '../support/test-keys.js';
 
@@ -19,6 +20,18 @@ const same = (a: Uint8Array | undefined, b: Uint8Array): boolean => a !== undefi
 async function localX25519PublicKey(): Promise<Uint8Array> {
   const pair = (await crypto.subtle.generateKey({ name: 'X25519' }, true, ['deriveBits'])) as CryptoKeyPair;
   return new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+}
+
+/** A fresh Ed25519 public key from Web Crypto, raw (32 bytes). */
+async function localEd25519PublicKey(): Promise<Uint8Array> {
+  const pair = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as CryptoKeyPair;
+  return new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+}
+
+/** A fresh ML-KEM-768 encapsulation key from node:crypto: the last 1184 bytes of its SPKI (OAS 5029). */
+function localMlKem768PublicKey(): Uint8Array {
+  const spki = generateKeyPairSync('ml-kem-768').publicKey.export({ type: 'spki', format: 'der' });
+  return new Uint8Array(spki.subarray(spki.length - 1184));
 }
 
 describeDevice('key update, import and derive on the device', () => {
@@ -67,20 +80,48 @@ describeDevice('key update, import and derive on the device', () => {
     log('update unknown key', { status: (error as HemOperationFailedError).status });
   }, 60_000);
 
-  // (todo: the step that turns this back into it() restores the tag for REQ-KEY-008 — STEP-M4A-100)
-  // Firmware 1.3.1 refuses a duplicate import with 409; the library and test follow in STEP-M4A-100.
-  itLater('STEP-M4A-100', 'imports a freshly generated X25519 public key once; the second import is refused', async () => {
+  // verifies: REQ-KEY-008, REQ-API-002
+  it('imports a freshly generated X25519 public key once and reads it back unchanged; the second import is 409 HemDeviceStateError', async () => {
     const pubkey = await localX25519PublicKey();
     const kid = await client.keys.import({ label: keys.label(), pubkey, type: 'CURVE25519', descr: new TextEncoder().encode('EHEMTEST m2 import') });
     keys.track(kid);
     const entry = await entryOf(kid);
-    expect(entry).toBeDefined();
     const details = await client.keys.get(kid);
-    log('import', { kid, type: entry?.type.raw, getType: details.type?.raw, pubkeyMatches: same(details.pubkey, pubkey) });
+    log('import', { type: entry?.type.raw, getType: details.type?.raw, pubkeyMatches: same(details.pubkey, pubkey) });
+    expect(entry?.type.raw).toBe('ECDH,CURVE25519'); // neither PKEY nor ATT on an imported key (OAS 5015-5016)
+    expect(same(details.pubkey, pubkey)).toBe(true);
 
+    // The key id is computed from the key as sent, so the same key again is a duplicate (OAS 5018-5019, 5114-5118).
     const again = await client.keys.import({ label: keys.label(), pubkey, type: 'CURVE25519' }).catch((e: unknown) => e);
-    expect(again).toBeInstanceOf(HemOperationFailedError);
-    log('import twice', { status: (again as HemOperationFailedError).status, message: (again as HemOperationFailedError).message });
+    log('import twice', { name: (again as Error).name, status: (again as HemDeviceStateError).status });
+    expect(again).toBeInstanceOf(HemDeviceStateError);
+    expect((again as HemDeviceStateError).status).toBe(409);
+    expect((again as HemDeviceStateError).message).toMatch(/already stored/);
+  }, 60_000);
+
+  // verifies: REQ-KEY-008
+  it('imports an ED25519 key with mode ECDH as ECDH,ExDSA,ED25519, and a real ML-KEM-768 public key', async () => {
+    const ed = await client.keys.import({ label: keys.label(), pubkey: await localEd25519PublicKey(), type: 'ED25519', mode: 'ECDH' });
+    keys.track(ed);
+    const mlkem = localMlKem768PublicKey();
+    const kem = await client.keys.import({ label: keys.label(), pubkey: mlkem, type: 'MLKEM768' });
+    keys.track(kem);
+    const edEntry = await entryOf(ed);
+    const kemEntry = await entryOf(kem);
+    const kemDetails = await client.keys.get(kem);
+    log('ED25519 and ML-KEM-768 imports', { ed: edEntry?.type.raw, kem: kemEntry?.type.raw, kemPubkeyMatches: same(kemDetails.pubkey, mlkem) });
+    expect(edEntry?.type.raw).toBe('ECDH,ExDSA,ED25519');
+    expect(kemEntry?.type.raw).toBe('PQC,MLKEM768');
+    expect(same(kemDetails.pubkey, mlkem)).toBe(true);
+  }, 60_000);
+
+  // verifies: REQ-KEY-008, REQ-API-002
+  it('refuses an X25519 key of 32 zero bytes with 400 HemBadRequestError (the device public-key check)', async () => {
+    const error = await client.keys.import({ label: keys.label(), pubkey: new Uint8Array(32), type: 'CURVE25519' }).catch((e: unknown) => e);
+    log('X25519 zero key', { name: (error as Error).name, status: (error as HemBadRequestError).status });
+    if (typeof error === 'string') keys.track(error);
+    expect(error).toBeInstanceOf(HemBadRequestError);
+    expect((error as HemBadRequestError).status).toBe(400);
   }, 60_000);
 
   // verifies: REQ-KEY-009
