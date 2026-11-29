@@ -638,6 +638,24 @@ cancelled: null
   allows `scripts/m3b-cycle.mjs` (provision, wipe, reboot), which waits on
   the user's decision (STEP-M4A-050). The new `60-upgrade` and `70-usbmode`
   files are under `tests/disposable/`; a partial note is in the REQ.
+- STEP-M4A-260: `CallOptions.requestId` goes on the call's own device
+  requests and the repeat after a 401, not on the fresh-device status probe
+  (`inited` check) nor on any login; `auth.login` validates it (and sends
+  none), refusing a bad value synchronously like its scope check. The
+  alternative is to send it on the probe too.
+- STEP-M4A-260: REQ-NET-003 box 5 (live `system.status()` over `http://`
+  on the virtual HEM) stays open: the harness publishes no plain-HTTP port
+  (D-15). Publish a loopback HTTP port (scripts/playground.compose.yaml,
+  the port check) or settle the box at M4B.
+- STEP-M4A-260: REQ-NET-011 box 4 (live CORS on a disposable module from
+  headless Chromium, allow-list narrowed and restored) has no M4A step; the
+  step put the browser cases at M4B. Add it to a step or relabel it (M4B).
+  The README marks the browser outcome of a 412 (`HemUnreachableError`) as
+  an inference from OAS 180-183.
+- STEP-M4A-260: the virtual HEM's proxy negotiates TLSv1.3 with
+  `TLS_AES_128_GCM_SHA256`, which the device does not offer (D-13); the
+  live test asserts only TLS 1.2 or later. REQ-NET-012 box 4 (TLS 1.3 facts
+  in the README) is done and tested; STEP-M4A-270 owns that REQ.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
