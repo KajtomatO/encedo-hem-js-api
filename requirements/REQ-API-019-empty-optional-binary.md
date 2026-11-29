@@ -33,8 +33,8 @@ update, where an empty description removes the stored one [OAS] 478-480
 **Acceptance criteria:**
 - [x] For every public operation with an optional binary parameter, a unit
       test passes an empty `Uint8Array` and gets `HemValidationError` naming
-      the parameter, with zero `fetch` calls. — closed by STEP-M4A-190 (2026-11-29) with the HPKE `info` and `aad` of seal and open (`tests/unit/crypto-hpke.test.ts`, `tests/unit/conformance.test.ts`), the last ones open after STEP-M4A-180.
+      the parameter, with zero `fetch` calls. — closed by STEP-M4A-190 (2026-11-29) with the HPKE `info` and `aad` of seal and open (`tests/unit/crypto-hpke.test.ts`, `tests/unit/conformance.test.ts`), the last ones open after STEP-M4A-180, plus the fixed-size `iv` of wrap and unwrap (`tests/unit/crypto.test.ts`) and the decrypt `tag` (`tests/unit/crypto-cipher.test.ts`). The attestation proof-of-possession fields (`pop_args`, OAS 10783-10817) are not bound yet; STEP-M4A-230 implements this REQ for them.
 - [ ] The key-update call is the stated exception: an empty description is
       sent as the removal its requirement defines.
 - [x] The TSDoc of each such parameter says "omit for none; an empty value
-      is refused". — closed by STEP-M4A-190 (2026-11-29): `HpkeContextParams.info` / `aad` (`tests/unit/hpke-docs.node.test.ts`).
+      is refused". — closed by STEP-M4A-190 (2026-11-29): `HpkeContextParams.info` / `aad` (`tests/unit/hpke-docs.node.test.ts`) and `WrapParams.iv` (`tests/unit/cipher-docs.node.test.ts`); `DecryptParams.tag`, required for GCM and ChaCha20-Poly1305, says "an empty value is refused" only. The `pop_args` fields follow in STEP-M4A-230.

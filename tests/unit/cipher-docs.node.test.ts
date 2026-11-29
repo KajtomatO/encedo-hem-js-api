@@ -72,7 +72,7 @@ describe('cipher and wrap documentation', () => {
   });
 
   // verifies: REQ-API-019, REQ-OPS-015
-  it('every HKDF input and AAD parameter says "omit for none; an empty value is refused"', () => {
+  it('every HKDF input, AAD and wrap IV parameter says "omit for none; an empty value is refused", the decrypt tag that an empty value is refused', () => {
     for (const [name, member] of [
       ['AgreedKeyParams', 'hkdfCtx'],
       ['AgreedKeyParams', 'hkdfSalt'],
@@ -84,10 +84,12 @@ describe('cipher and wrap documentation', () => {
       ['DecryptParams', 'aad'],
       ['WrapParams', 'hkdfCtx'],
       ['WrapParams', 'hkdfSalt'],
+      ['WrapParams', 'iv'],
     ] as const) {
       expect(memberDoc(name, member), `${name}.${member}`).toContain('Omit for none; an empty value is refused.');
     }
     expect(memberDoc('AgreedKeyParams', 'hkdfCtx')).toContain('`encedo-`');
+    expect(memberDoc('DecryptParams', 'tag')).toContain('An empty value is refused.');
   });
 
   // verifies: REQ-API-016

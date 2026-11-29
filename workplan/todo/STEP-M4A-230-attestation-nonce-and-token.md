@@ -2,7 +2,7 @@
 id: STEP-M4A-230
 title: "Attestation with a caller nonce and the signed attestation token (POST, proof of possession)"
 milestone: M4A
-implements: ["REQ-API-004", "REQ-AUTH-030", "REQ-SYS-017", "REQ-SYS-036", "REQ-SYS-037", "REQ-NET-003"]
+implements: ["REQ-API-004", "REQ-API-019", "REQ-AUTH-030", "REQ-SYS-017", "REQ-SYS-036", "REQ-SYS-037", "REQ-NET-003"]
 traces:
   architecture: ["ARCHITECTURE.md#6-protocol-bindings", "ARCHITECTURE.md#52-session-behaviour", "ARCHITECTURE.md#7-transport"]
 depends_on: ["STEP-M4A-060", "STEP-M4A-070", "STEP-M4A-220"]
@@ -28,6 +28,11 @@ cancelled: null
   per-invocation `tlsOnly` of STEP-M4A-070 makes the `kid` form refuse an
   `http:` client before sending (REQ-NET-003); optional local verify
   helpers with Web Crypto against the returned `crt`.
+- The optional binary `pop_args` fields (`verifier_eph_pub`, `ciphertext`,
+  `enc`, [OAS] 10783-10817) follow REQ-API-019: an empty value is refused
+  before sending (unit test, zero `fetch` calls) and the TSDoc says "omit
+  for none; an empty value is refused". This keeps REQ-API-019 boxes 1 and
+  3, ticked by STEP-M4A-190 for the operations bound so far, true.
 - Unit: paths, nonce encoding, JWS decoding, the TLS rule per invocation,
   scope postures. Live (integration): a nonce-bound token verifies with
   the public key of the returned `crt` (the playground's generated

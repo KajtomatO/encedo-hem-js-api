@@ -92,7 +92,7 @@ describe('crypto.wrap', () => {
     expect(expectJsonPost(fake, '/api/crypto/cipher/wrap')).toEqual({ kid: KID, msg: b64(bytes(16)), alg, iv: 'AQIDBAUGBwg=' });
   });
 
-  // verifies: REQ-OPS-002
+  // verifies: REQ-OPS-002, REQ-API-019
   it.each([
     [{ msg: bytes(20) }, 'msg'],
     [{ msg: bytes(8) }, 'msg'],
@@ -100,6 +100,7 @@ describe('crypto.wrap', () => {
     [{ msg: bytes(2056) }, 'msg'],
     [{ msg: bytes(16), iv: bytes(7) }, 'iv'],
     [{ msg: bytes(16), iv: bytes(16) }, 'iv'],
+    [{ msg: bytes(16), iv: bytes(0) }, 'iv'],
     [{ msg: bytes(16), alg: 'AES512' }, 'alg'],
   ])('rejects %j with HemValidationError naming %s and no request', async (params, parameter) => {
     const fake = loginDevice();
@@ -132,7 +133,7 @@ describe('crypto.unwrap', () => {
     expect(operationRequests(fake)[1]?.json()).toEqual({ kid: KID, msg: b64(bytes(24)), alg: 'AES128', iv: 'pqampqampqY=' });
   });
 
-  // verifies: REQ-OPS-003, REQ-API-005
+  // verifies: REQ-OPS-003, REQ-API-005, REQ-API-019
   it.each([
     [{ msg: bytes(39) }, 'msg'],
     [{ msg: bytes(4) }, 'msg'],
@@ -143,6 +144,7 @@ describe('crypto.unwrap', () => {
     [{ msg: bytes(2065) }, 'msg'],
     [{ msg: bytes(24), iv: bytes(7) }, 'iv'],
     [{ msg: bytes(24), iv: bytes(16) }, 'iv'],
+    [{ msg: bytes(24), iv: bytes(0) }, 'iv'],
     [{ msg: bytes(24), alg: 'AES512' }, 'alg'],
   ])('rejects %j (not a multiple of 8, shorter than 24 or longer than 2064 bytes; iv not 8 bytes) naming %s, with no request', async (params, parameter) => {
     const fake = loginDevice();

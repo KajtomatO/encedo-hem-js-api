@@ -192,6 +192,8 @@ describe('crypto.decrypt', () => {
     [{ kid: KID, msg: CT, alg: 'AES256-GCM', iv: IV12, tag: bytes(12) }, 'tag'],
     [{ kid: KID, msg: CT, alg: 'CHACHA20-POLY1305', iv: IV12, tag: bytes(17) }, 'tag'],
     [{ kid: KID, msg: CT, alg: 'AES256-CBC', iv: IV16, tag: TAG }, 'tag'],
+    [{ kid: KID, msg: CT, alg: 'AES256-GCM', iv: IV12, tag: bytes(0) }, 'tag'],
+    [{ kid: KID, msg: CT, alg: 'AES256-CBC', iv: IV16, tag: bytes(0) }, 'tag'],
     [{ kid: KID, msg: CT, alg: 'AES256-CBC', iv: IV16, aad: bytes(1) }, 'aad'],
     [{ kid: KID, msg: CT, alg: 'AES256-GCM', iv: IV12, tag: TAG, aad: bytes(0) }, 'aad'],
     [{ kid: KID, msg: CT, alg: 'CHACHA20-POLY1305', iv: IV12, tag: TAG, aad: bytes(MAX_AAD_BYTES + 1) }, 'aad'],

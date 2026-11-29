@@ -432,6 +432,14 @@ cancelled: null
   403, reference 400). REQ-AUTH-005 box 3, REQ-API-009 box 4 and
   REQ-API-019 boxes 1 and 3 closed; REQ-AUTH-030 box 5 still waits for the
   attestation steps.
+- STEP-M4A-190 (review): REQ-API-019 read as covering fixed-size optional
+  binaries too: the wrap / unwrap `iv` (8 bytes) now has an empty-value
+  test and the "omit for none; an empty value is refused" TSDoc; the
+  decrypt `tag` (required for GCM and ChaCha20-Poly1305) has an empty-value
+  test and says only "an empty value is refused". The not-yet-bound
+  attestation `pop_args` fields ([OAS] 10783-10817) were added to
+  STEP-M4A-230 under REQ-API-019 so boxes 1 and 3 stay true. Alternative
+  for the user: narrow REQ-API-019 to variable-length fields.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

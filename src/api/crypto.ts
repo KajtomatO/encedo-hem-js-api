@@ -1150,7 +1150,7 @@ export interface WrapParams {
   msg: Uint8Array;
   /** Key-encryption-key size; the device defaults to `AES256`. In the agreed-key mode, the size of the derived KEK. */
   alg?: WrapAlgorithm | undefined;
-  /** Alternative 8-byte initial value instead of the RFC 3394 default; unwrap needs the one wrap used. */
+  /** Alternative 8-byte initial value instead of the RFC 3394 default; unwrap needs the one wrap used. Omit for none; an empty value is refused. */
   iv?: Uint8Array | undefined;
 }
 
@@ -1263,7 +1263,7 @@ export interface DecryptParams {
    * ChaCha20-Poly1305.
    */
   iv: Uint8Array;
-  /** The 16-byte authentication tag returned by encryption; required for GCM and ChaCha20-Poly1305, refused for CBC. */
+  /** The 16-byte authentication tag returned by encryption; required for GCM and ChaCha20-Poly1305, refused for CBC. An empty value is refused. */
   tag?: Uint8Array | undefined;
   /** The additional authenticated data given to encryption, 1 to 256 bytes; GCM and ChaCha20-Poly1305 only. Omit for none; an empty value is refused. */
   aad?: Uint8Array | undefined;
