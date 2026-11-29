@@ -3,7 +3,7 @@ id: REQ-SYS-033
 title: Firmware compatibility check
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; firmware 1.3.x only, firmware 1.2.2 dropped); ref/api/hem-api-1.3.1.yaml (OAS 11 `info.version`, 14 `APP_NAME`, 1632-1634 version access, 10145-10147 `fwv`, 452-463 key storage after the upgrade); https://github.com/KajtomatO/encedo-hem-c-api (its firmware check, 2.0.0)
 depends_on: ["REQ-SYS-002", "REQ-API-010"]
 supersedes: null
@@ -48,8 +48,14 @@ probe). Introduced in M4.
       and `v1.2.2-DIAG` raise `HemUnsupportedError` whose message names the
       found version and 1.3.0; a `fwv` without a version raises
       `HemProtocolError`. — STEP-M4A-080 (2026-11-29): `system.checkFirmwareSupport()`; `tests/unit/system.test.ts`.
-- [x] Unit: no other public call sends `GET /api/system/version` as a side
+- [ ] Unit: no other public call sends `GET /api/system/version` as a side
       effect (grep-style check on the bindings). — STEP-M4A-080 (2026-11-29): `tests/unit/firmware-support.node.test.ts`.
+      Unticked in STEP-M4A-220 (2026-11-29): `system.recoverTls` now reads
+      the version first to refuse an EPA build, as REQ-SYS-032 requires, so
+      this criterion no longer holds as worded. No other call runs the
+      compatibility check (`tests/unit/firmware-support.node.test.ts`), and
+      the recoverTls read is the only other reader. The user decides the
+      wording of this criterion or of REQ-SYS-032 (STEP-M4A-290 review list).
 - [x] The TSDoc and the README describe the call, the accepted range and the
       upgrade note for 1.2.2 devices. — STEP-M4A-080 (2026-11-29): `SystemApi.checkFirmwareSupport`, `MIN_FIRMWARE_VERSION`; README "Checking compatibility with the device firmware".
 - [x] Live on the local virtual HEM: the check passes and the parsed version

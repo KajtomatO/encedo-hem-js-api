@@ -39,13 +39,15 @@ printed, not asserted. Introduced in M4.
 - [x] The TSDoc states what the factory form removes on PPA, that it equals
       the classic wipe on EPA, and that a PPA afterwards needs TLS material
       again. — STEP-M4A-220 (2026-11-29): `SystemApi.wipe`; `tests/unit/tls-wipe-attestation-docs.node.test.ts`.
-- [x] Live on a disposable local virtual-HEM module: a factory wipe succeeds
+- [ ] Live on a disposable local virtual-HEM module: a factory wipe succeeds
       and the module comes back reporting not initialised; the `https`
       member of the plain-HTTP status is recorded, not asserted. — STEP-M4A-220 (2026-11-29), run 20261129T181412Z, hem-playground f475f49, both policy legs:
-      `tests/disposable/12-factory-wipe.test.ts` — acknowledged in about
-      150 ms, not initialised within 0.2 s, re-provisioned afterwards; the
-      status is read through the proxy's HTTPS (no plain-HTTP port is
-      published, D-15) and carries no `https` member (recorded).
+      `tests/disposable/12-factory-wipe.test.ts` — done: acknowledged in
+      about 150 ms, not initialised within 0.2 s, re-provisioned afterwards.
+      Open: the plain-HTTP status was not read. The harness publishes HTTPS
+      only (D-15); the status read through the proxy's HTTPS carries no
+      `https` member. Whether to publish a loopback plain-HTTP port is a
+      harness decision for the user (STEP-M4A-290 review list).
 - [ ] (M4B) not run on the physical unit unless the user decides to (it
       removes the web UI); if run, the plain-HTTP status afterwards is
       recorded.

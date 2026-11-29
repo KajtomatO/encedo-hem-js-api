@@ -47,16 +47,18 @@ re-approved: user decision 2026-11-29 (standing approval).
       attestation nonce waits for STEP-M4A-230.
 - [x] Binary values received from the device are decoded whether they use
       the standard or the URL-safe alphabet, with or without padding.
-- [x] No public operation takes or returns base64 text for a binary value,
+- [ ] No public operation takes or returns base64 text for a binary value,
       the CSR fields of provisioning, CSR generation and attestation
       included ([OAS] 9697, 10696, 10723). Key ids (hex strings) and opaque
       tokens (JWT strings) are text by nature and are the stated
-      exceptions. — STEP-M4A-220 (2026-11-29): `CsrResult.csr` and `AttestationMaterial.csr`
+      exceptions. — STEP-M4A-220 (2026-11-29), done: `CsrResult.csr` and `AttestationMaterial.csr`
       are `Uint8Array` (`ProvisionResult.csr` since STEP-M4A-050), the EPA
       bootstrap takes and returns bytes; `tests/unit/system-config-write.test.ts`,
       `tests/unit/system-selftest-attestation.test.ts`, `tests/unit/epa-bootstrap.test.ts`.
-      Counted as opaque tokens: the `genuine` attestation tokens and the TLS
-      bundle `key` string `<IV>.<ciphertext>`, forwarded as the Encedo
-      tooling issues it (STEP-M4A-290 review list).
+      Open: the `genuine` attestation tokens and the TLS bundle `key`
+      string `<base64 IV>.<base64 ciphertext>` stay text, as the Encedo
+      tooling issues them. They are not among the stated exceptions; the
+      user decides whether to accept them as opaque tokens or to revise the
+      wording (STEP-M4A-290 review list).
 - [x] The codec uses no `Buffer` or other Node-only API (it passes in the
       browser run of REQ-TEST-002).
