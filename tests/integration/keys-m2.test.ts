@@ -1,12 +1,13 @@
-// Live: key update, import and derive on EHEMTEST keys only, plus the derive echo
-// probe (ARCHITECTURE.md §6 quirk 4) sent through the binding core without the
-// library's type validation. Findings go to the run log (prefix `[keys-m2]`).
+// Live: key update, import and derive on EHEMTEST keys only, plus unsupported
+// derive targets sent through the binding core without the library's type
+// validation (the 1.2.2 echo of ARCHITECTURE.md §6 quirk 4 is gone on 1.3.1).
+// Findings go to the run log (prefix `[keys-m2]`).
 import { generateKeyPairSync } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { KEY_DERIVE } from '../../src/api/keymgmt.js';
 import { invoke } from '../../src/api/core.js';
 import { contextOf } from '../../src/client.js';
-import { HemBadRequestError, type HemClient, HemDeviceStateError, HemNotFoundError, HemOperationFailedError, HemProtocolError } from '../../src/index.js';
+import { HemBadRequestError, type HemClient, HemDeviceStateError, HemNotFoundError } from '../../src/index.js';
 import { describeDevice, deviceClient } from '../support/integration-env.js';
 import { TestKeys } from '../support/test-keys.js';
 
@@ -145,38 +146,41 @@ describeDevice('key update, import and derive on the device', () => {
     expect((error as HemBadRequestError).status).toBe(400);
   }, 60_000);
 
-  // verifies: REQ-KEY-009
-  it('derives an AES256 key from two X25519 keys and finds it in the list', async () => {
+  // verifies: REQ-KEY-009, REQ-API-002
+  it('derives an AES256 key from two X25519 keys and finds it in the list; the same derive again is 409 HemDeviceStateError', async () => {
     const label = keys.label();
     const kid = await client.keys.derive({ kid: aliceKid, label, type: 'AES256', peer: { extKid: bobKid }, descr: new TextEncoder().encode('EHEMTEST m2 derived') });
     keys.track(kid);
     expect(kid).not.toBe(aliceKid);
     const entry = await entryOf(kid);
     expect(entry?.label).toBe(label);
+    expect(entry?.type.raw).toBe('AES256'); // a derived key has no ATT (OAS 5138)
     log('derive', { kid, type: entry?.type.raw });
 
+    // The same parent, peer and target give the same key id: 409 (OAS 5170-5171, 5273-5277; 406 on firmware 1.2.2).
     const again = await client.keys.derive({ kid: aliceKid, label: keys.label(), type: 'AES256', peer: { extKid: bobKid } }).catch((e: unknown) => e);
-    log('derive the same key again', { outcome: again instanceof Error ? `${again.name} ${(again as HemOperationFailedError).status}` : `kid ${String(again)}` });
+    log('derive the same key again', { outcome: again instanceof Error ? `${again.name} ${(again as HemDeviceStateError).status}` : `kid ${String(again)}` });
     if (typeof again === 'string') keys.track(again);
+    expect(again).toBeInstanceOf(HemDeviceStateError);
+    expect((again as HemDeviceStateError).status).toBe(409);
+    expect((again as HemDeviceStateError).message).toMatch(/derived key is already stored/);
   }, 60_000);
 
-  // verifies: REQ-KEY-009
-  it.each(['EHEMTEST-NOT-A-TYPE', 'MLKEM768'])('probes the derive echo quirk: type %s sent without the library’s validation', async (type) => {
+  // verifies: REQ-KEY-009, REQ-API-002
+  it.each(['EHEMTEST-NOT-A-TYPE', 'MLKEM768'])('an unsupported target %s sent past the library’s validation is 400 and creates nothing', async (type) => {
+    // The library refuses such a type before sending; sent through the binding core, firmware 1.3.1
+    // answers 400 once the IKM is obtained (OAS 5170, 5249-5253) — no longer the 1.2.2 echo of the source key id.
     const label = keys.label();
     const body = { kid: aliceKid, label, type, ext_kid: bobKid };
     const outcome = await invoke(contextOf(client), KEY_DERIVE, { body }).then(
-      (r) => ({ kind: 'reply' as const, kid: String(r['kid']), echoed: String(r['kid']).toLowerCase() === aliceKid }),
+      (r) => ({ kind: 'reply' as const, kid: String(r['kid']).toLowerCase() }),
       (error: unknown) => ({ kind: 'error' as const, name: (error as Error).name, status: (error as { status?: number }).status }),
     );
-    log(`derive echo probe ${type}`, outcome);
-    if (outcome.kind === 'reply' && !outcome.echoed) keys.track(outcome.kid.toLowerCase());
-    // The library's own call with such a type never reaches the device; with an
-    // echoed id it would raise HemProtocolError (unit-tested). Nothing is asserted
-    // about the device here: the finding is recorded.
-    expect(['reply', 'error']).toContain(outcome.kind);
-    const stillThere = (await client.keys.listAll()).filter((key) => key.label === label);
-    log(`derive echo probe ${type}: keys with the probe label`, stillThere.map((key) => ({ kid: key.kid, type: key.type.raw })));
-    for (const key of stillThere) keys.track(key.kid);
-    expect(HemProtocolError).toBeDefined();
+    log(`derive target ${type}`, outcome);
+    if (outcome.kind === 'reply' && outcome.kid !== aliceKid) keys.track(outcome.kid);
+    const created = (await client.keys.listAll()).filter((key) => key.label === label);
+    for (const key of created) keys.track(key.kid);
+    expect(outcome).toEqual({ kind: 'error', name: 'HemBadRequestError', status: 400 });
+    expect(created).toEqual([]);
   }, 60_000);
 });

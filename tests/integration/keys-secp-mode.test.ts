@@ -2,7 +2,8 @@
 // each gets (OAS 4742-4761), the modes `ECDH_RAW` and `HPKE`, the `SHA1` OTP
 // seed — and the library's `mode: ECDH` default for SECP keys on create and
 // import (ARCHITECTURE.md §6 quirk 11), on EHEMTEST keys only. Findings go to
-// the run log (prefix `[secp-mode]`). The agreement asks for the raw secret only
+// the run log (prefix `[secp-mode]`), with the SECP256R1 derive target of
+// firmware 1.3.1 (REQ-KEY-009). The agreement asks for the raw secret only
 // with the device policy `raw_ecdh_enabled`, and for its SHA2-256 digest
 // otherwise (OAS 6590-6598; REQ-TEST-014): both show that the key agrees.
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -10,7 +11,7 @@ import { KEY_CREATE } from '../../src/api/keymgmt.js';
 import { invoke } from '../../src/api/core.js';
 import { contextOf } from '../../src/client.js';
 import { type HemClient, KEY_TYPES, type KeyEntry, type KeyType } from '../../src/index.js';
-import { describeDevice, deviceClient, itLater } from '../support/integration-env.js';
+import { describeDevice, deviceClient } from '../support/integration-env.js';
 import { readDevicePolicy } from '../support/policy.js';
 import { TestKeys } from '../support/test-keys.js';
 
@@ -139,25 +140,24 @@ describeDevice('key create vocabulary, and SECP keys get mode ECDH by default', 
     expect(same(viaStored, viaRaw)).toBe(true);
   }, 60_000);
 
-  // (todo: the step that turns this back into it() restores the tag for REQ-KEY-009 — STEP-M4A-120)
-  // A firmware 1.2.2 record (REQ-TEST-011): the virtual HEM on 1.3.1 derives this target. The derive
-  // redesign of STEP-M4A-120 replaces the expectation with the 1.3.1 contract's.
-  itLater('STEP-M4A-120', 'records that the old firmware refused a SECP256R1 derive target (the library still sends mode ECDH for it)', async () => {
-    // Probed on 2026-10-27 with no mode, ECDH and ECDH,ExDSA, from X25519 and
-    // P-256 sources: always 406, while CURVE25519, ED25519, AES and SHA targets
-    // derive. A second derivation from the same material is a 406 duplicate
-    // (quirk 12), so each case below uses fresh material.
-    const refused = await client.keys.derive({ kid: p256Kid, label: keys.label(), type: 'SECP256R1', peer: { pubkey: peerPub } }).then(
+  // verifies: REQ-KEY-009
+  it('a SECP256R1 key derived without a mode is listed PKEY,ECDH,SECP256R1 and completes an ECDH; the same derive again is 409', async () => {
+    // Firmware 1.2.2 refused every SECP* target with 406 (ARCHITECTURE.md §6 quirk 21, STEP-M2B-075);
+    // 1.3.1 derives it by scalar reduction and gives it only its mode flags (OAS 5158, 5164-5165),
+    // so the library's mode ECDH default makes it an ECDH key. Never ATT on a derived key (OAS 5138).
+    const derived = await client.keys.derive({ kid: p256Kid, label: keys.label(), type: 'SECP256R1', peer: { pubkey: peerPub } });
+    keys.track(derived);
+    const entry = await listed(derived);
+    const secret = await client.crypto.ecdh({ kid: derived, peer: { pubkey: peerPub }, ...output });
+    const again = await client.keys.derive({ kid: p256Kid, label: keys.label(), type: 'SECP256R1', peer: { pubkey: peerPub } }).then(
       (kid) => { keys.track(kid); return { kind: 'derived' as const, kid }; },
       (error: unknown) => ({ kind: 'error' as const, name: (error as Error).name, status: (error as { status?: number }).status }),
     );
-    const control = await client.keys.derive({ kid: p256Kid, label: keys.label(), type: 'CURVE25519', peer: { pubkey: peerPub } });
-    keys.track(control);
-    const entry = await listed(control);
-    log('derive SECP256R1 target without mode', refused);
-    log('derive CURVE25519 target from the same source', { type: entry?.type.raw });
-    expect(refused).toEqual({ kind: 'error', name: 'HemOperationFailedError', status: 406 });
-    expect(entry?.type.flags).toContain('ECDH');
+    log('derive SECP256R1 target without mode', { type: entry?.type.raw, secretBytes: secret.length, again });
+    expect(entry?.type.raw).toBe('PKEY,ECDH,SECP256R1');
+    expect(entry?.type.flags).toEqual(['PKEY', 'ECDH']);
+    expect(secret).toHaveLength(32);
+    expect(again).toEqual({ kind: 'error', name: 'HemDeviceStateError', status: 409 });
   }, 60_000);
 
   // verifies: REQ-KEY-001
