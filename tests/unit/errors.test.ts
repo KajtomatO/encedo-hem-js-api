@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as hem from '../../src/index.js';
+import { redact } from '../../src/api/core.js';
+import { copyError } from '../../src/errors.js';
 import { Transport } from '../../src/transport/transport.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 
@@ -12,11 +14,13 @@ const {
   HemDeviceStateError,
   HemError,
   HemForbiddenError,
+  HemNotFoundError,
   HemOperationFailedError,
   HemOriginRejectedError,
   HemPayloadTooLargeError,
   HemProtocolError,
   HemRelayError,
+  HemRemoteLockError,
   HemTimeoutError,
   HemTlsRequiredError,
   HemUnauthenticatedError,
@@ -46,12 +50,14 @@ const statusTable = [
   [400, HemBadRequestError, 'BAD_REQUEST'],
   [401, HemUnauthenticatedError, 'UNAUTHENTICATED'],
   [403, HemForbiddenError, 'FORBIDDEN'],
+  [404, HemNotFoundError, 'NOT_FOUND'],
   [406, HemOperationFailedError, 'OPERATION_FAILED'],
   [409, HemDeviceStateError, 'DEVICE_STATE'],
   [412, HemOriginRejectedError, 'ORIGIN_REJECTED'],
   [413, HemPayloadTooLargeError, 'PAYLOAD_TOO_LARGE'],
   [418, HemTlsRequiredError, 'TLS_REQUIRED'],
   [500, HemDeviceError, 'DEVICE_ERROR'],
+  [503, HemRemoteLockError, 'REMOTE_LOCK'],
 ] as const;
 
 describe('error classes', () => {
@@ -61,8 +67,10 @@ describe('error classes', () => {
       [HemBadRequestError, 'BAD_REQUEST'],
       [HemUnauthenticatedError, 'UNAUTHENTICATED'],
       [HemForbiddenError, 'FORBIDDEN'],
+      [HemNotFoundError, 'NOT_FOUND'],
       [HemOperationFailedError, 'OPERATION_FAILED'],
       [HemDeviceStateError, 'DEVICE_STATE'],
+      [HemRemoteLockError, 'REMOTE_LOCK'],
       [HemOriginRejectedError, 'ORIGIN_REJECTED'],
       [HemPayloadTooLargeError, 'PAYLOAD_TOO_LARGE'],
       [HemTlsRequiredError, 'TLS_REQUIRED'],
@@ -91,6 +99,33 @@ describe('error classes', () => {
       codes.add(code);
     }
     expect(codes.size).toBe(classes.length);
+  });
+
+  // verifies: REQ-API-002
+  it('make the not-found class a HemDeviceError and the remote-lock class a HemDeviceStateError, each with its own code', () => {
+    const notFound = new HemNotFoundError('gone', { status: 404, operation: 'keys.get' });
+    expect(notFound).toBeInstanceOf(HemDeviceError);
+    expect(notFound).not.toBeInstanceOf(HemDeviceStateError);
+    expect(notFound.code).toBe('NOT_FOUND');
+    expect(new HemDeviceError('x').code).toBe('DEVICE_ERROR');
+    const locked = new HemRemoteLockError('locked', { status: 503, operation: 'keys.list' });
+    expect(locked).toBeInstanceOf(HemDeviceStateError);
+    expect(locked).not.toBeInstanceOf(HemDeviceError);
+    expect(locked.code).toBe('REMOTE_LOCK');
+    expect(new HemDeviceStateError('x').code).toBe('DEVICE_STATE');
+    expect(JSON.parse(JSON.stringify(notFound))).toMatchObject({ name: 'HemNotFoundError', code: 'NOT_FOUND', status: 404 });
+    expect(JSON.parse(JSON.stringify(locked))).toMatchObject({ name: 'HemRemoteLockError', code: 'REMOTE_LOCK', status: 503 });
+  });
+
+  // verifies: REQ-API-002
+  it('keep their class and code when copied or redacted', () => {
+    for (const error of [new HemNotFoundError('gone', { status: 404, body: 'x' }), new HemRemoteLockError('locked', { status: 503, body: 'x' })]) {
+      for (const copy of [copyError(error, { operation: 'keys.get' }), redact(error) as hem.HemError]) {
+        expect(copy.constructor).toBe(error.constructor);
+        expect(copy.code).toBe(error.code);
+        expect(copy.status).toBe(error.status);
+      }
+    }
   });
 
   // verifies: REQ-API-002
@@ -124,10 +159,35 @@ describe('status mapping', () => {
   });
 
   // verifies: REQ-API-002
-  it.each([404, 410, 411, 402, 502, 503, 302])('maps unlisted HTTP %i to HemDeviceError with the raw status', async (status) => {
+  it.each([405, 410, 411, 414, 501, 402, 502, 504, 302])('maps unlisted HTTP %i to HemDeviceError with the raw status', async (status) => {
     const error = await mapReply({ status });
     expect(error.constructor).toBe(HemDeviceError);
+    expect(error.code).toBe('DEVICE_ERROR');
     expect(error.status).toBe(status);
+    // A redirect has a message of its own (it is never followed).
+    if (status !== 302) expect(error.message).toContain(`HTTP ${status} (unexpected status)`);
+  });
+
+  // verifies: REQ-API-002
+  it('maps a 404 to HemNotFoundError, still caught by an instanceof HemDeviceError check written for 0.2.1', async () => {
+    const error = await mapReply({ status: 404 });
+    expect(error).toBeInstanceOf(HemNotFoundError);
+    expect(error instanceof HemDeviceError && error.status === 404).toBe(true);
+    expect(error.message).toBe('test.op: HTTP 404 (not found)');
+  });
+
+  // verifies: REQ-API-002
+  it('maps a 503 to HemRemoteLockError, still caught by an instanceof HemDeviceStateError check', async () => {
+    const error = await mapReply({ status: 503 });
+    expect(error).toBeInstanceOf(HemRemoteLockError);
+    expect(error).toBeInstanceOf(HemDeviceStateError);
+    expect(error.message).toBe('test.op: HTTP 503 (device remotely locked)');
+  });
+
+  // verifies: REQ-API-002
+  it('names the narrowed 406 and the widened 409 in the message', async () => {
+    expect((await mapReply({ status: 406 })).message).toBe('test.op: HTTP 406 (operation failed)');
+    expect((await mapReply({ status: 409 })).message).toBe('test.op: HTTP 409 (device busy or in a conflicting state)');
   });
 });
 
@@ -170,6 +230,33 @@ describe('status mapping and the response body', () => {
     expect(error.status).toBe(413);
     expect(error.body).toBeUndefined();
     expect(error.bodyText).toBeUndefined();
+  });
+
+  // verifies: REQ-API-003, REQ-SYS-018
+  it('keeps the bare attestation tag of a 500 as the body (labelled JSON, not JSON)', async () => {
+    for (const tag of ['atecc_1', 'atecc_2', 'atecc_3', 'atecc_4', 'atecc_5']) {
+      const error = await mapReply({ status: 500, body: tag, headers: { 'content-type': 'application/json; charset=utf-8' } });
+      expect(error.constructor).toBe(HemDeviceError);
+      expect(error.body).toBe(tag);
+      expect(error.bodyText).toBe(tag);
+    }
+  });
+
+  // verifies: REQ-API-003
+  it('exposes the JSON bodies firmware 1.3.1 sends with a few error statuses, the class decided by the status alone', async () => {
+    const report = { reclaimable: 3, invalid: 1 };
+    const defrag = await mapReply({ status: 409, body: report });
+    expect(defrag).toBeInstanceOf(HemDeviceStateError);
+    expect(defrag.body).toEqual(report);
+    for (const [status, ErrorClass] of [
+      [400, HemBadRequestError],
+      [406, HemOperationFailedError],
+      [409, HemDeviceStateError],
+    ] as const) {
+      const error = await mapReply({ status, body: { updated: false } });
+      expect(error.constructor).toBe(ErrorClass);
+      expect(error.body).toEqual({ updated: false });
+    }
   });
 
   // verifies: REQ-NET-006

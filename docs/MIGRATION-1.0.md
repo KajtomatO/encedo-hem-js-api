@@ -90,27 +90,59 @@ and do not reproduce.
 
 ## Changed outcomes
 
-### A missing key, KID or log file is `HemNotFoundError` (404)
+### `HemErrorCode` has two new members
 
-**Planned (STEP-M4A-020).** Firmware 1.3.1 answers "object not found" with
+**Done (STEP-M4A-020).** The union `HemErrorCode` gains `'NOT_FOUND'` (the
+new `HemNotFoundError`) and `'REMOTE_LOCK'` (the new `HemRemoteLockError`),
+the two items below. Both classes are exported from the package root.
+
+*What to change:* a `switch` over `error.code` that the compiler checks for
+exhaustiveness needs the two cases; an unchecked `switch` falls into its
+`default` for them.
+
+### A missing key or KID is `HemNotFoundError` (404)
+
+**Done (STEP-M4A-020).** Firmware 1.3.1 answers "object not found" with
 404 (OAS 346, 434); 1.2.2 answered 406. 1.0.0 maps 404 to the new
 `HemNotFoundError` (code `NOT_FOUND`), which extends `HemDeviceError`. Under
 0.2.1 a missing key was `HemOperationFailedError` (code `OPERATION_FAILED`)
-and a 404 was `HemDeviceError` (code `DEVICE_ERROR`).
+and a 404 was `HemDeviceError` (code `DEVICE_ERROR`). Operations that exist
+only on mass-storage hardware still raise `HemUnsupportedError` for a 404,
+naming both readings where there are two — `logger.download` of an unknown
+file id, as in 0.2.1 — with the `HemNotFoundError` as its `cause`.
 
 *What to change:* test `instanceof HemNotFoundError` or `code === 'NOT_FOUND'`
 where you handled a missing key; a check on `OPERATION_FAILED` for that case
-no longer matches. An `instanceof HemDeviceError` check still catches it.
+no longer matches. An `instanceof HemDeviceError` check still catches it, but
+a check on `code === 'DEVICE_ERROR'` or on `error.constructor ===
+HemDeviceError` for a 404 does not.
 
 ### A remotely locked device is `HemRemoteLockError` (503)
 
-**Planned (STEP-M4A-020).** A soft-bricked device (FLS 0x80, check-in action
+**Done (STEP-M4A-020).** A soft-bricked device (FLS 0x80, check-in action
 `B`) answers every call except check-in with 503 (OAS 357). 1.0.0 maps it to
-the new `HemRemoteLockError`, which extends `HemDeviceStateError`; under
-0.2.1 a 503 was `HemDeviceError` with code `DEVICE_ERROR`.
+the new `HemRemoteLockError` (code `REMOTE_LOCK`), which extends
+`HemDeviceStateError`; under 0.2.1 a 503 was `HemDeviceError` with code
+`DEVICE_ERROR`.
 
 *What to change:* handle `HemRemoteLockError` where a 503 used to fall into
-`HemDeviceError`.
+`HemDeviceError`; only a power cycle lifts the lock. Note that an
+`instanceof HemDeviceStateError` check now catches it too.
+
+### "Already exists" and the open log file are `HemDeviceStateError` (409)
+
+**Done (STEP-M4A-020)** for the status mapping; the binding documentation of
+the key calls follows in STEP-M4A-100 and STEP-M4A-120. Firmware 1.3.1
+narrows 406 to "operation failed" (OAS 348) and reports every state conflict
+with 409 (OAS 349, 434-435): importing or deriving a key that already
+exists, and downloading the audit-log file of the current session
+(OAS 8329), were 406 on 1.2.2 and are 409 now. 0.2.1 raised
+`HemOperationFailedError` for them; 1.0.0 raises `HemDeviceStateError`,
+which also covers a busy device (OAS 157-166).
+
+*What to change:* catch `HemDeviceStateError` (code `DEVICE_STATE`) where you
+caught `HemOperationFailedError` for a duplicate key or for the current log
+file.
 
 ### Verify calls: a failed check is the device's `verified: false`
 
@@ -168,6 +200,19 @@ and `system.uploadFirmware` refuses an image of exactly 3 MiB with
 `HemValidationError` before sending.
 
 *What to change:* nothing for real firmware images, which are smaller.
+
+### Uploads on an EPA build: `HemUnsupportedError` for the device's 400
+
+**Done (STEP-M4A-020).** An EPA build (no mass storage) answers every upload
+with 400 after its generic name and size checks (OAS 107, 3485). Because
+`system.uploadFirmware` and `system.uploadDashboard` check the name and size
+before sending, a 400 then most likely means an EPA: both calls raise
+`HemUnsupportedError` (status 400) whose message names both readings, with
+the `HemBadRequestError` as its `cause`. On the development branch the
+400 was `HemBadRequestError`.
+
+*What to change:* treat `HemUnsupportedError` from an upload as "this device
+cannot be upgraded this way"; inspect `cause` if you need the raw 400.
 
 ### CSR fields as bytes
 

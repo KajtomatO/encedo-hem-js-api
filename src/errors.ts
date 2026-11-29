@@ -13,8 +13,10 @@ export type HemErrorCode =
   | 'BAD_REQUEST'
   | 'UNAUTHENTICATED'
   | 'FORBIDDEN'
+  | 'NOT_FOUND'
   | 'OPERATION_FAILED'
   | 'DEVICE_STATE'
+  | 'REMOTE_LOCK'
   | 'ORIGIN_REJECTED'
   | 'PAYLOAD_TOO_LARGE'
   | 'TLS_REQUIRED'
@@ -94,7 +96,16 @@ export class HemError extends Error {
   }
 }
 
-/** The device rejected the request as malformed (HTTP 400). @since M1 */
+/**
+ * The device rejected the request as malformed (HTTP 400): a body that is
+ * not JSON, a required field missing or of the wrong type, bad base64 or
+ * hex, a wrong decoded length, a value out of range or an invalid path
+ * argument (OAS 343). Firmware 1.3.1 reports a wrong JSON type of a known
+ * field as 400 (OAS 434-435). An EPA build answers every upload with 400;
+ * the upload calls raise {@link HemUnsupportedError} for it instead.
+ *
+ * @since M1
+ */
 export class HemBadRequestError extends HemError {
   override name = 'HemBadRequestError';
   constructor(message: string, options?: HemErrorOptions) {
@@ -110,7 +121,14 @@ export class HemUnauthenticatedError extends HemError {
   }
 }
 
-/** The token lacks the required scope or role, or the device clock is not set (HTTP 403). @since M1 */
+/**
+ * The request is not permitted (HTTP 403): the token lacks the required
+ * scope or role; an `/api/auth/*` endpoint that needs the clock was called
+ * while it is not set; or a feature is gated by the device policy, such as
+ * the raw ECDH secret without the `raw_ecdh_enabled` policy (OAS 345).
+ *
+ * @since M1
+ */
 export class HemForbiddenError extends HemError {
   override name = 'HemForbiddenError';
   constructor(message: string, options?: HemErrorOptions) {
@@ -118,7 +136,16 @@ export class HemForbiddenError extends HemError {
   }
 }
 
-/** The device refused or failed to perform the operation (HTTP 406). @since M1 */
+/**
+ * The device could not perform the operation (HTTP 406): a flash write of
+ * the configuration failed, a cryptographic operation failed (for example
+ * an RFC 3394 integrity check or a CBC padding check), an upload body ended
+ * early, or an `ext/token` verification failed (OAS 348). On firmware 1.3.1
+ * a missing key is {@link HemNotFoundError} (404) and a key that already
+ * exists is {@link HemDeviceStateError} (409), no longer 406 (OAS 434-435).
+ *
+ * @since M1
+ */
 export class HemOperationFailedError extends HemError {
   override name = 'HemOperationFailedError';
   constructor(message: string, options?: HemErrorOptions) {
@@ -126,7 +153,19 @@ export class HemOperationFailedError extends HemError {
   }
 }
 
-/** The device is busy or in a state that does not allow the operation (HTTP 409). @since M1 */
+/**
+ * The device's state conflicts with the request (HTTP 409): not
+ * initialised or already initialised; busy — while a software install runs
+ * or, on a PPA build, the disks are formatted after provisioning, every
+ * `/api/` endpoint except `GET /api/system/status` and
+ * `GET /api/system/version` answers 409 (OAS 157-166); the self-test
+ * failure state (FLS); a key that already exists; a read-only system
+ * record; or a key repository that is not ready or full (OAS 349). Retry a
+ * busy device later; the other meanings need a change of state first. A
+ * remotely locked device raises the subclass {@link HemRemoteLockError}.
+ *
+ * @since M1
+ */
 export class HemDeviceStateError extends HemError {
   override name = 'HemDeviceStateError';
   constructor(message: string, options?: HemErrorOptions) {
@@ -134,7 +173,15 @@ export class HemDeviceStateError extends HemError {
   }
 }
 
-/** The device rejected the request's `Origin` (HTTP 412). @since M1 */
+/**
+ * The device rejected the request's `Origin` (HTTP 412): it is not in the
+ * device's CORS allow-list (OAS 180-183). Firmware 1.3.1 sends no
+ * `Access-Control-Allow-Origin` with this reply, so a browser page on
+ * another origin cannot read it: there the call fails with
+ * {@link HemUnreachableError} instead, and other runtimes see this class.
+ *
+ * @since M1
+ */
 export class HemOriginRejectedError extends HemError {
   override name = 'HemOriginRejectedError';
   constructor(message: string, options?: HemErrorOptions) {
@@ -142,7 +189,15 @@ export class HemOriginRejectedError extends HemError {
   }
 }
 
-/** The request body exceeded the device's limit (HTTP 413). @since M1 */
+/**
+ * The request exceeded a device size limit (HTTP 413): a JSON body over
+ * 7300 bytes, an upload without a file name or over 16 MiB, or a firmware
+ * image of 3 MiB or more (OAS 107-108, 352). The library checks these
+ * limits before sending, so this normally comes only from a device whose
+ * limits differ.
+ *
+ * @since M1
+ */
 export class HemPayloadTooLargeError extends HemError {
   override name = 'HemPayloadTooLargeError';
   constructor(message: string, options?: HemErrorOptions) {
@@ -152,7 +207,10 @@ export class HemPayloadTooLargeError extends HemError {
 
 /**
  * The operation needs HTTPS (HTTP 418), or a key-management or crypto call
- * was attempted over plain HTTP and refused before sending.
+ * was attempted over plain HTTP and refused before sending. Firmware 1.3.1
+ * answers 418 for every `/api/keymgmt/*` and `/api/crypto/*` endpoint, and
+ * for the key attestation, over plain HTTP (OAS 289-296, 354); the library
+ * refuses these calls on an `http:` client without sending them.
  *
  * @since M1
  */
@@ -163,12 +221,55 @@ export class HemTlsRequiredError extends HemError {
   }
 }
 
-/** The device reported an internal error (HTTP 500) or answered with any other unexpected status. @since M1 */
+/**
+ * The device reported an internal error (HTTP 500: memory allocation, JWT or
+ * JSON building, secure element or repository write, OAS 355) or answered
+ * with any other status the library has no class for, the raw `status` kept:
+ * among them 405 (method), 411 (no `Content-Length`), 414 (URI over 1024
+ * characters) and 501 (`Transfer-Encoding` sent) (OAS 347, 350, 353, 356).
+ * A device 404 raises the subclass {@link HemNotFoundError}.
+ *
+ * @since M1
+ */
 export class HemDeviceError extends HemError {
   override name = 'HemDeviceError';
   constructor(message: string, options?: HemErrorOptions) {
     super('DEVICE_ERROR', message, options);
   }
+}
+
+/**
+ * The device has no such object or path (HTTP 404): a key, KID or log file
+ * that does not exist, or a path the device does not serve (OAS 346,
+ * 434-435). Code `NOT_FOUND`. It extends {@link HemDeviceError}, so an
+ * `instanceof HemDeviceError` check written for 0.2.1, where a 404 was a
+ * plain `HemDeviceError`, still catches it. Operations that exist only on
+ * a PPA (mass-storage) build turn a 404 into {@link HemUnsupportedError}
+ * instead, with this error as its `cause`.
+ *
+ * @since M4
+ */
+export class HemNotFoundError extends HemDeviceError {
+  override name = 'HemNotFoundError';
+  override readonly code: HemErrorCode = 'NOT_FOUND';
+}
+
+/**
+ * The device is remotely locked (HTTP 503): after a check-in whose backend
+ * reply carried the soft-brick action `B`, the device closes its listeners
+ * until the next power-up and refuses every request other than
+ * `/api/system/checkin` on a connection still open (OAS 357, 1927-1932).
+ * Code `REMOTE_LOCK`. It extends {@link HemDeviceStateError}. A power cycle
+ * is needed; a later check-in with the lock action `L` replaces the 503 with
+ * the 409 of the self-test failure state. The defragmentation calls also
+ * answer 503 when the device cannot allocate its work buffers; those calls
+ * document how they report it.
+ *
+ * @since M4
+ */
+export class HemRemoteLockError extends HemDeviceStateError {
+  override name = 'HemRemoteLockError';
+  override readonly code: HemErrorCode = 'REMOTE_LOCK';
 }
 
 /** The call's time limit elapsed before the device answered. @since M1 */
@@ -290,17 +391,22 @@ export function copyError(error: HemError, overrides: HemErrorOptions, message: 
   return new ErrorClass(message, options);
 }
 
-// Status meanings: the status table of the contract, OAS 334-358.
+// Status meanings: the status table of the contract, OAS 334-358, after the
+// 1.3.1 clean-up "not found -> 404, device state -> 409, wrong JSON type of a
+// known field -> 400" (OAS 434-435). Every status not listed (405, 411, 414,
+// 501, …) is HemDeviceError with the raw status.
 const statusClasses: ReadonlyMap<number, readonly [StatusErrorClass, string]> = new Map([
   [400, [HemBadRequestError, 'bad request']],
   [401, [HemUnauthenticatedError, 'unauthenticated']],
   [403, [HemForbiddenError, 'forbidden']],
-  [406, [HemOperationFailedError, 'operation refused or failed']],
-  [409, [HemDeviceStateError, 'device busy or in the wrong state']],
+  [404, [HemNotFoundError, 'not found']],
+  [406, [HemOperationFailedError, 'operation failed']],
+  [409, [HemDeviceStateError, 'device busy or in a conflicting state']],
   [412, [HemOriginRejectedError, 'origin rejected']],
   [413, [HemPayloadTooLargeError, 'payload too large']],
   [418, [HemTlsRequiredError, 'TLS required']],
   [500, [HemDeviceError, 'device error']],
+  [503, [HemRemoteLockError, 'device remotely locked']],
 ]);
 
 /**

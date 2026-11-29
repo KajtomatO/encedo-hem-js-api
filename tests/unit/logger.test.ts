@@ -1,6 +1,6 @@
 // Audit log (M2): verification key, paged listing, verbatim download, and the mass-storage-only error mapping.
 import { describe, expect, it } from 'vitest';
-import { HemDeviceError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError } from '../../src/index.js';
+import { HemDeviceError, HemDeviceStateError, HemProtocolError, HemUnsupportedError, HemValidationError } from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
 
 const bytes = (length: number, fill = 0x41): Uint8Array => new Uint8Array(length).fill(fill);
@@ -127,9 +127,9 @@ describe('logger.download', () => {
   });
 
   // verifies: REQ-SYS-011
-  it('raises HemOperationFailedError for 406 (file currently being written)', async () => {
-    const fake = loginDevice().on('GET', '/api/logger/0000a1b2', { status: 406 });
-    await expect(loggedInClient(fake).logger.download('0000a1b2')).rejects.toThrow(HemOperationFailedError);
+  it('raises HemDeviceStateError for 409 (the file of the current session, open for writing; OAS 8329)', async () => {
+    const fake = loginDevice().on('GET', '/api/logger/0000a1b2', { status: 409 });
+    await expect(loggedInClient(fake).logger.download('0000a1b2')).rejects.toThrow(HemDeviceStateError);
   });
 
   // verifies: REQ-API-011

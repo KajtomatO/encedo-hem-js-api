@@ -42,9 +42,10 @@ export interface OperationSpec {
    */
   readonly sensitive?: boolean;
   /**
-   * Exists only on hardware with mass storage ("MSC build" in the
-   * reference); other builds answer 404, which becomes `HemUnsupportedError`.
-   * The public method's TSDoc says so.
+   * Exists only on a PPA build, the one with mass storage (OAS 26-35); an
+   * EPA answers such a route with 404 (OAS 78, 346), which becomes
+   * `HemUnsupportedError`, and an upload with 400 (OAS 107, see
+   * {@link unsupportedUpload}). The public method's TSDoc says so.
    */
   readonly mscOnly?: boolean;
   /**
@@ -189,13 +190,33 @@ export async function invoke(context: BindingContext, spec: OperationSpec, invoc
 /**
  * A 404 from an operation that exists only on mass-storage hardware means
  * the device does not provide it (REQ-API-011); `alsoMeans` names any other
- * reading of the 404 for this operation.
+ * reading of the 404 for this operation. On firmware 1.3.1 the 404 arrives
+ * as `HemNotFoundError` (OAS 346), which becomes the `cause`.
  */
 // implements: REQ-API-011
 export function unsupportedOn404(spec: OperationSpec, error: unknown, alsoMeans?: string): unknown {
   if (!spec.mscOnly || !(error instanceof HemError) || error.status !== 404) return error;
+  // A binding that names a second reading converts again what invokeRaw already converted: keep the device's error as the cause.
+  const cause = error instanceof HemUnsupportedError && error.cause instanceof HemError ? error.cause : error;
   const reason = alsoMeans === undefined ? 'this operation needs mass-storage hardware' : `either this operation needs mass-storage hardware, or ${alsoMeans}`;
-  return new HemUnsupportedError(`${spec.name}: the device answered 404 — ${reason}`, { status: 404, operation: spec.name, cause: error });
+  return new HemUnsupportedError(`${spec.name}: the device answered 404 — ${reason}`, { status: 404, operation: spec.name, cause });
+}
+
+/**
+ * A 400 from an upload of a mass-storage-only operation, after the library
+ * has checked the file name and size itself: an EPA build answers every
+ * upload with 400 once the generic name and size checks have passed
+ * (OAS 107, 3485), so the most likely reading is that the device has no
+ * mass storage. The error names both readings; the `HemBadRequestError` is
+ * its `cause`.
+ */
+// implements: REQ-API-011
+export function unsupportedUpload(spec: OperationSpec, error: unknown): unknown {
+  if (!spec.mscOnly || !(error instanceof HemError) || error.status !== 400) return error;
+  return new HemUnsupportedError(
+    `${spec.name}: the device answered 400 — either it is a build without mass storage (EPA), which refuses every upload, or it refused the request as malformed`,
+    { status: 400, operation: spec.name, cause: error },
+  );
 }
 
 /**

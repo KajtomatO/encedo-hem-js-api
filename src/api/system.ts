@@ -14,6 +14,7 @@ import { guardRelay, isString } from '../relay/http.js';
 import { type BodySource, type CallOptions, MAX_TIMER_MS, bodyBytes } from '../transport/transport.js';
 import {
   type BindingContext,
+  type Invocation,
   type OperationSpec,
   type ResponseObject,
   type RestartResult,
@@ -22,6 +23,7 @@ import {
   invokeRestart,
   optional,
   unsupportedOn404,
+  unsupportedUpload,
   readBase64,
   readBoolean,
   readHex,
@@ -942,9 +944,14 @@ export interface SystemApi {
    *
    * Device call: `GET /api/system/config/attestation`.
    *
-   * @throws HemDeviceError (500) on a secure-element access failure; the
-   *   device may put a short diagnostic (`atecc_1`…`atecc_4`) in the body,
-   *   available as `bodyText`.
+   * @throws HemDeviceStateError (409) while a software install runs or the
+   *   disks are being formatted, in the self-test failure state, and on an
+   *   EPA without an attestation key (OAS 2596-2597, 2660-2667).
+   * @throws HemDeviceError (500) on an allocation, encoding or secure-element
+   *   failure; for a secure-element step the body is a bare tag that is not
+   *   JSON — `atecc_1` certificate read, `atecc_2` CSR generation, `atecc_3`
+   *   public key read, `atecc_4` JSON printing, `atecc_5` `genuine` signing
+   *   (OAS 2670-2685) — available as `body` and `bodyText`.
    * @remarks Token scope: `system:config` (any scope is accepted). Introduced in M3.
    */
   attestation(options?: CallOptions): Promise<AttestationMaterial>;
@@ -969,20 +976,32 @@ export interface SystemApi {
    * Upload a firmware image to the device's staging area, as bytes, a
    * `Blob` or a stream of bytes. The body is the raw image with
    * `Content-Type: application/octet-stream` and `Content-Disposition:
-   * attachment; filename="firmware.bin"` (or `firmware.hex`). An image
-   * larger than 3 MiB, or another file name, is refused before sending,
-   * because the device then closes the connection without answering. A
+   * attachment; filename="firmware.bin"` (or `firmware.hex`). An empty
+   * image, an image of 3 MiB or more (`MAX_FIRMWARE_BYTES` is the largest
+   * accepted size) or another file name is refused before sending; the
+   * device would answer 400 or 413 (OAS 107-108, 3493-3501). A
    * `Blob` or a stream is read to the end before the request goes out: the
    * device needs a `Content-Length` and a browser's `fetch` cannot stream a
    * request body to it, so no runtime sends it unbuffered. Exists only on
-   * mass-storage hardware (`HemUnsupportedError` elsewhere); on a
-   * factory-fresh device the call is sent without a token. Nothing is
-   * verified or installed by this call: continue with
+   * mass-storage hardware (a PPA build): an EPA answers every upload with
+   * 400 after its generic name and size checks (OAS 107, 3485), which this
+   * call raises as `HemUnsupportedError`. On a factory-fresh device the call
+   * is sent without a token. Once the device's busy check has passed it
+   * forgets a previously checked image, even when this upload then fails
+   * (OAS 3493-3508). The device allows the body 15 s plus 1 s per 32 KB of
+   * image (about 110 s for 3 MiB), otherwise 406 (OAS 3513-3514). Nothing
+   * is verified or installed by this call: continue with
    * {@link SystemApi.checkFirmware}.
    *
    * Device call: `POST /api/system/upgrade/upload_fw`.
    *
-   * @throws HemOperationFailedError (406) when the body ended early.
+   * @throws HemUnsupportedError (400) on an EPA build, which has no mass
+   *   storage, or when the device refused the request as malformed; the
+   *   message names both, the `HemBadRequestError` is the `cause`.
+   * @throws HemDeviceStateError (409) while a firmware check runs, a software
+   *   install is in progress or the disks are being formatted.
+   * @throws HemOperationFailedError (406) when the body ended early or did not
+   *   arrive within the device's deadline.
    * @throws HemPayloadTooLargeError (413) when the device refused the size.
    * @remarks Token scope: `system:upgrade`. Introduced in M3.
    */
@@ -994,11 +1013,17 @@ export interface SystemApi {
    * mechanics as {@link SystemApi.uploadFirmware}, with the file name
    * `webroot.tar` and a limit of 16 MiB. Validation happens later, in
    * {@link SystemApi.checkDashboard}. Exists only on mass-storage hardware
-   * (`HemUnsupportedError` elsewhere); on a factory-fresh device the call
-   * is sent without a token.
+   * (a PPA build): an EPA answers every upload with 400 (OAS 107, 3485),
+   * raised as `HemUnsupportedError`. On a factory-fresh device the call is
+   * sent without a token.
    *
    * Device call: `POST /api/system/upgrade/upload_ui`.
    *
+   * @throws HemUnsupportedError (400) on an EPA build, which has no mass
+   *   storage, or when the device refused the request as malformed; the
+   *   message names both, the `HemBadRequestError` is the `cause`.
+   * @throws HemDeviceStateError (409) while a software install is in progress
+   *   or the disks are being formatted.
    * @throws HemOperationFailedError (406) when the body ended early.
    * @throws HemPayloadTooLargeError (413) when the device refused the size.
    * @remarks Token scope: `system:upgrade`. Introduced in M3.
@@ -1018,7 +1043,7 @@ export interface SystemApi {
    *
    * Device call: `GET /api/system/upgrade/check_fw`, repeated.
    *
-   * @throws HemUnsupportedError (404) when no image is staged — or the hardware has no mass storage; the two cannot be told apart.
+   * @throws HemUnsupportedError (404) when no image is staged (nothing uploaded, or the last upload failed, OAS 3175-3188) — or the hardware has no mass storage; the two cannot be told apart.
    * @remarks Token scope: `system:upgrade`. Introduced in M3.
    */
   checkFirmware(options?: UpgradeCheckOptions): Promise<UpgradeCheckResult>;
@@ -1349,7 +1374,7 @@ export class SystemApiImpl implements SystemApi {
     // Refused before sending: the device answers 413 for an image of 3 MiB or more (OAS 108).
     if (rawBody.byteLength > MAX_FIRMWARE_BYTES) invalid('image', `must be at most ${MAX_FIRMWARE_BYTES} bytes`);
     if (rawBody.byteLength === 0) invalid('image', 'must not be empty');
-    await invoke(this.#context, SYSTEM_UPLOAD_FIRMWARE, { rawBody, contentDisposition: `attachment; filename="${filename}"` }, options);
+    await this.#upload(SYSTEM_UPLOAD_FIRMWARE, { rawBody, contentDisposition: `attachment; filename="${filename}"` }, options);
   }
 
   // implements: REQ-SYS-023
@@ -1357,12 +1382,23 @@ export class SystemApiImpl implements SystemApi {
     const rawBody = await bodyBytes(archive, 'archive');
     if (rawBody.byteLength > MAX_DASHBOARD_BYTES) invalid('archive', `must be at most ${MAX_DASHBOARD_BYTES} bytes`);
     if (rawBody.byteLength === 0) invalid('archive', 'must not be empty');
-    await invoke(this.#context, SYSTEM_UPLOAD_DASHBOARD, { rawBody, contentDisposition: 'attachment; filename="webroot.tar"' }, options);
+    await this.#upload(SYSTEM_UPLOAD_DASHBOARD, { rawBody, contentDisposition: 'attachment; filename="webroot.tar"' }, options);
+  }
+
+  /** Send an upload whose name and size were checked; a 400 then most likely means an EPA build (OAS 107, 3485). */
+  // implements: REQ-API-011, REQ-SYS-020, REQ-SYS-023
+  async #upload(spec: OperationSpec, invocation: Invocation, options: CallOptions | undefined): Promise<void> {
+    try {
+      await invoke(this.#context, spec, invocation, options);
+    } catch (error) {
+      throw unsupportedUpload(spec, error);
+    }
   }
 
   // implements: REQ-SYS-021
   checkFirmware(options?: UpgradeCheckOptions): Promise<UpgradeCheckResult> {
-    return this.#pollVerification(SYSTEM_CHECK_FIRMWARE, options, 'no firmware image is staged (upload one first)');
+    // 404 on a PPA: firmware state 0 — nothing uploaded, or the last upload failed or was refused (OAS 3175-3188, 3206).
+    return this.#pollVerification(SYSTEM_CHECK_FIRMWARE, options, 'no firmware image is staged (nothing uploaded, or the last upload failed)');
   }
 
   // implements: REQ-SYS-024

@@ -128,8 +128,10 @@ export interface LoggerApi {
    * view; no line is parsed, because the integrity chain is computed over
    * the exact bytes. Needs mass-storage hardware: the device answers 404
    * both on hardware without mass storage and for an unknown file id, so
-   * `HemUnsupportedError` names both causes. The file currently being
-   * written cannot be read (406, `HemOperationFailedError`).
+   * `HemUnsupportedError` names both causes (OAS 8328). The file of the
+   * current session is open for writing and cannot be read: 409,
+   * `HemDeviceStateError`, as for a device that is not initialised or busy
+   * (OAS 8329; firmware 1.2.2 answered 406).
    *
    * Device call: `GET /api/logger/{file}`.
    *

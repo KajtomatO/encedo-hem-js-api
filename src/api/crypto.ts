@@ -652,7 +652,9 @@ export interface CryptoApi {
   /**
    * Wrap key material with a stored AES key (RFC 3394 key wrap). The input
    * must be 16 to 2048 bytes and a multiple of 8; the result is 8 bytes
-   * longer.
+   * longer. An unknown key raises `HemNotFoundError` (404, OAS 6398-6400);
+   * a failed wrap or key derivation `HemOperationFailedError` (406,
+   * OAS 6401-6407).
    *
    * Agreed-key mode (M2): with `peer`, `kid` is a stored ECDH private key
    * and the key-encryption key is derived on the device by HKDF-SHA256 from
@@ -668,8 +670,10 @@ export interface CryptoApi {
   /**
    * Unwrap key material wrapped by {@link CryptoApi.wrap} (RFC 3394). The
    * input must be a multiple of 8 bytes; the result is 8 bytes shorter. A
-   * failed integrity check or a wrong key raises `HemOperationFailedError`
-   * (406). The agreed-key mode (`peer`, `ctx`) is as for {@link CryptoApi.wrap}.
+   * failed integrity check — wrong key, `alg`, `iv` or derivation inputs, or
+   * altered data — raises `HemOperationFailedError` (406, OAS 6541-6547); an
+   * unknown key `HemNotFoundError` (404, OAS 6538-6540). The agreed-key mode
+   * (`peer`, `ctx`) is as for {@link CryptoApi.wrap}.
    *
    * Device call: `POST /api/crypto/cipher/unwrap`. HTTPS only.
    *

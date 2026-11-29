@@ -270,7 +270,7 @@ HemError.name	name:string
 HemError.operation	readonly operation:string|undefined
 HemError.status	readonly status:number|undefined
 HemError.toJSON	toJSON():Record<string,unknown>
-HemErrorCode	export type HemErrorCode='BAD_REQUEST'|'UNAUTHENTICATED'|'FORBIDDEN'|'OPERATION_FAILED'|'DEVICE_STATE'|'ORIGIN_REJECTED'|'PAYLOAD_TOO_LARGE'|'TLS_REQUIRED'|'DEVICE_ERROR'|'TIMEOUT'|'UNREACHABLE'|'ABORTED'|'VALIDATION'|'PROTOCOL'|'UNSUPPORTED'|'APPROVAL_REJECTED'|'APPROVAL_TIMEOUT'|'RELAY'
+HemErrorCode	export type HemErrorCode='BAD_REQUEST'|'UNAUTHENTICATED'|'FORBIDDEN'|'NOT_FOUND'|'OPERATION_FAILED'|'DEVICE_STATE'|'REMOTE_LOCK'|'ORIGIN_REJECTED'|'PAYLOAD_TOO_LARGE'|'TLS_REQUIRED'|'DEVICE_ERROR'|'TIMEOUT'|'UNREACHABLE'|'ABORTED'|'VALIDATION'|'PROTOCOL'|'UNSUPPORTED'|'APPROVAL_REJECTED'|'APPROVAL_TIMEOUT'|'RELAY'
 HemErrorOptions	export interface HemErrorOptions
 HemErrorOptions.body	body?:unknown
 HemErrorOptions.bodyText	bodyText?:string
@@ -281,6 +281,9 @@ HemErrorOptions.status	status?:number
 HemForbiddenError	export declare class HemForbiddenError extends HemError
 HemForbiddenError.constructor	constructor(message:string,options?:HemErrorOptions)
 HemForbiddenError.name	name:string
+HemNotFoundError	export declare class HemNotFoundError extends HemDeviceError
+HemNotFoundError.code	readonly code:HemErrorCode
+HemNotFoundError.name	name:string
 HemOperationFailedError	export declare class HemOperationFailedError extends HemError
 HemOperationFailedError.constructor	constructor(message:string,options?:HemErrorOptions)
 HemOperationFailedError.name	name:string
@@ -296,6 +299,9 @@ HemProtocolError.name	name:string
 HemRelayError	export declare class HemRelayError extends HemError
 HemRelayError.constructor	constructor(message:string,options?:HemErrorOptions)
 HemRelayError.name	name:string
+HemRemoteLockError	export declare class HemRemoteLockError extends HemDeviceStateError
+HemRemoteLockError.code	readonly code:HemErrorCode
+HemRemoteLockError.name	name:string
 HemTimeoutError	export declare class HemTimeoutError extends HemError
 HemTimeoutError.constructor	constructor(message:string,options?:HemErrorOptions)
 HemTimeoutError.name	name:string
