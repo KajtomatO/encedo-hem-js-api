@@ -150,6 +150,12 @@ is the vehicle, not a source — D16):
   HMAC verify with an asymmetric KID (reference `verified: false`, [OAS]
   5491-5494, or 404 on the simulator) as a difference-log row; mark the
   P-256 DER-signature test `todo` for STEP-M4A-140.
+- **Handed over by STEP-M4A-040** (no live test of its own): the baseline
+  run shows that the local refusals added there (strict base64 of the
+  approval `epk` and the TLS bundle `key`, label 64 / description 128,
+  empty optional binaries, UTF-8 byte limits, 128 JSON tokens / depth 8)
+  never raise `HemValidationError` on valid traffic, and that the live
+  suite has no 400 caused by base64 form (REQ-API-018 box 4).
 - What stays for M4B: the physical unit's policy, the real phone, power
   cycles, drift, load (REQ-TEST-009, REQ-TEST-016 open rows). Size L.
 
