@@ -15,10 +15,24 @@ export type CheckinRunner = (options: CallOptions) => Promise<unknown>;
 export const DRIFT_TOLERANCE_SECONDS = 60;
 
 /**
+ * Below this a challenge `exp` is not a clock reading: with `trusted_ts`
+ * off and the RTC not set the device clock is its uptime, so the challenge
+ * `exp` is uptime + 60 (OAS 9387-9389); it is also the contract's own lower
+ * bound for a login `iat` that sets the clock (OAS 741-742), and the floor
+ * https://github.com/KajtomatO/encedo-hem-c-api uses for the same rule.
+ */
+export const EPOCH_FLOOR_SECONDS = 1_631_050_000;
+
+/**
  * Whether a challenge's `exp` (device time + 60 s) shows that the device
  * clock differs from local time by more than {@link DRIFT_TOLERANCE_SECONDS}.
+ * An `exp` below {@link EPOCH_FLOOR_SECONDS} is an uptime value and never
+ * evidence: such a device accepts every epoch `exp`, so its 401 is a wrong
+ * passphrase.
  */
+// implements: REQ-AUTH-009
 export function showsDrift(challengeExp: number, localNowMs: number): boolean {
+  if (challengeExp < EPOCH_FLOOR_SECONDS) return false;
   const deviceNow = challengeExp - 60;
   return Math.abs(deviceNow - localNowMs / 1000) > DRIFT_TOLERANCE_SECONDS;
 }

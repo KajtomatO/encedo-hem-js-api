@@ -77,7 +77,7 @@ describe('mobile login mode', () => {
     const session = await mobileClient(fake, relay).auth.login('keymgmt:list');
 
     expect(relay.scopes).toEqual(['keymgmt:list']);
-    expect(session).toEqual({ scope: 'keymgmt:list', role: { kind: 'app', id: 'YXBwLWlk' }, expiresAt: NOW_S + 900 });
+    expect(session).toEqual({ scope: 'keymgmt:list', scopes: ['keymgmt:list'], role: { kind: 'app', id: 'YXBwLWlk' }, expiresAt: NOW_S + 900 });
   });
 
   // verifies: REQ-AUTH-019

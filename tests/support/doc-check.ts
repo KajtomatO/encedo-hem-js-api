@@ -22,10 +22,36 @@ export function documentedMethods(declarations: string): DocumentedMethod[] {
   return found;
 }
 
-/** Problems with one method's documentation: missing scope, missing milestone, or (when `mscOnly`) no mass-storage note. */
+// The scope line (REQ-API-007): "none", "any valid token", or backticked values — the values one token
+// needs joined by " and ", path variants separated by ", " with " for `<variant>`" — then an optional
+// parenthetical note and the full stop. No other wording takes the place of a scope.
+const CODE = '`[^`]+`';
+const SET = `${CODE}(?: and ${CODE})*`;
+const ALTERNATIVE = `${SET}(?: for ${CODE})?`;
+const SCOPE_EXPRESSION = `(?:none|any valid token|${ALTERNATIVE}(?:, ${ALTERNATIVE})*)`;
+const SCOPE_LINE = new RegExp(`Token scope: ${SCOPE_EXPRESSION}(?: \\([^)]*\\))?\\.(?:\\s|$)`);
+
+/** A doc block as one line of text: the comment markers and line breaks removed. */
+export function docText(doc: string): string {
+  return doc
+    .replace(/^\s*\/\*\*\s?/, '')
+    .replace(/\s*\*\/\s*$/, '')
+    .replace(/\n\s*\*\s?/g, ' ');
+}
+
+/** The `Token scope:` wording of an operation description: "none", "any valid token", or each value backticked, joined by " and ". */
+export function scopeWording(scope: string | readonly string[] | null): string {
+  if (scope === null) return 'Token scope: none';
+  if (scope === 'any') return 'Token scope: any valid token';
+  const values = typeof scope === 'string' ? [scope] : scope;
+  return values.map((value) => `\`${value.replace(/\{(\w+)\}/g, '<$1>')}\``).join(' and ');
+}
+
+/** Problems with one method's documentation: missing or free-text scope, missing milestone, or (when `mscOnly`) no mass-storage note. */
 export function docProblems(doc: string, { mscOnly = false }: { mscOnly?: boolean } = {}): string[] {
   const problems: string[] = [];
   if (!/Token scope: [^.\n]+/.test(doc)) problems.push('no token scope');
+  else if (!SCOPE_LINE.test(docText(doc))) problems.push('token scope not in an accepted wording');
   if (!/Introduced in M\d+\./.test(doc)) problems.push('no milestone');
   if (mscOnly && !/mass-storage hardware/.test(doc)) problems.push('no mass-storage hardware note');
   return problems;

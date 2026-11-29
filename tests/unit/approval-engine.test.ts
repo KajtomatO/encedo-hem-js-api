@@ -121,7 +121,7 @@ describe('outcomes', () => {
     const relay = new MemoryRelay([{ status: 'pending' }, { status: 'approved', authreply: 'reply.jws' }]);
     const client = newClient(fake, relay);
     const session = await client.auth.approve('keymgmt:list', {}, { intervalMs: 1 });
-    expect(session).toEqual({ scope: 'keymgmt:list', role: { kind: 'app', id: 'YXBw' }, expiresAt: NOW_S + 900 });
+    expect(session).toEqual({ scope: 'keymgmt:list', scopes: ['keymgmt:list'], role: { kind: 'app', id: 'YXBw' }, expiresAt: NOW_S + 900 });
     expect(fake.requestsTo('POST', '/api/auth/ext/token')[0]?.json()).toEqual({ authreply: 'reply.jws' });
     await invoke(contextOf(client), op, {});
     expect(fake.last.headers['authorization']).toBe(`Bearer ${TOKEN}`);
@@ -148,7 +148,7 @@ describe('outcomes', () => {
     const client = newClient(fake, relay);
     const pending = await client.auth.beginApproval('keymgmt:list');
     expect(await client.auth.pollApproval(pending)).toEqual({ status: 'pending' });
-    expect(await client.auth.pollApproval(pending)).toEqual({ status: 'approved', session: { scope: 'keymgmt:list', role: { kind: 'app', id: 'YXBw' }, expiresAt: NOW_S + 900 } });
+    expect(await client.auth.pollApproval(pending)).toEqual({ status: 'approved', session: { scope: 'keymgmt:list', scopes: ['keymgmt:list'], role: { kind: 'app', id: 'YXBw' }, expiresAt: NOW_S + 900 } });
     await invoke(contextOf(client), op, {});
     expect(fake.last.headers['authorization']).toBe(`Bearer ${TOKEN}`);
   });

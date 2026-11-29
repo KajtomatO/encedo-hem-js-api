@@ -73,6 +73,7 @@ export { STORAGE_MODES } from './api/auth-api.js';
 export { EncedoApprovalRelay, ENCEDO_NOTIFY_URL } from './relay/approval.js';
 export type { ApprovalCheck, ApprovalRelay, ApprovalSubmission, EncedoApprovalRelayOptions } from './relay/approval.js';
 export type { Role, SessionInfo } from './auth/session.js';
+export type { Scope } from './auth/scope.js';
 export type { Clock } from './auth/login.js';
 export type { ApprovalDetails, ApprovalPoll, PendingApproval, WaitOptions } from './auth/approval.js';
 export type { PairOptions, PairingOutcome, PairingWaitOptions, PendingPairing } from './auth/pairing.js';

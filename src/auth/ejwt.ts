@@ -42,8 +42,11 @@ export interface ProofClaims {
   readonly exp: number;
   /** Issue time, Unix seconds. */
   readonly iat: number;
-  /** Requested token scope. */
-  readonly scope: string;
+  /**
+   * Requested token scope: a string for one value, an array for a scope set
+   * (firmware 1.3.1, OAS 9209-9226); the claim keeps the type given.
+   */
+  readonly scope: string | readonly string[];
 }
 
 /**
@@ -70,9 +73,11 @@ function requireInteger(value: number, name: string): void {
 /**
  * Build the login proof: `<header>.<claims>.<tag>`, each base64url without
  * padding. Claims are compact JSON in the order jti, aud, exp, iat, iss,
- * scope; the tag is HMAC-SHA256 keyed with X25519(private key, spk).
+ * scope; the tag is HMAC-SHA256 keyed with X25519(private key, spk). A
+ * one-value scope is the JSON string of REQ-AUTH-002's vector; a set is a
+ * JSON array of its values in the order given.
  */
-// implements: REQ-AUTH-002
+// implements: REQ-AUTH-002, REQ-AUTH-029
 export async function buildLoginProof(key: LoginKey, claims: ProofClaims): Promise<string> {
   requireInteger(claims.exp, 'exp');
   requireInteger(claims.iat, 'iat');

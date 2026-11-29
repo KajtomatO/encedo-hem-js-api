@@ -17,8 +17,8 @@ describe('auth.login', () => {
     const session = await loggedInClient(fake).auth.login('keymgmt:list');
 
     expect(loginScopes(fake)).toEqual(['keymgmt:list']);
-    expect(session).toEqual({ scope: 'keymgmt:list', role: { kind: 'user' }, expiresAt: requestedExp(fake) });
-    expect(Object.keys(session).sort()).toEqual(['expiresAt', 'role', 'scope']);
+    expect(session).toEqual({ scope: 'keymgmt:list', scopes: ['keymgmt:list'], role: { kind: 'user' }, expiresAt: requestedExp(fake) });
+    expect(Object.keys(session).sort()).toEqual(['expiresAt', 'role', 'scope', 'scopes']);
   });
 
   // verifies: REQ-AUTH-027

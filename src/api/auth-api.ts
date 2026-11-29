@@ -12,9 +12,10 @@ import type { Clock } from '../auth/login.js';
 import type { ClockRecovery } from '../auth/recovery.js';
 import type { ApprovalRelay } from '../relay/approval.js';
 import type { Role, Session, SessionInfo } from '../auth/session.js';
+import { type Scope, asRequested, checkScope, describeScope, scopeClaim } from '../auth/scope.js';
 import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
 import { validateBase64, validateText } from '../codec/validate.js';
-import { HemDeviceError, HemDeviceStateError, HemError, HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
+import { HemBadRequestError, HemDeviceError, HemDeviceStateError, HemError, HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { AUTH_EXT_INIT, AUTH_EXT_MAC, AUTH_EXT_REQUEST, AUTH_EXT_VALIDATE, AUTH_INIT, AUTH_INIT_CHALLENGE, AUTH_USERKEY_ROTATE, redeemReply } from './auth.js';
 import { buildInitProof, deriveLoginKey } from '../auth/ejwt.js';
@@ -298,8 +299,8 @@ const MAX_REQUEST_NOTE_BYTES = 128;
 export interface ApprovalRequestParams {
   /** Key provided by the approval relay: canonical padded standard base64 of 32 bytes (forwarded as given, so a URL-safe or unpadded form is refused). */
   epk: string;
-  /** Scope to ask the paired apps to approve, at most 1023 characters. */
-  scope: string;
+  /** Scope to ask the paired apps to approve: a value or a set of 1 to 8 values, see {@link Scope}. */
+  scope: Scope;
   /** Context copied into the request, 1 to 64 bytes as UTF-8. */
   ctx?: string | undefined;
   /** Note shown to the approver, 1 to 128 bytes as UTF-8. */
@@ -318,8 +319,8 @@ export interface ApprovalRequest {
 export interface RedeemApprovalParams {
   /** The paired app's reply, as delivered by the approval relay. */
   authreply: string;
-  /** The scope that was requested; the token is cached under it. */
-  scope: string;
+  /** The scope that was requested (see {@link Scope}); the token is cached under it. */
+  scope: Scope;
 }
 
 function checkLength(value: unknown, parameter: string, min: number, max: number): string {
@@ -345,18 +346,28 @@ export interface AuthApi {
   readonly role: Role | undefined;
 
   /**
-   * Log in for `scope` now, or reuse its valid cached token, and report the
-   * session: the scope, the role the device granted and the expiry — never
-   * the token. Logins otherwise happen at the first operation that needs
-   * them; this call lets a server confirm its credentials before it serves
-   * traffic. In mobile login mode the token is obtained through approval.
+   * Log in for `scope` now, or reuse a valid cached token that covers it,
+   * and report the session: the scope, every value of the serving token,
+   * the role the device granted and the expiry — never the token. Logins
+   * otherwise happen at the first operation that needs them; this call lets
+   * a server confirm its credentials before it serves traffic.
+   *
+   * `scope` is one value or a set of 1 to 8 values; the scope rules are
+   * stated once, at {@link Scope}, and a scope that breaks them raises
+   * `HemValidationError` with no request. A set is obtained in one login —
+   * or, in mobile login mode, one approval — and the token then serves
+   * every operation that needs any of its values: this is how a caller
+   * prefetches the scopes it will use. A later call with the same set in
+   * another order, or with some of its values, makes no request.
+   *
    * Failures are those of the login itself: `HemUnauthenticatedError` for a
    * wrong passphrase, `HemUnsupportedError` for a client without
-   * credentials.
+   * credentials; a device 400 raises `HemBadRequestError` naming the
+   * requested scope.
    *
-   * @remarks Token scope: none (obtains the token for `scope`). Introduced in M1.
+   * @remarks Token scope: none (obtains the token for `scope`). Introduced in M1. Scope sets: M4.
    */
-  login(scope: string, options?: CallOptions): Promise<SessionInfo>;
+  login(scope: Scope, options?: CallOptions): Promise<SessionInfo>;
 
   /**
    * Discard the credential and every cached token. Afterwards every
@@ -370,9 +381,11 @@ export interface AuthApi {
 
   /**
    * Mobile approval, device step 1: ask the device for an authorization
-   * request for `scope`, addressed to the paired apps. The result is opaque
-   * and is handed to the approval relay. A 403 (device clock not set) runs
-   * one check-in and repeats the request once, like a login.
+   * request for `scope` — one value or a set, under the rules of
+   * {@link Scope}, checked before sending — addressed to the paired apps.
+   * The result is opaque and is handed to the approval relay. A 403 (device
+   * clock not set) runs one check-in and repeats the request once, like a
+   * login; a 400 raises `HemBadRequestError` naming the requested scope.
    *
    * Device call: `POST /api/auth/ext/request`.
    *
@@ -383,7 +396,8 @@ export interface AuthApi {
   /**
    * Mobile approval, device step 2: redeem a paired app's reply for a bearer
    * token. The token is cached under `scope` — the scope that was
-   * requested — with the expiry from its `exp` claim, and is used by every
+   * requested, checked against {@link Scope} before sending — with the
+   * expiry from its `exp` claim (300 seconds when it has none), and is used by every
    * later call needing that scope; the result describes the session (scope,
    * role, expiry) and never holds the token. A 401 (reply invalid, expired or reused)
    * raises `HemUnauthenticatedError`; it is final, this call is never
@@ -397,7 +411,9 @@ export interface AuthApi {
   redeemApproval(params: RedeemApprovalParams, options?: CallOptions): Promise<SessionInfo>;
 
   /**
-   * Start a mobile approval of `scope`: obtain the relay's key, ask the
+   * Start a mobile approval of `scope`: a value or a set of up to 8 values
+   * approved with one push, under the rules of {@link Scope} (checked before
+   * the relay or the device is asked anything). Obtain the relay's key, ask the
    * device for an authorization request (`ext/request`) and submit it to
    * the approval relay. If the broker refuses the request because the
    * device clock has drifted, one check-in runs and the sequence is
@@ -407,7 +423,7 @@ export interface AuthApi {
    * @throws HemUnsupportedError when the client has no approval relay.
    * @remarks Token scope: none. Introduced in M1.
    */
-  beginApproval(scope: string, details?: ApprovalDetails, options?: CallOptions): Promise<PendingApproval>;
+  beginApproval(scope: Scope, details?: ApprovalDetails, options?: CallOptions): Promise<PendingApproval>;
 
   /**
    * Check once for the outcome of an approval. Approved: the reply is
@@ -434,11 +450,12 @@ export interface AuthApi {
   waitForApproval(pending: PendingApproval, options?: WaitOptions): Promise<SessionInfo>;
 
   /**
-   * {@link AuthApi.beginApproval} followed by {@link AuthApi.waitForApproval}.
+   * {@link AuthApi.beginApproval} followed by {@link AuthApi.waitForApproval};
+   * `scope` follows the rules of {@link Scope}.
    *
    * @remarks Token scope: none. Introduced in M1.
    */
-  approve(scope: string, details?: ApprovalDetails, options?: WaitOptions): Promise<SessionInfo>;
+  approve(scope: Scope, details?: ApprovalDetails, options?: WaitOptions): Promise<SessionInfo>;
 
   /**
    * The provisioning challenge of a factory-fresh device: the same material
@@ -655,8 +672,10 @@ export class AuthApiImpl implements AuthApi {
   }
 
   // implements: REQ-AUTH-027
-  login(scope: string, options?: CallOptions): Promise<SessionInfo> {
-    return this.#session.login(checkLength(scope, 'scope', 1, 1023), options);
+  login(scope: Scope, options?: CallOptions): Promise<SessionInfo> {
+    // implements: REQ-AUTH-028 — checked before any request (the session checks again; the check is pure).
+    checkScope(scope);
+    return this.#session.login(scope, options);
   }
 
   logout(): void {
@@ -667,46 +686,53 @@ export class AuthApiImpl implements AuthApi {
   async requestApproval(params: ApprovalRequestParams, options: CallOptions = {}): Promise<ApprovalRequest> {
     // implements: REQ-API-018 — the relay's key is forwarded as given, so it must already be strict base64 (OAS 362-366, 9848-9852).
     const epk = validateBase64(params?.epk, 'epk', { bytes: 32 });
-    const body: Record<string, unknown> = { epk, scope: checkLength(params.scope, 'scope', 1, 1023) };
+    // implements: REQ-AUTH-028, REQ-AUTH-029 — the 1.3.1 grammar (OAS 1376-1379); a string for one value, the array for a set (OAS 1361).
+    const scopes = checkScope(params.scope);
+    const body: Record<string, unknown> = { epk, scope: scopeClaim(scopes) };
     // implements: REQ-API-020 — ctx and note are limited in UTF-8 bytes (OAS 1318-1326).
     if (params.ctx !== undefined) body['ctx'] = validateText(params.ctx, 'ctx', { min: 1, max: MAX_REQUEST_CTX_BYTES });
     if (params.note !== undefined) body['note'] = validateText(params.note, 'note', { min: 1, max: MAX_REQUEST_NOTE_BYTES });
     const spec = AUTH_EXT_REQUEST;
-    const r = await this.#recovery.once(
-      () => invoke(this.#context, spec, { body }, options),
-      (error) => error instanceof HemForbiddenError && error.status === 403,
-      options,
-    );
+    const r = await this.#recovery
+      .once(
+        () => invoke(this.#context, spec, { body }, options),
+        (error) => error instanceof HemForbiddenError && error.status === 403,
+        options,
+      )
+      .catch((error: unknown) => {
+        // implements: REQ-AUTH-028 — the residual device 400 names the requested scope.
+        throw error instanceof HemBadRequestError && error.status === 400 ? copyError(error, {}, `${error.message} (requested scope ${describeScope(scopes)})`) : error;
+      });
     return { authreq: readString(spec, r, 'authreq'), epk: readString(spec, r, 'epk') };
   }
 
   // implements: REQ-AUTH-015
   async redeemApproval(params: RedeemApprovalParams, options?: CallOptions): Promise<SessionInfo> {
     const authreply = checkLength(params?.authreply, 'authreply', 1, Number.MAX_SAFE_INTEGER);
-    const scope = checkLength(params.scope, 'scope', 1, 1023);
+    const scope = asRequested(params.scope, checkScope(params.scope));
     const token = await redeemReply(this.#context, authreply, options);
-    // Without an exp claim the token is kept until the device rejects it (the 401 retry handles that).
-    return this.#session.store(scope, { token, requestedExp: Number.POSITIVE_INFINITY });
+    // Without a readable exp claim the token is kept for the device's default of 5 minutes (OAS 1455-1458).
+    return this.#session.store(scope, { token });
   }
 
   // implements: REQ-AUTH-018
-  beginApproval(scope: string, details?: ApprovalDetails, options?: CallOptions): Promise<PendingApproval> {
+  beginApproval(scope: Scope, details?: ApprovalDetails, options?: CallOptions): Promise<PendingApproval> {
     return this.engine.begin(scope, details, options);
   }
 
   async pollApproval(pending: PendingApproval, options?: CallOptions): Promise<{ status: 'pending' } | { status: 'approved'; session: SessionInfo }> {
     const result = await this.engine.poll(pending, options);
     if (result.status !== 'approved') return result;
-    return { status: 'approved', session: this.#session.store(pending.scope, { token: result.token, requestedExp: Number.POSITIVE_INFINITY }) };
+    return { status: 'approved', session: this.#session.store(pending.scope, { token: result.token }) };
   }
 
   // implements: REQ-AUTH-018
   async waitForApproval(pending: PendingApproval, options?: WaitOptions): Promise<SessionInfo> {
     const token = await this.engine.wait(pending, options);
-    return this.#session.store(pending.scope, { token, requestedExp: Number.POSITIVE_INFINITY });
+    return this.#session.store(pending.scope, { token });
   }
 
-  async approve(scope: string, details?: ApprovalDetails, options?: WaitOptions): Promise<SessionInfo> {
+  async approve(scope: Scope, details?: ApprovalDetails, options?: WaitOptions): Promise<SessionInfo> {
     const pending = await this.beginApproval(scope, details, { signal: options?.signal });
     return this.waitForApproval(pending, options);
   }

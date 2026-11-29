@@ -5,22 +5,32 @@
  */
 import { getChallenge, postProof } from '../api/auth.js';
 import type { BindingContext } from '../api/core.js';
-import { HemForbiddenError, HemUnauthenticatedError, HemValidationError } from '../errors.js';
+import { HemBadRequestError, HemForbiddenError, HemUnauthenticatedError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { type LoginKey, buildLoginProof, deriveLoginKey } from './ejwt.js';
 import { ClockRecovery, showsDrift } from './recovery.js';
+import { type Scope, describeScope, scopeClaim } from './scope.js';
 
 /** Default requested token lifetime: 8 hours. */
 export const DEFAULT_TOKEN_LIFETIME_SECONDS = 28_800;
+/** Longest token lifetime firmware 1.3.1 issues: 12 hours (`AUTH_TOKEN_MAX_LIFETIME`, OAS 231, 484-489). */
+export const MAX_TOKEN_LIFETIME_SECONDS = 43_200;
 
 /** Source of the current time in milliseconds since the Unix epoch. */
 export type Clock = () => number;
 
-/** Check a requested token lifetime. */
+/**
+ * Check a requested token lifetime: a whole number of seconds from 1 to
+ * 43 200. The device would cut a longer request to 12 hours without saying
+ * so (OAS 9474-9482), so it is refused here instead.
+ */
 // implements: REQ-AUTH-006
 export function validateLifetime(value: unknown, parameter = 'tokenLifetimeSeconds'): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
     throw new HemValidationError(`Invalid ${parameter}: must be a positive whole number of seconds`, { parameter });
+  }
+  if (value > MAX_TOKEN_LIFETIME_SECONDS) {
+    throw new HemValidationError(`Invalid ${parameter}: at most ${MAX_TOKEN_LIFETIME_SECONDS} seconds (12 hours), the longest token firmware 1.3.1 issues`, { parameter });
   }
   return value;
 }
@@ -28,8 +38,8 @@ export function validateLifetime(value: unknown, parameter = 'tokenLifetimeSecon
 /** A token issued by the device, with the expiry that was requested for it. */
 export interface IssuedToken {
   readonly token: string;
-  /** The `exp` claim of the proof, Unix seconds. */
-  readonly requestedExp: number;
+  /** The `exp` claim of the proof, Unix seconds; absent when no expiry was requested (a mobile approval). */
+  readonly requestedExp?: number | undefined;
 }
 
 /**
@@ -58,17 +68,18 @@ export class PassphraseLogin {
   }
 
   /**
-   * Log in for `scope`. Each request has its own time limit. When the
+   * Log in for the checked scope values in one proof. Each request has its own time limit. When the
    * device clock blocks the login — the challenge is refused with 403, or
    * the proof with 401 while the challenge shows drift — one check-in runs
    * and the login is repeated once with a fresh challenge.
    */
   // implements: REQ-AUTH-009
-  acquire(scope: string, options: CallOptions = {}): Promise<IssuedToken> {
-    return this.#recovery.once(() => this.#attempt(scope, options), (error) => typeof error === 'object' && error !== null && this.#clockErrors.has(error), options);
+  acquire(scope: Scope, options: CallOptions = {}): Promise<IssuedToken> {
+    const scopes = typeof scope === 'string' ? [scope] : scope;
+    return this.#recovery.once(() => this.#attempt(scopes, options), (error) => typeof error === 'object' && error !== null && this.#clockErrors.has(error), options);
   }
 
-  async #attempt(scope: string, options: CallOptions): Promise<IssuedToken> {
+  async #attempt(scopes: readonly string[], options: CallOptions): Promise<IssuedToken> {
     this.#ensureUsable();
     let challenge;
     try {
@@ -88,11 +99,16 @@ export class PassphraseLogin {
     // The proof's exp is local time plus the lifetime; the challenge's own exp is only the submission deadline.
     const iat = Math.floor(this.#now() / 1000);
     const exp = iat + this.#lifetimeSeconds;
-    const proof = await buildLoginProof(key, { jti: challenge.jti, spk: challenge.spk, exp, iat, scope });
+    // implements: REQ-AUTH-029 — one proof for the whole set: a string for one value, the array for more.
+    const proof = await buildLoginProof(key, { jti: challenge.jti, spk: challenge.spk, exp, iat, scope: scopeClaim(scopes) });
     try {
       const token = await postProof(this.#context, proof, options);
       return { token, requestedExp: exp };
     } catch (error) {
+      // implements: REQ-AUTH-028 — the residual device 400 (the scope is checked last, OAS 719-726) names the scope.
+      if (error instanceof HemBadRequestError && error.status === 400) {
+        throw copyError(error, {}, `${error.message} (requested scope ${describeScope(scopes)})`);
+      }
       // 401 with drift evidence: the device clock, not the passphrase. Without drift it is a wrong passphrase.
       if (error instanceof HemUnauthenticatedError && error.status === 401 && showsDrift(challenge.exp, this.#now())) {
         this.#clockErrors.add(error);

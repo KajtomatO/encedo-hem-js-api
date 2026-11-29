@@ -1,5 +1,6 @@
 /**
- * The session engine: one cached token per exact scope, renewed on demand
+ * The session engine: tokens cached per scope set, a call served by any
+ * unexpired entry whose set holds every value it needs, renewed on demand
  * before it expires, attached only to operations that declare a scope.
  *
  * @packageDocumentation
@@ -11,9 +12,20 @@ import { HemAbortError, HemError, HemUnauthenticatedError, HemUnsupportedError }
 import type { CallOptions } from '../transport/transport.js';
 import type { LoginKey } from './ejwt.js';
 import type { Clock, IssuedToken } from './login.js';
+import { type Scope, asRequested, checkScope, scopeSetKey } from './scope.js';
 
 /** Seconds before a token's expiry at which it is no longer used. */
 export const RENEWAL_MARGIN_SECONDS = 60;
+
+/**
+ * Lifetime assumed for a token whose `exp` cannot be read and for which no
+ * expiry was requested (a mobile approval): the device's own default for a
+ * token without `exp` (OAS 231, 1455-1458).
+ */
+export const FALLBACK_TOKEN_LIFETIME_SECONDS = 300;
+
+/** The scope the any-token posture logs in for when nothing is cached (REQ-AUTH-030). */
+export const ANY_TOKEN_LOGIN_SCOPE = 'keymgmt:list';
 
 /**
  * The role the device granted, from the `sub` claim of the issued token:
@@ -23,32 +35,50 @@ export const RENEWAL_MARGIN_SECONDS = 60;
 export type Role = { readonly kind: 'user' } | { readonly kind: 'master' } | { readonly kind: 'app'; readonly id: string };
 
 /**
- * A session for one scope as reported to the caller: the scope, the role the
- * device granted and the expiry — never the token itself.
+ * A session as reported to the caller: the scope asked for, every value of
+ * the token that serves it, the role the device granted and the expiry —
+ * never the token itself.
  */
 export interface SessionInfo {
-  /** The scope the token was obtained for. */
-  readonly scope: string;
+  /** The scope as it was asked for: a string for one value, an array (in the caller's order) for a set. */
+  readonly scope: Scope;
+  /**
+   * Every scope value of the token that serves the request, in the order it
+   * was obtained for — the asked-for values, or more when a cached token of
+   * a larger set covers them.
+   */
+  readonly scopes: readonly string[];
   /** The role from the token's `sub` claim; `undefined` when the token carries none. */
   readonly role: Role | undefined;
-  /** Expiry in Unix seconds: the token's `exp` claim, else the expiry that was requested. */
+  /**
+   * Expiry in Unix seconds: the token's `exp` claim, else the expiry that was
+   * requested, else 300 seconds after the token arrived.
+   */
   readonly expiresAt: number;
 }
 
-/** Something that can obtain a token for a scope: passphrase login or mobile approval. */
+/** Something that can obtain a token for a scope set: passphrase login or mobile approval. */
 export interface TokenSource {
-  acquire(scope: string, options: CallOptions): Promise<IssuedToken>;
+  /** One acquisition for the checked values (one login or one approval). */
+  acquire(scopes: readonly string[], options: CallOptions): Promise<IssuedToken>;
   /** Forget every credential. */
   discard(): void;
   /** Use another derived key from now on; only a passphrase source can. */
   replace?(key: LoginKey): void;
 }
 
-interface CachedToken {
+interface CacheEntry {
   readonly token: string;
+  /** The values the token was obtained for, in the order they were requested. */
+  readonly scopes: readonly string[];
   /** Expiry, Unix seconds. */
   readonly exp: number;
   readonly sub: string | undefined;
+}
+
+interface Inflight {
+  readonly scopes: readonly string[];
+  readonly promise: Promise<CacheEntry>;
 }
 
 /** Claims of a JWT-shaped token, or `undefined` when it cannot be decoded. */
@@ -64,8 +94,8 @@ function decodeClaims(token: string): Record<string, unknown> | undefined {
 }
 
 /** The caller-facing description of a cached token. */
-function describe(scope: string, entry: CachedToken): SessionInfo {
-  return { scope, role: entry.sub === undefined ? undefined : roleOf(entry.sub), expiresAt: entry.exp };
+function describe(scope: Scope, entry: CacheEntry): SessionInfo {
+  return { scope, scopes: entry.scopes, role: entry.sub === undefined ? undefined : roleOf(entry.sub), expiresAt: entry.exp };
 }
 
 /** Map a `sub` claim to a role. */
@@ -73,6 +103,11 @@ export function roleOf(sub: string): Role {
   if (sub === 'U') return { kind: 'user' };
   if (sub === 'M') return { kind: 'master' };
   return { kind: 'app', id: sub };
+}
+
+/** Whether every value of `wanted` is in `held`. */
+function covers(held: readonly string[], wanted: readonly string[]): boolean {
+  return wanted.every((value) => held.includes(value));
 }
 
 /**
@@ -95,17 +130,21 @@ function mentions(error: HemError, secret: string): boolean {
   return [error.message, error.bodyText ?? '', JSON.stringify(error), String(error.cause ?? '')].some((text) => text.includes(secret));
 }
 
+const is401 = (error: unknown): boolean => error instanceof HemUnauthenticatedError && error.status === 401;
+
 /**
  * Token cache and acquisition for one client. Tokens live in memory only,
- * keyed by the exact scope string; no timer runs in the background.
+ * one entry per scope set; a lookup is served by any unexpired entry whose
+ * set contains every value it needs. No timer runs in the background.
  */
 // implements: REQ-AUTH-004, REQ-AUTH-005, REQ-AUTH-007, REQ-AUTH-011
 export class Session implements TokenProvider {
   readonly #source: TokenSource | null;
   readonly #now: Clock;
-  readonly #cache = new Map<string, CachedToken>();
-  /** Acquisitions in flight, one per scope, shared by every caller that needs it. */
-  readonly #inflight = new Map<string, Promise<CachedToken>>();
+  /** Entries by order-independent set key; insertion order is the order they were obtained in. */
+  readonly #cache = new Map<string, CacheEntry>();
+  /** Acquisitions in flight, one per set, shared by every caller whose values the set covers. */
+  readonly #inflight = new Map<string, Inflight>();
   #loggedOut = false;
   #role: Role | undefined;
 
@@ -119,21 +158,44 @@ export class Session implements TokenProvider {
     return this.#role;
   }
 
-  /** Scopes that currently have a cached token. */
+  /** The cached sets, each as its values sorted and joined by spaces. */
   get cachedScopes(): string[] {
     return [...this.#cache.keys()];
   }
 
-  /** Drop the cached token for `scope`, if any. */
-  // implements: REQ-KEY-007 — the per-key token of a deleted key is not kept.
-  forget(scope: string): void {
-    this.#cache.delete(scope);
+  #usable(entry: CacheEntry): boolean {
+    return entry.exp - this.#now() / 1000 > RENEWAL_MARGIN_SECONDS;
   }
 
-  /** Whether a token for `scope` is cached and not within the renewal margin. */
-  has(scope: string): boolean {
-    const cached = this.#cache.get(scope);
-    return cached !== undefined && cached.exp - this.#now() / 1000 > RENEWAL_MARGIN_SECONDS;
+  /** The most recently obtained usable entry whose set holds every value of `values`. */
+  #lookup(values: readonly string[]): CacheEntry | undefined {
+    let found: CacheEntry | undefined;
+    for (const entry of this.#cache.values()) if (this.#usable(entry) && covers(entry.scopes, values)) found = entry;
+    return found;
+  }
+
+  /** Remove `entry` if it is still cached. */
+  #drop(entry: CacheEntry): void {
+    const key = scopeSetKey(entry.scopes);
+    if (this.#cache.get(key) === entry) this.#cache.delete(key);
+  }
+
+  /** Drop every cached entry whose set contains `value`. */
+  // implements: REQ-KEY-007 — the per-key token of a deleted key is not kept, also inside a larger set.
+  forget(value: string): void {
+    for (const [key, entry] of this.#cache) if (entry.scopes.includes(value)) this.#cache.delete(key);
+  }
+
+  /** Whether a usable cached token covers `scope` (a value or a set). */
+  has(scope: Scope): boolean {
+    const values = typeof scope === 'string' ? [scope] : scope;
+    return this.#lookup(values) !== undefined;
+  }
+
+  /** Whether any usable token is cached. */
+  // implements: REQ-AUTH-030
+  hasAny(): boolean {
+    return this.#lookup([]) !== undefined;
   }
 
   /** Drop every cached token and keep the credential: the next call logs in again. */
@@ -164,39 +226,72 @@ export class Session implements TokenProvider {
   }
 
   /**
-   * A usable token for `scope` — the cached one, else a fresh login — described
-   * without the token.
+   * A usable token for `scope` — a cached one covering it, else one
+   * acquisition for the whole value or set — described without the token.
    */
-  // implements: REQ-AUTH-027
-  async login(scope: string, options: CallOptions = {}): Promise<SessionInfo> {
-    return describe(scope, await this.#token(scope, options));
+  // implements: REQ-AUTH-027, REQ-AUTH-029
+  async login(scope: Scope, options: CallOptions = {}): Promise<SessionInfo> {
+    const values = checkScope(scope);
+    return describe(asRequested(scope, values), await this.#token(values, options));
   }
 
   /**
-   * Run `send` with a token for `scope`. After a 401, the token of that scope
-   * is discarded, a new one obtained, and `send` repeated exactly once.
+   * Run `send` with a token covering `scope`. After a 401 the entry whose
+   * token was sent is discarded, its whole set obtained again in one
+   * acquisition, and `send` repeated exactly once.
    */
-  // implements: REQ-AUTH-008
-  async withToken<T>(scope: string, options: CallOptions, send: (bearer: string) => Promise<T>): Promise<T> {
-    let entry = await this.#token(scope, options);
+  // implements: REQ-AUTH-008, REQ-AUTH-028
+  async withToken<T>(scope: Scope, options: CallOptions, send: (bearer: string) => Promise<T>): Promise<T> {
+    const values = checkScope(scope);
+    let entry = await this.#token(values, options);
     try {
       return await this.#send(entry, send);
     } catch (error) {
-      if (!(error instanceof HemUnauthenticatedError) || error.status !== 401) throw error;
-      // Tokens die when the device reboots; the 401 is how the client finds out.
-      if (this.#cache.get(scope) === entry) this.#cache.delete(scope);
-      entry = await this.#token(scope, options);
+      if (!is401(error)) throw error;
+      // Tokens die when the device reboots; the 401 is how the client finds out. The set comes back with one login.
+      this.#drop(entry);
+      entry = await this.#token(entry.scopes, options);
       try {
         return await this.#send(entry, send);
       } catch (retryError) {
         // The repeated call failed too: a token the device has just rejected is never kept.
-        if (retryError instanceof HemUnauthenticatedError && retryError.status === 401 && this.#cache.get(scope) === entry) this.#cache.delete(scope);
+        if (is401(retryError)) this.#drop(entry);
         throw retryError;
       }
     }
   }
 
-  async #send<T>(entry: CachedToken, send: (bearer: string) => Promise<T>): Promise<T> {
+  /**
+   * Run `send` with any valid token: the most recently obtained usable one,
+   * else a token for {@link ANY_TOKEN_LOGIN_SCOPE} through the normal
+   * acquisition. After a 401 that entry is dropped and the call repeated
+   * once under the same rule.
+   */
+  // implements: REQ-AUTH-030, REQ-SYS-037
+  async withAnyToken<T>(options: CallOptions, send: (bearer: string) => Promise<T>): Promise<T> {
+    let entry = await this.#anyToken(options);
+    try {
+      return await this.#send(entry, send);
+    } catch (error) {
+      if (!is401(error)) throw error;
+      this.#drop(entry);
+      entry = await this.#anyToken(options);
+      try {
+        return await this.#send(entry, send);
+      } catch (retryError) {
+        if (is401(retryError)) this.#drop(entry);
+        throw retryError;
+      }
+    }
+  }
+
+  #anyToken(options: CallOptions): Promise<CacheEntry> {
+    this.#ensureLoggedIn();
+    const cached = this.#lookup([]);
+    return cached ? Promise.resolve(cached) : this.#token([ANY_TOKEN_LOGIN_SCOPE], options);
+  }
+
+  async #send<T>(entry: CacheEntry, send: (bearer: string) => Promise<T>): Promise<T> {
     try {
       return await send(entry.token);
     } catch (error) {
@@ -205,58 +300,73 @@ export class Session implements TokenProvider {
     }
   }
 
-  /** A usable token for `scope`: the cached one unless it is within the renewal margin. */
-  async #token(scope: string, options: CallOptions): Promise<CachedToken> {
+  #ensureLoggedIn(): void {
     if (this.#loggedOut) {
       throw new HemUnauthenticatedError('Logged out: the credential and all tokens were discarded', { operation: 'auth.login' });
     }
-    const cached = this.#cache.get(scope);
-    if (cached && cached.exp - this.#now() / 1000 > RENEWAL_MARGIN_SECONDS) return cached;
-    this.#cache.delete(scope);
+  }
+
+  /** A usable entry covering `values`: a cached one unless within the renewal margin, else one acquisition. */
+  async #token(values: readonly string[], options: CallOptions): Promise<CacheEntry> {
+    this.#ensureLoggedIn();
+    const cached = this.#lookup(values);
+    if (cached) return cached;
+    // An entry for exactly this set that is inside its margin is replaced by the new acquisition.
+    const stale = this.#cache.get(scopeSetKey(values));
+    if (stale) this.#drop(stale);
     if (!this.#source) throw new HemUnsupportedError('This client has no credentials for authenticated operations');
-    return waitFor(this.#shared(scope, options), options.signal);
+    return waitFor(this.#shared(values, options), options.signal);
   }
 
   /**
-   * The one acquisition in flight for `scope`, started if there is none. It
-   * is not tied to any caller's signal, and a failure is not remembered.
+   * The acquisition in flight whose set covers `values`, or a new one for
+   * exactly `values`. It is not tied to any caller's signal, and a failure
+   * is not remembered.
    */
-  // implements: REQ-AUTH-013, REQ-NET-005
-  #shared(scope: string, options: CallOptions): Promise<CachedToken> {
-    let pending = this.#inflight.get(scope);
-    if (!pending) {
-      pending = this.#acquire(scope, { timeoutMs: options.timeoutMs });
-      this.#inflight.set(scope, pending);
-      const clear = (): void => {
-        if (this.#inflight.get(scope) === pending) this.#inflight.delete(scope);
-      };
-      pending.then(clear, clear);
-    }
-    return pending;
+  // implements: REQ-AUTH-013, REQ-AUTH-029, REQ-NET-005
+  #shared(values: readonly string[], options: CallOptions): Promise<CacheEntry> {
+    for (const pending of this.#inflight.values()) if (covers(pending.scopes, values)) return pending.promise;
+    const key = scopeSetKey(values);
+    const promise = this.#acquire(values, { timeoutMs: options.timeoutMs });
+    const pending: Inflight = { scopes: values, promise };
+    this.#inflight.set(key, pending);
+    const clear = (): void => {
+      if (this.#inflight.get(key) === pending) this.#inflight.delete(key);
+    };
+    promise.then(clear, clear);
+    return promise;
   }
 
-  async #acquire(scope: string, options: CallOptions): Promise<CachedToken> {
-    const issued = await (this.#source as TokenSource).acquire(scope, options);
-    return this.#remember(scope, issued);
+  async #acquire(values: readonly string[], options: CallOptions): Promise<CacheEntry> {
+    const issued = await (this.#source as TokenSource).acquire(values, options);
+    return this.#remember(values, issued);
   }
 
   /**
    * Cache a token obtained outside the session's own acquisition (a redeemed
-   * mobile approval) under the scope it was requested for.
+   * mobile approval, the provisioning token) under the scope it was
+   * requested for.
    */
-  store(scope: string, issued: IssuedToken): SessionInfo {
-    return describe(scope, this.#remember(scope, issued));
+  store(scope: Scope, issued: IssuedToken): SessionInfo {
+    const values = checkScope(scope);
+    return describe(asRequested(scope, values), this.#remember(values, issued));
   }
 
-  #remember(scope: string, issued: IssuedToken): CachedToken {
+  #remember(values: readonly string[], issued: IssuedToken): CacheEntry {
     const claims = decodeClaims(issued.token);
-    const exp = typeof claims?.['exp'] === 'number' && Number.isFinite(claims['exp']) ? claims['exp'] : issued.requestedExp;
+    const claimed = claims?.['exp'];
+    // implements: REQ-AUTH-004 — a finite expiry always: the claim, else the requested one, else the device's 5-minute default.
+    const exp =
+      typeof claimed === 'number' && Number.isFinite(claimed)
+        ? claimed
+        : issued.requestedExp ?? Math.floor(this.#now() / 1000) + FALLBACK_TOKEN_LIFETIME_SECONDS;
     const sub = typeof claims?.['sub'] === 'string' ? claims['sub'] : undefined;
-    const entry: CachedToken = { token: issued.token, exp, sub };
-    if (this.#loggedOut) {
-      throw new HemUnauthenticatedError('Logged out: the credential and all tokens were discarded', { operation: 'auth.login' });
-    }
-    this.#cache.set(scope, entry);
+    const entry: CacheEntry = { token: issued.token, scopes: values, exp, sub };
+    this.#ensureLoggedIn();
+    const key = scopeSetKey(values);
+    // Re-inserted, so the newest entry is last in the map's order.
+    this.#cache.delete(key);
+    this.#cache.set(key, entry);
     // implements: REQ-AUTH-010
     if (sub !== undefined) this.#role = roleOf(sub);
     return entry;

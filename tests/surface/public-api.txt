@@ -18,7 +18,7 @@ ApprovalRequestParams	export interface ApprovalRequestParams
 ApprovalRequestParams.ctx	ctx?:string|undefined
 ApprovalRequestParams.epk	epk:string
 ApprovalRequestParams.note	note?:string|undefined
-ApprovalRequestParams.scope	scope:string
+ApprovalRequestParams.scope	scope:Scope
 ApprovalSubmission	export interface ApprovalSubmission
 ApprovalSubmission.authreq	readonly authreq:string
 ApprovalSubmission.epk	readonly epk:string
@@ -32,13 +32,13 @@ AttestationMaterial.genuine	readonly genuine:string
 AttestationMaterial.key	readonly key?:Uint8Array
 AuthApi	export interface AuthApi
 AuthApi.approvalRelay	readonly approvalRelay:ApprovalRelay|null
-AuthApi.approve	approve(scope:string,details?:ApprovalDetails,options?:WaitOptions):Promise<SessionInfo>
-AuthApi.beginApproval	beginApproval(scope:string,details?:ApprovalDetails,options?:CallOptions):Promise<PendingApproval>
+AuthApi.approve	approve(scope:Scope,details?:ApprovalDetails,options?:WaitOptions):Promise<SessionInfo>
+AuthApi.beginApproval	beginApproval(scope:Scope,details?:ApprovalDetails,options?:CallOptions):Promise<PendingApproval>
 AuthApi.beginPairing	beginPairing(options?:CallOptions):Promise<PendingPairing>
 AuthApi.changePassphrase	changePassphrase(newPassphrase:string,options?:CallOptions):Promise<void>
 AuthApi.identityProof	identityProof(epk:Uint8Array,options?:CallOptions):Promise<IdentityProof>
 AuthApi.initChallenge	initChallenge(options?:CallOptions):Promise<InitChallenge>
-AuthApi.login	login(scope:string,options?:CallOptions):Promise<SessionInfo>
+AuthApi.login	login(scope:Scope,options?:CallOptions):Promise<SessionInfo>
 AuthApi.logout	logout():void
 AuthApi.pair	pair(options?:PairOptions):Promise<PairingOutcome>
 AuthApi.pairingReply	pairingReply(params:PairingReplyParams,options?:CallOptions):Promise<PairingResult>
@@ -491,7 +491,7 @@ PairingWaitOptions.signal	signal?:AbortSignal|undefined
 PairingWaitOptions.timeoutMs	timeoutMs?:number|undefined
 PendingApproval	export interface PendingApproval
 PendingApproval.handle	readonly handle:string
-PendingApproval.scope	readonly scope:string
+PendingApproval.scope	readonly scope:Scope
 PendingPairing	export interface PendingPairing extends PairingHandle
 PendingPairing.device	readonly device:{readonly user:string;readonly email:string;readonly hostname:string;}
 PendingPairing.eid	readonly eid:Uint8Array
@@ -526,7 +526,7 @@ ProvisionStorageConfig.storageDisk0Size	storageDisk0Size:number
 ProvisionStorageConfig.storageMode	storageMode:StorageMode
 RedeemApprovalParams	export interface RedeemApprovalParams
 RedeemApprovalParams.authreply	authreply:string
-RedeemApprovalParams.scope	scope:string
+RedeemApprovalParams.scope	scope:Scope
 RelayCallOptions	export interface RelayCallOptions
 RelayCallOptions.signal	signal?:AbortSignal|undefined
 RepositoryStats	export interface RepositoryStats
@@ -540,6 +540,7 @@ RestartResult.acknowledged	readonly acknowledged:boolean
 Role	export type Role={readonly kind:'user';}|{readonly kind:'master';}|{readonly kind:'app';readonly id:string;}
 SIGNATURE_ALGORITHMS	export declare const SIGNATURE_ALGORITHMS:readonly["SHA256WithECDSA","SHA384WithECDSA","SHA512WithECDSA","Ed25519","Ed25519ph","Ed25519ctx","Ed448","Ed448ph"]
 STORAGE_MODES	export declare const STORAGE_MODES:readonly[80,81,83,160,161,163]
+Scope	export type Scope=string|readonly string[]
 SearchKeysParams	export interface SearchKeysParams
 SearchKeysParams.descr	descr:Uint8Array
 SearchKeysParams.limit	limit?:number|undefined
@@ -558,7 +559,8 @@ SelftestResult.selftestTs	readonly selftestTs:number
 SessionInfo	export interface SessionInfo
 SessionInfo.expiresAt	readonly expiresAt:number
 SessionInfo.role	readonly role:Role|undefined
-SessionInfo.scope	readonly scope:string
+SessionInfo.scope	readonly scope:Scope
+SessionInfo.scopes	readonly scopes:readonly string[]
 SignParams	export interface SignParams
 SignParams.alg	alg:SignatureAlgorithm
 SignParams.ctx	ctx?:Uint8Array|undefined

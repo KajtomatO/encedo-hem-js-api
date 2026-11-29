@@ -121,7 +121,7 @@ const samples: Record<string, Sample> = {
     run: (c) => c.auth.redeemApproval({ authreply: 'reply', scope: 'keymgmt:list' }),
     path: '/api/auth/ext/token',
     body: { authreply: 'reply' },
-    result: { scope: 'keymgmt:list', role: { kind: 'app', id: 'YXBw' }, expiresAt: v.iat + 900 },
+    result: { scope: 'keymgmt:list', scopes: ['keymgmt:list'], role: { kind: 'app', id: 'YXBw' }, expiresAt: v.iat + 900 },
   },
   'auth.initChallenge /api/auth/init': {
     run: (c) => c.auth.initChallenge(),
@@ -734,6 +734,9 @@ const chars = (n: number): string => 'x'.repeat(n);
 // its boundary value and the first value past it. The 7300-byte body limit is
 // reached through ML-DSA verify (M2) and is also covered in
 // tests/unit/binding-core.test.ts with a synthetic operation.
+/** Eight distinct valid scope values with one storage value: the largest set (OAS 265-268). */
+const EIGHT_SCOPES = ['keymgmt:list', 'keymgmt:search', 'keymgmt:gen', 'keymgmt:del', 'system:config', 'logger:get', `keymgmt:use:${KID}`, 'storage:disk0'];
+
 const LIMITS: Limit[] = [
   { name: 'kid: 32 hex characters, not 33', parameter: 'kid', atLimit: (c) => c.keys.get(KID), pastLimit: (c) => c.keys.get(`${KID}0`) },
   { name: 'kid: 32 hex characters, not 31', parameter: 'kid', atLimit: (c) => c.keys.get(UPPER_KID), pastLimit: (c) => c.keys.get(KID.slice(1)) },
@@ -842,23 +845,24 @@ const LIMITS: Limit[] = [
   { name: 'log list offset: 0, not -1', parameter: 'offset', atLimit: (c) => c.logger.list({ offset: 0 }), pastLimit: (c) => c.logger.list({ offset: -1 }) },
   { name: 'log file id: 8 hex characters, not 9', parameter: 'file', atLimit: (c) => c.logger.download('0000a1b2'), pastLimit: (c) => c.logger.download('0000a1b20') },
   { name: 'log file id: 8 hex characters, not 7', parameter: 'file', atLimit: (c) => c.logger.download('0000A1B2'), pastLimit: (c) => c.logger.download('0000a1b') },
-  { name: 'approval scope: 1023 characters, not 1024', parameter: 'scope', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: chars(1023) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: chars(1024) }) },
-  { name: 'approval scope: 1 character, not 0', parameter: 'scope', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: '' }) },
-  { name: 'approval ctx: 64 bytes, not 65', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: chars(64) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: chars(65) }) },
+  // OAS 263-268, 9199-9226: the 1.3.1 scope grammar (REQ-AUTH-028).
+  { name: 'approval scope: a set of 8 values, not 9', parameter: 'scope', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: EIGHT_SCOPES }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: [...EIGHT_SCOPES, 'logger:del'] }) },
+  { name: 'approval scope: one grammar value, not empty', parameter: 'scope', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: '' }) },
+  { name: 'approval ctx: 64 bytes, not 65', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: chars(64) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: chars(65) }) },
   // 32 two-byte characters are 64 bytes; one more ASCII character is 65 bytes in 33 characters.
-  { name: 'approval ctx: 64 bytes of UTF-8, not 65', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: 'é'.repeat(32) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: `${'é'.repeat(32)}x` }) },
-  { name: 'approval ctx: 4-byte characters counted as 4', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: '😀'.repeat(16) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: `${'😀'.repeat(16)}x` }) },
-  { name: 'approval ctx: 1 character, not 0', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: 'c' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', ctx: '' }) },
-  { name: 'approval note: 128 bytes, not 129', parameter: 'note', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: chars(128) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: chars(129) }) },
-  { name: 'approval note: 128 bytes of UTF-8, not 129', parameter: 'note', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: '€'.repeat(42) + 'xx' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: '€'.repeat(43) }) },
-  { name: 'approval note: 1 character, not 0', parameter: 'note', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: 'n' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k', note: '' }) },
-  { name: 'approval epk: base64 of 32 bytes', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k' }), pastLimit: (c) => c.auth.requestApproval({ epk: 'AQEB', scope: 'k' }) },
-  { name: 'approval epk: padded, not unpadded', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK.slice(0, -1), scope: 'k' }) },
-  { name: 'approval epk: standard, not URL-safe alphabet', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK_SPECIAL, scope: 'k' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK_SPECIAL.replace(/\+/g, '-').replace(/\//g, '_'), scope: 'k' }) },
-  { name: 'approval epk: canonical, unused bits zero', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k' }), pastLimit: (c) => c.auth.requestApproval({ epk: `${EPK.slice(0, -2)}F=`, scope: 'k' }) },
-  { name: 'approval epk: no whitespace', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'k' }), pastLimit: (c) => c.auth.requestApproval({ epk: `${EPK.slice(0, 20)}\n${EPK.slice(20)}`, scope: 'k' }) },
-  { name: 'redeem authreply: not empty', parameter: 'authreply', atLimit: (c) => c.auth.redeemApproval({ authreply: 'r', scope: 'k' }), pastLimit: (c) => c.auth.redeemApproval({ authreply: '', scope: 'k' }) },
-  { name: 'redeem scope: 1023 characters, not 1024', parameter: 'scope', atLimit: (c) => c.auth.redeemApproval({ authreply: 'r', scope: chars(1023) }), pastLimit: (c) => c.auth.redeemApproval({ authreply: 'r', scope: chars(1024) }) },
+  { name: 'approval ctx: 64 bytes of UTF-8, not 65', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: 'é'.repeat(32) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: `${'é'.repeat(32)}x` }) },
+  { name: 'approval ctx: 4-byte characters counted as 4', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: '😀'.repeat(16) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: `${'😀'.repeat(16)}x` }) },
+  { name: 'approval ctx: 1 character, not 0', parameter: 'ctx', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: 'c' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: '' }) },
+  { name: 'approval note: 128 bytes, not 129', parameter: 'note', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', note: chars(128) }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', note: chars(129) }) },
+  { name: 'approval note: 128 bytes of UTF-8, not 129', parameter: 'note', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', note: '€'.repeat(42) + 'xx' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', note: '€'.repeat(43) }) },
+  { name: 'approval note: 1 character, not 0', parameter: 'note', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', note: 'n' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', note: '' }) },
+  { name: 'approval epk: base64 of 32 bytes', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list' }), pastLimit: (c) => c.auth.requestApproval({ epk: 'AQEB', scope: 'keymgmt:list' }) },
+  { name: 'approval epk: padded, not unpadded', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK.slice(0, -1), scope: 'keymgmt:list' }) },
+  { name: 'approval epk: standard, not URL-safe alphabet', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK_SPECIAL, scope: 'keymgmt:list' }), pastLimit: (c) => c.auth.requestApproval({ epk: EPK_SPECIAL.replace(/\+/g, '-').replace(/\//g, '_'), scope: 'keymgmt:list' }) },
+  { name: 'approval epk: canonical, unused bits zero', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list' }), pastLimit: (c) => c.auth.requestApproval({ epk: `${EPK.slice(0, -2)}F=`, scope: 'keymgmt:list' }) },
+  { name: 'approval epk: no whitespace', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list' }), pastLimit: (c) => c.auth.requestApproval({ epk: `${EPK.slice(0, 20)}\n${EPK.slice(20)}`, scope: 'keymgmt:list' }) },
+  { name: 'redeem authreply: not empty', parameter: 'authreply', atLimit: (c) => c.auth.redeemApproval({ authreply: 'r', scope: 'keymgmt:list' }), pastLimit: (c) => c.auth.redeemApproval({ authreply: '', scope: 'keymgmt:list' }) },
+  { name: 'redeem scope: 44 characters, not 45', parameter: 'scope', atLimit: (c) => c.auth.redeemApproval({ authreply: 'r', scope: `keymgmt:use:${KID}` }), pastLimit: (c) => c.auth.redeemApproval({ authreply: 'r', scope: `keymgmt:use:${KID}0` }) },
 ];
 
 describe('documented limits', () => {

@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ALL_OPERATIONS } from '../../src/api/operations.js';
-import { type DocumentedMethod, docProblems, documentedMethods } from '../support/doc-check.js';
+import { type DocumentedMethod, docProblems, docText, documentedMethods, scopeWording } from '../support/doc-check.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const dist = join(root, 'dist');
@@ -45,8 +45,8 @@ describe('operation documentation in the emitted declarations', () => {
       if (!documented) continue; // internal device calls (the login challenge and proof) have no public method
       // A method covering several path variants (storage.unlock) lists each variant's scope after one "Token scope:".
       expect(documented.doc, spec.name).toContain('Token scope: ');
-      const expected = spec.scope === null ? 'Token scope: none' : `\`${spec.scope.replace(/\{(\w+)\}/g, '<$1>')}\``;
-      expect(documented.doc, spec.name).toContain(expected);
+      // verifies: REQ-API-007 — "any valid token" for an any-token operation, every value of a set joined by "and".
+      expect(docText(documented.doc), spec.name).toContain(scopeWording(spec.scope));
       // verifies: REQ-API-011 — operations that exist only on mass-storage hardware say so.
       expect(docProblems(documented.doc, { mscOnly: spec.mscOnly === true }), spec.name).toEqual([]);
       checked.push(spec.name);

@@ -94,8 +94,17 @@ export interface HemClientOptions {
    */
   mobileApproval?: true | MobileApprovalOptions | undefined;
   /**
-   * Requested lifetime of each token in seconds; default 28 800 (8 hours).
-   * The largest value the device accepts is not documented.
+   * Requested lifetime of each token in seconds: a whole number from 1 to
+   * 43 200; default 28 800 (8 hours). Firmware 1.3.1 issues at most 12 hours
+   * (43 200 s) and would cut a longer request silently, so a larger value
+   * raises `HemValidationError` here (OAS 231, 484-489).
+   *
+   * The 12 hours count from the device clock as it is before the login.
+   * With the `trusted_ts` policy off, a login whose time differs from the
+   * device clock also sets that clock (from the proof's `iat`, the local
+   * time), so the issued token can then live longer than 12 hours on the
+   * new clock, or already be expired when issued; keep the local clock
+   * right (OAS 741-768).
    */
   tokenLifetimeSeconds?: number | undefined;
   /**
@@ -199,10 +208,10 @@ export class HemClient {
     } else if (options.mobileApproval !== undefined) {
       // implements: REQ-AUTH-019 — every token comes from an approval of exactly the scope the operation needs.
       const mobile: MobileApprovalOptions = options.mobileApproval === true ? {} : options.mobileApproval;
+      // implements: REQ-AUTH-029 — one approval for the whole set; the expiry comes from the token (5 minutes without one).
       source = {
-        acquire: async (scope) => ({
-          token: await auth.engine.approve(scope, { note: mobile.note, ctx: mobile.ctx }, { timeoutMs: mobile.timeoutMs, intervalMs: mobile.intervalMs }),
-          requestedExp: Number.POSITIVE_INFINITY,
+        acquire: async (scopes) => ({
+          token: await auth.engine.approve(scopes, { note: mobile.note, ctx: mobile.ctx }, { timeoutMs: mobile.timeoutMs, intervalMs: mobile.intervalMs }),
         }),
         discard: () => undefined,
       };

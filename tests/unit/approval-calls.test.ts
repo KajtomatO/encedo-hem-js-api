@@ -4,6 +4,7 @@ import { contextOf } from '../../src/client.js';
 import {
   type ApprovalRelay,
   type CheckinRelay,
+  HemBadRequestError,
   HemClient,
   type HemClientOptions,
   HemForbiddenError,
@@ -48,6 +49,9 @@ describe('auth.requestApproval (ext/request)', () => {
     [{ epk: 'not base64!' }, 'epk'],
     [{ scope: 's'.repeat(1024) }, 'scope'],
     [{ scope: '' }, 'scope'],
+    [{ scope: [] }, 'scope'],
+    [{ scope: 'storage:disk2' }, 'scope'],
+    [{ scope: ['keymgmt:list', 'keymgmt:list'] }, 'scope'],
     [{ ctx: '' }, 'ctx'],
     [{ ctx: 'c'.repeat(65) }, 'ctx'],
     [{ note: '' }, 'note'],
@@ -60,11 +64,20 @@ describe('auth.requestApproval (ext/request)', () => {
     expect(fake.requests).toHaveLength(0);
   });
 
-  // verifies: REQ-AUTH-014
-  it('accepts a 1023-character scope', async () => {
+  // verifies: REQ-AUTH-029
+  it('sends a scope set as the JSON array of its values in the caller’s order', async () => {
     const fake = new FakeFetch().on('POST', '/api/auth/ext/request', { body: { authreq: AUTHREQ, epk: EPK } });
-    await newClient(fake).auth.requestApproval({ epk: EPK, scope: 's'.repeat(1023) });
+    await newClient(fake).auth.requestApproval({ epk: EPK, scope: ['keymgmt:list', 'keymgmt:gen'] });
     expect(fake.requests).toHaveLength(1);
+    expect(fake.last.text()).toBe(`{"epk":"${EPK}","scope":["keymgmt:list","keymgmt:gen"]}`);
+  });
+
+  // verifies: REQ-AUTH-028
+  it('names the requested scope in the error of a device 400', async () => {
+    const fake = new FakeFetch().on('POST', '/api/auth/ext/request', { status: 400 });
+    const error = await newClient(fake).auth.requestApproval({ epk: EPK, scope: ['keymgmt:list', 'keymgmt:gen'] }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemBadRequestError);
+    expect((error as HemBadRequestError).message).toContain('["keymgmt:list","keymgmt:gen"]');
   });
 
   // verifies: REQ-AUTH-014
@@ -98,7 +111,7 @@ describe('auth.redeemApproval (ext/token)', () => {
   it('posts {authreply} without Authorization and reports the session, never the token', async () => {
     const fake = new FakeFetch().on('POST', '/api/auth/ext/token', { body: { token: appToken } });
     const session = await newClient(fake).auth.redeemApproval({ authreply: 'reply.jws.sig', scope: 'keymgmt:list' });
-    expect(session).toEqual({ scope: 'keymgmt:list', role: { kind: 'app', id: 'YXBwLWtleS1pZA==' }, expiresAt: NOW_S + 900 });
+    expect(session).toEqual({ scope: 'keymgmt:list', scopes: ['keymgmt:list'], role: { kind: 'app', id: 'YXBwLWtleS1pZA==' }, expiresAt: NOW_S + 900 });
     expect(JSON.stringify(session)).not.toContain(appToken);
     expect(fake.last.url.href).toBe('https://my.ence.do/api/auth/ext/token');
     expect(fake.last.headers).toEqual({ 'content-type': 'application/json' });
@@ -124,6 +137,31 @@ describe('auth.redeemApproval (ext/token)', () => {
     // Past the margin the token is not used; without a credential no new one can be obtained.
     await expect(invoke(contextOf(client), op, {})).rejects.toThrow(/no credentials/);
     expect(claimsOf(appToken)['exp']).toBe(NOW_S + 900);
+  });
+
+  // verifies: REQ-AUTH-004, REQ-AUTH-029
+  it('keeps an approved set token without a readable exp for 300 seconds after receipt, serving each member', async () => {
+    let now = NOW_S * 1000;
+    const op = (scope: string): OperationSpec => ({ name: 'test.op', group: 'keymgmt', method: 'GET', path: '/api/test', scope, tlsOnly: false, required: [] });
+    const fake = new FakeFetch().on('POST', '/api/auth/ext/token', { body: { token: 'opaque-app-token' } }).always('GET', '/api/test', { body: {} });
+    const client = newClient(fake, { now: () => now });
+    const session = await client.auth.redeemApproval({ authreply: 'r', scope: ['keymgmt:list', 'keymgmt:gen'] });
+    expect(session).toEqual({ scope: ['keymgmt:list', 'keymgmt:gen'], scopes: ['keymgmt:list', 'keymgmt:gen'], role: undefined, expiresAt: NOW_S + 300 });
+    await invoke(contextOf(client), op('keymgmt:gen'), {});
+    now = (NOW_S + 300 - 61) * 1000;
+    await invoke(contextOf(client), op('keymgmt:list'), {});
+    expect(fake.requestsTo('GET', '/api/test').map((r) => r.headers['authorization'])).toEqual(['Bearer opaque-app-token', 'Bearer opaque-app-token']);
+    now = (NOW_S + 300 - 60) * 1000;
+    await expect(invoke(contextOf(client), op('keymgmt:list'), {})).rejects.toThrow(/no credentials/);
+  });
+
+  // verifies: REQ-AUTH-028
+  it('refuses a redeem scope outside the grammar before sending', async () => {
+    const fake = new FakeFetch();
+    const error = await newClient(fake).auth.redeemApproval({ authreply: 'r', scope: 'keymgmt:use:xyz' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).message).toContain('"keymgmt:use:xyz"');
+    expect(fake.requests).toHaveLength(0);
   });
 
   // verifies: REQ-AUTH-015

@@ -8,17 +8,23 @@
 import { base64ToBytes, hexToBytes } from '../codec/base64.js';
 import { utf8Decode } from '../codec/utf8.js';
 import { validateBodySize } from '../codec/validate.js';
+import { checkScope } from '../auth/scope.js';
 import { HemError, type HemErrorOptions, HemProtocolError, HemTlsRequiredError, HemUnreachableError, HemUnsupportedError, copyError } from '../errors.js';
 import type { CallOptions, Transport, TransportResponse } from '../transport/transport.js';
 
 /** API group of an operation, as in the reference. */
 export type ApiGroup = 'auth' | 'system' | 'keymgmt' | 'crypto' | 'logger' | 'storage';
 
+/** The `scope` of an operation that accepts any valid token and no particular scope (OAS 252-257). */
+export const ANY_TOKEN = 'any';
+
 /**
  * Description of one device operation. The public method that runs it
- * states, in its TSDoc, the token scope (`Token scope: …`, "none" when
- * `scope` is `null`) and the milestone that introduced it (`Introduced in
- * M<n>.`); a test checks this against the emitted declarations.
+ * states, in its TSDoc, the token scope (`Token scope: …`: "none" when
+ * `scope` is `null`, "any valid token" for {@link ANY_TOKEN}, every value
+ * joined by "and" for a set) and the milestone that introduced it
+ * (`Introduced in M<n>.`); a test checks this against the emitted
+ * declarations.
  */
 // implements: REQ-API-007
 export interface OperationSpec {
@@ -28,9 +34,14 @@ export interface OperationSpec {
   readonly method: 'GET' | 'POST' | 'DELETE';
   /** Path template; `{param}` is replaced by the URL-encoded parameter. */
   readonly path: string;
-  /** Token scope template, or `null` for an operation that takes no token. */
-  readonly scope: string | null;
-  /** Refused before sending unless the device URL is `https:`. */
+  /**
+   * Token scope template; an array when the operation needs several values
+   * in one token (X-Wing, HPKE with an external key, OAS 7197-7198,
+   * 7376-7377); {@link ANY_TOKEN} for an operation that accepts any valid
+   * token (OAS 252-257); `null` for an operation that takes no token.
+   */
+  readonly scope: string | readonly string[] | null;
+  /** Refused before sending unless the device URL is `https:`; an invocation may override it. */
   readonly tlsOnly: boolean;
   /** Response fields the reference marks as required. */
   readonly required: readonly string[];
@@ -66,11 +77,16 @@ export interface OperationSpec {
 
 /** Runs a request with a bearer token for a scope (supplied by the session engine). */
 export interface TokenProvider {
-  withToken<T>(scope: string, options: CallOptions, send: (bearer: string) => Promise<T>): Promise<T>;
-  /** Drop the cached token for `scope`, if any; the next call for it obtains a new one. */
-  forget(scope: string): void;
-  /** Whether a usable token for `scope` is cached. */
-  has(scope: string): boolean;
+  /** Run `send` with a token whose scope set holds every value of `scope` (a value or a set). */
+  withToken<T>(scope: string | readonly string[], options: CallOptions, send: (bearer: string) => Promise<T>): Promise<T>;
+  /** Run `send` with any valid token (REQ-AUTH-030). */
+  withAnyToken<T>(options: CallOptions, send: (bearer: string) => Promise<T>): Promise<T>;
+  /** Drop every cached token whose set contains `value`; the next call for it obtains a new one. */
+  forget(value: string): void;
+  /** Whether a usable token covering `scope` is cached. */
+  has(scope: string | readonly string[]): boolean;
+  /** Whether any usable token is cached. */
+  hasAny(): boolean;
   /** Drop every cached token; the credential, if any, is kept. */
   forgetAll(): void;
   /** Discard the credential and every cached token. */
@@ -110,10 +126,16 @@ export const noTokens: TokenProvider = {
   withToken() {
     return Promise.reject(new HemUnsupportedError('This client has no credentials for authenticated operations'));
   },
+  withAnyToken() {
+    return Promise.reject(new HemUnsupportedError('This client has no credentials for authenticated operations'));
+  },
   forget() {
     // Nothing is cached without a session.
   },
   has() {
+    return false;
+  },
+  hasAny() {
     return false;
   },
   forgetAll() {
@@ -173,6 +195,12 @@ export interface Invocation {
   readonly rawBody?: Uint8Array;
   /** `Content-Disposition` of an upload. */
   readonly contentDisposition?: string;
+  /**
+   * Overrides the operation's `tlsOnly` for this invocation, for an
+   * endpoint whose HTTPS rule depends on the request (attestation with a
+   * `kid`, OAS 292-294).
+   */
+  readonly tlsOnly?: boolean;
 }
 
 /**
@@ -227,8 +255,9 @@ export function unsupportedUpload(spec: OperationSpec, error: unknown): unknown 
  */
 // implements: REQ-API-005
 export async function invokeRaw(context: BindingContext, spec: OperationSpec, invocation: Invocation, options: CallOptions = {}): Promise<TransportResponse> {
+  const tlsOnly = invocation.tlsOnly ?? spec.tlsOnly;
   // implements: REQ-NET-003 — refused before any request, including the login a token would need.
-  if (spec.tlsOnly && !context.transport.secure) {
+  if (tlsOnly && !context.transport.secure) {
     throw new HemTlsRequiredError(`${spec.name}: refused to send over plain HTTP; the device URL must use https:`, { operation: spec.name });
   }
   const params = invocation.params ?? {};
@@ -241,7 +270,7 @@ export async function invokeRaw(context: BindingContext, spec: OperationSpec, in
       path,
       body,
       bearer,
-      tlsOnly: spec.tlsOnly,
+      tlsOnly,
       contentDisposition: invocation.contentDisposition,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
@@ -250,10 +279,16 @@ export async function invokeRaw(context: BindingContext, spec: OperationSpec, in
   try {
     // implements: REQ-AUTH-012 — an operation without a scope never gets a token, even when tokens are cached.
     if (spec.scope === null) return await send(undefined);
-    const scope = fillTemplate(spec.scope, params, false);
+    if (spec.scope === ANY_TOKEN) {
+      // implements: REQ-AUTH-030, REQ-SYS-017 — a cached token, else bare on an uninitialised device, else a login for keymgmt:list.
+      if (spec.freshDevice && !context.tokens.hasAny() && (await deviceUninitialised(context, spec, options))) return await send(undefined);
+      return await context.tokens.withAnyToken(options, (bearer) => send(bearer));
+    }
+    // implements: REQ-AUTH-028 — every library-chosen scope passes the grammar before any request, the probe included.
+    const scope = checkScope(typeof spec.scope === 'string' ? fillTemplate(spec.scope, params, false) : spec.scope.map((value) => fillTemplate(value, params, false)));
     // implements: REQ-SYS-017 — bare on an uninitialised device; a cached token skips the probe.
     if (spec.freshDevice && !context.tokens.has(scope) && (await deviceUninitialised(context, spec, options))) return await send(undefined);
-    return await context.tokens.withToken(scope, options, (bearer) => send(bearer));
+    return await context.tokens.withToken(scope.length === 1 ? (scope[0] as string) : scope, options, (bearer) => send(bearer));
   } catch (error) {
     throw spec.sensitive ? redact(unsupportedOn404(spec, error)) : unsupportedOn404(spec, error);
   }

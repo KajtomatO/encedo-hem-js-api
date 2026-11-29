@@ -20,6 +20,7 @@ import { type ApprovalRelay, isApprovalCheck } from '../relay/approval.js';
 import { guardRelay, isString } from '../relay/http.js';
 import { type CallOptions, MAX_TIMER_MS } from '../transport/transport.js';
 import type { ClockRecovery } from './recovery.js';
+import { type Scope, asRequested, checkScope, describeScope } from './scope.js';
 
 /** Default interval between polls, in milliseconds. */
 export const DEFAULT_POLL_INTERVAL_MS = 5_000;
@@ -32,8 +33,8 @@ export const BROKER_PAST_SKEW_SECONDS = 15;
 
 /** A submitted approval request. */
 export interface PendingApproval {
-  /** The scope the paired apps were asked to approve. */
-  readonly scope: string;
+  /** The scope the paired apps were asked to approve: a value, or a set as an array in the order given. */
+  readonly scope: Scope;
   /** The relay's handle for checking the outcome. */
   readonly handle: string;
 }
@@ -60,7 +61,7 @@ export interface WaitOptions {
 
 /** The device calls the engine uses. */
 export interface ApprovalDeviceCalls {
-  request(params: { epk: string; scope: string; ctx?: string | undefined; note?: string | undefined }, options: CallOptions): Promise<{ authreq: string; epk: string }>;
+  request(params: { epk: string; scope: Scope; ctx?: string | undefined; note?: string | undefined }, options: CallOptions): Promise<{ authreq: string; epk: string }>;
   redeem(authreply: string, options: CallOptions): Promise<string>;
 }
 
@@ -152,16 +153,18 @@ export class ApprovalEngine {
    * runs and the whole sequence is repeated once.
    */
   // implements: REQ-AUTH-020
-  async begin(scope: string, details: ApprovalDetails = {}, options: CallOptions = {}): Promise<PendingApproval> {
+  // implements: REQ-AUTH-028 — the scope is checked before the relay or the device is asked anything.
+  async begin(scope: Scope, details: ApprovalDetails = {}, options: CallOptions = {}): Promise<PendingApproval> {
+    const requested = asRequested(scope, checkScope(scope));
     const relay = this.#requireRelay();
     const drifted = new WeakSet<object>();
     const attempt = async (): Promise<PendingApproval> => {
       const relayOptions = { signal: options.signal };
       const epk = await guardRelay('relay.approval.getKey', () => relay.getKey(relayOptions), isString);
-      const request = await this.#device.request({ epk, scope, ctx: details.ctx, note: details.note }, options);
+      const request = await this.#device.request({ epk, scope: requested, ctx: details.ctx, note: details.note }, options);
       try {
         const handle = await guardRelay('relay.approval.submit', () => relay.submit(request, relayOptions), isString);
-        return { scope, handle };
+        return { scope: requested, handle };
       } catch (error) {
         if (error instanceof HemRelayError && error.status === 401 && brokerDrift(request.authreq, this.#now())) drifted.add(error);
         throw error;
@@ -182,9 +185,9 @@ export class ApprovalEngine {
       case 'pending':
         return { status: 'pending' };
       case 'rejected':
-        throw new HemApprovalRejectedError(`auth.approval: the request for scope "${pending.scope}" was rejected`, { operation: 'auth.pollApproval' });
+        throw new HemApprovalRejectedError(`auth.approval: the request for scope ${describeScope(pending.scope)} was rejected`, { operation: 'auth.pollApproval' });
       case 'expired':
-        throw new HemApprovalTimeoutError(`auth.approval: the request for scope "${pending.scope}" expired`, { operation: 'auth.pollApproval' });
+        throw new HemApprovalTimeoutError(`auth.approval: the request for scope ${describeScope(pending.scope)} expired`, { operation: 'auth.pollApproval' });
       case 'approved':
         return { status: 'approved', token: await this.#device.redeem(outcome.authreply, options) };
     }
@@ -212,7 +215,7 @@ export class ApprovalEngine {
       }
       const remaining = deadline - Date.now();
       if (remaining <= 0) {
-        throw new HemApprovalTimeoutError(`auth.approval: no answer for scope "${pending.scope}" within ${limit} ms`, {
+        throw new HemApprovalTimeoutError(`auth.approval: no answer for scope ${describeScope(pending.scope)} within ${limit} ms`, {
           operation: 'auth.waitForApproval',
           ...(lastFailure === undefined ? {} : { cause: lastFailure }),
         });
@@ -222,7 +225,7 @@ export class ApprovalEngine {
   }
 
   /** Begin and wait: the token for `scope`. */
-  async approve(scope: string, details: ApprovalDetails = {}, options: WaitOptions = {}): Promise<string> {
+  async approve(scope: Scope, details: ApprovalDetails = {}, options: WaitOptions = {}): Promise<string> {
     const pending = await this.begin(scope, details, { signal: options.signal });
     return this.wait(pending, options);
   }
