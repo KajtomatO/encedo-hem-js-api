@@ -1288,8 +1288,9 @@ export class CryptoApiImpl implements CryptoApi {
     try {
       r = await invoke(this.#context, CRYPTO_ECDH, { params: { kid }, body }, options);
     } catch (error) {
-      // The 403 of a raw request is most likely the raw-secret rule, checked after the agreement (OAS 6590-6599, 6699-6703).
-      if (params.alg === undefined && error instanceof HemForbiddenError && error.status === 403) throw copyError(error, {}, `${error.message}: ${RAW_ECDH_403}`);
+      // The 403 of a raw request is most likely the raw-secret rule, checked after the agreement (OAS 6590-6599, 6699-6703);
+      // a 403 of the login this call ran (the challenge, a clock not set) is not, and keeps its own message.
+      if (params.alg === undefined && error instanceof HemForbiddenError && error.status === 403 && error.operation === CRYPTO_ECDH.name) throw copyError(error, {}, `${error.message}: ${RAW_ECDH_403}`);
       throw error;
     }
     return readBase64(CRYPTO_ECDH, r, 'ecdh');

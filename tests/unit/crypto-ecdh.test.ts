@@ -106,6 +106,18 @@ describe('crypto.ecdh', () => {
   });
 
   // verifies: REQ-OPS-010
+  it('a 403 of the login (the challenge, a clock not set) keeps its own message: the raw-secret reading belongs to the ECDH reply only', async () => {
+    const fake = new FakeFetch().always('GET', '/api/auth/token', { status: 403 });
+    const error = await loggedInClient(fake).crypto.ecdh({ kid: KID, peer: { pubkey: PUBKEY } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemForbiddenError);
+    const e = error as HemForbiddenError;
+    expect(e.status).toBe(403);
+    expect(e.operation).not.toBe('crypto.ecdh');
+    expect(e.message).not.toContain('raw_ecdh_enabled');
+    expect(fake.requestsTo('POST', '/api/crypto/ecdh')).toHaveLength(0);
+  });
+
+  // verifies: REQ-OPS-010
   it('a 403 to a request with alg is a plain HemForbiddenError: the raw-secret rule does not apply to a digest', async () => {
     const fake = loginDevice().on('POST', '/api/crypto/ecdh', { status: 403 });
     const error = await loggedInClient(fake).crypto.ecdh({ kid: KID, peer: { pubkey: PUBKEY }, alg: 'SHA2-256' }).catch((e: unknown) => e);

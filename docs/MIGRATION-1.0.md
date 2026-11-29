@@ -646,6 +646,10 @@ under the unchanged signature of `crypto.ecdh`:
 - An `alg` of the device's new `HKDF-SHA2-*` family is refused by
   `crypto.ecdh` (`EcdhParams.alg` stays `HashAlgorithm`); the HKDF output
   is the new `crypto.ecdhHkdf`.
+- The secret or digest is a secret reply: an error of `crypto.ecdh` (and of
+  `crypto.ecdhHkdf`) never carries `body`, `bodyText` or `cause`, also for a
+  malformed or non-JSON 200 and for a transport failure (REQ-API-009). 0.2.1
+  kept them, for example the `bodyText` of a non-JSON 200.
 
 *What to change:* for the raw secret, create the key with mode `ECDH_RAW`
 (or provision the device with `raw_ecdh_enabled`); better, keep the secret
