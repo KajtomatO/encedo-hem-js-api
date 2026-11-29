@@ -144,6 +144,27 @@ surface is frozen again and only grows within 1.x.
   single-use nonce, and after a 401 the whole attempt runs once more with a
   new login and a new nonce (a second 401 is raised). Both shared secrets and every copy of the
   proof key are zeroed after use.
+- **Breaking — key management on firmware 1.3.1** (OAS 4122-4882,
+  5009-5131, 11218-11574): `KEY_TYPES` gains `SHA1` (24 names); `KEY_MODES`
+  gains `ECDH_RAW`, `ECDH_RAW,ExDSA` and `HPKE` (six; `HPKE` only for the
+  new `HPKE_KEY_TYPES`, refused before sending otherwise); `KEY_FLAGS`
+  gains `ECDH_RAW` and `HPKE` (eight, in the device's order);
+  `ImportKeyParams.mode` is the new `ImportKeyMode` (`IMPORT_KEY_MODES`, the
+  three literals the import takes). `keys.get` returns the stored record:
+  `KeyDetails.label` and `KeyDetails.created` are added. `KeyPage.invalid`
+  (records that fail their CRC) is added, `KeyPage.listed` is the number of
+  page slots used, and `keys.listAll` / `keys.findByDescription` advance by
+  `listed`; `keys.list` refuses an offset above 999 999 999,
+  `keys.search` one above 65 535. `keys.search` no longer turns a 404 into
+  an empty page (`HemNotFoundError`). `keys.import` checks the exact key
+  length per type (`IMPORT_PUBKEY_BYTES`); a duplicate is
+  `HemDeviceStateError` (409) and a refused key `HemBadRequestError` (400),
+  the 1.2.2 406 re-message is gone. A description starting with `EXTAID`
+  is refused before sending by `keys.create`, `keys.import`, `keys.derive`
+  and `keys.update`; a search pattern may start with it. A 406 of
+  `keys.get` / `keys.delete` names a storage error. The key TSDoc states the
+  1.3.1 flags per type and mode, the record kinds of get, the system and
+  pairing records of the listing and the 404 / 406 / 409 meanings.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

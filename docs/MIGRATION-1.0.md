@@ -142,7 +142,114 @@ space-separated list — pass an array instead). Code that reads
 `SessionInfo.scope` or `PendingApproval.scope` as a `string` narrows it
 (`typeof scope === 'string'`) or reads `SessionInfo.scopes`.
 
+### Key vocabulary: `KEY_TYPES`, `KEY_MODES` and `KEY_FLAGS` grow; `ImportKeyParams.mode` is `ImportKeyMode`
+
+**Done (STEP-M4A-100).** The readonly tuples follow firmware 1.3.1:
+
+- `KEY_TYPES` (and so `KeyType`) gains `SHA1`, the 20-byte HOTP / TOTP
+  seed that only the OTP operation uses (OAS 4757-4759, 11417-11420): 24
+  names.
+- `KEY_MODES` (and so `KeyMode`) gains `ECDH_RAW`, `ECDH_RAW,ExDSA` and
+  `HPKE` (OAS 11485-11497): six literals, used by `CreateKeyParams.mode`
+  and `DeriveKeyParams.mode`. `HPKE` is accepted only for the types of the
+  new `HPKE_KEY_TYPES` and refused before sending for any other type (the
+  device's 400, OAS 4759, 4846-4847).
+- `KEY_FLAGS` (and so `KeyFlag`) gains `ECDH_RAW` and `HPKE`, in the
+  device's order `ATT`, `PKEY`, `ECDH`, `ECDH_RAW`, `ExDSA`, `CERT`, `PQC`,
+  `HPKE` (OAS 11264-11280); 0.2.1 put the two into `KeyTypeInfo.unknown`.
+- `ImportKeyParams.mode` is typed with the new `ImportKeyMode`
+  (`IMPORT_KEY_MODES`: `ECDH`, `ExDSA`, `ECDH,ExDSA`), since the import
+  refuses the three new literals with 400 (OAS 11560-11567). It accepts
+  the same three values as in 0.2.1; it no longer follows the grown
+  `KeyMode`.
+
+*What to change:* a `switch` over `KeyType`, `KeyMode` or `KeyFlag` that the
+compiler checks for exhaustiveness needs the new cases; code that expected
+`KEY_TYPES.length` 23 or `KEY_FLAGS.length` 6 sees 24 and 8. A value typed
+`KeyMode` passed to `keys.import` needs narrowing to `ImportKeyMode`.
+
 ## Changed outcomes
+
+### Key search: a 404 is an error, no match is the device's empty page
+
+**Done (STEP-M4A-100).** Firmware 1.3.1 answers a search that matches
+nothing with 200 and an empty page; a 404 means only a route mismatch
+(OAS 4529-4530). 0.2.1 turned a 404 of `keys.search` into an empty page
+(for older firmware); 1.0.0 raises `HemNotFoundError` for it, also from
+`keys.findByDescription`. The pattern is 1 to 128 bytes, the offset 0 to
+65 535 (OAS 11426-11444); a pattern starting with `EXTAID` is sent (it finds
+the pairing records). `KeyPage.total` of a search is the number of valid
+records in the storage, not the number of matches (OAS 4450-4451).
+
+*What to change:* treat an empty `keys` array as "no match"; do not catch a
+404 for it. An offset above 65 535 raises `HemValidationError`.
+
+### Key listing: the `invalid` counter, offsets capped, the walk advances by `listed`
+
+**Done (STEP-M4A-100).** The 1.3.1 envelope carries `invalid`, the records
+that fail their flash CRC (OAS 11347-11354), read as `KeyPage.invalid` (0
+when absent). In a listing such a record takes a page slot: `listed` is the
+number of slots used (entries plus `invalid`), so `KeyPage.listed` can be
+larger than `keys.length`, and the next page starts at `offset + listed`
+(OAS 4149-4152, 11358-11361); `deleted` counts the holes of the whole
+storage (OAS 11344-11346). `keys.listAll` and `keys.findByDescription` now
+advance by `listed` and stop when a page uses no slot or the offset
+reaches `total`; 0.2.1 advanced by the number of entries, which re-reads a
+record after an unreadable one and stops early at a page of only
+unreadable records. `keys.list` refuses an offset above 999 999 999
+(OAS 9008-9021) with `HemValidationError`. The listing includes the
+device's TLS key and certificate (`GENERIC_DER`) and the `EXTAID` records
+of paired apps (OAS 4127-4132).
+
+*What to change:* code that pages through `keys.list` itself advances by
+`page.listed`, not by `page.keys.length`.
+
+### `keys.get` returns the stored record
+
+**Done (STEP-M4A-100).** Firmware 1.3.1 returns the label, description and
+creation time from `GET /api/keymgmt/get/{kid}` (OAS 4546-4566), and the
+type in the flag form of the listing (`ATT,PKEY,ECDH,SECP256R1`, not the
+bare name). `KeyDetails` gains `label` and `created`; `KeyDetails.der` is
+only the certificate of a `CERT,GENERIC_DER` record, and the TLS private
+key record (`PKEY,GENERIC_DER`) returns the compressed point of its EC key
+as `pubkey` instead (OAS 4555-4559). An unknown key id is
+`HemNotFoundError` (see above); a 406 is a storage read error.
+
+*What to change:* read label and description from `keys.get` where you
+listed or searched for them; code that compared `KeyDetails.type.raw` with
+a bare name compares `type.algorithm` instead.
+
+### Key import: exact key length, a duplicate is 409, a refused key is 400
+
+**Done (STEP-M4A-100).** Firmware 1.3.1 takes a public key only of the exact
+length of its type (OAS 5021-5031), checks the point and answers a wrong
+length, an uncompressed or invalid point and a weak X25519 key with 400
+(OAS 5088-5099); importing a key that is already stored is 409
+(OAS 5114-5118). 1.0.0 checks the length before sending
+(`IMPORT_PUBKEY_BYTES`) and raises `HemValidationError`; the device's 400 is
+`HemBadRequestError` and the 409 `HemDeviceStateError`, whose message names
+a key already stored among the causes. 0.2.1 applied no length check and
+re-messaged a 406 as "unknown type, wrong key length, a duplicate … or a
+repository failure"; that re-message is gone (a 406 is now a flash write or
+repository read failure). The modes `HPKE`, `ECDH_RAW` and
+`ECDH_RAW,ExDSA` are refused before sending (see the vocabulary item).
+
+*What to change:* catch `HemDeviceStateError` for a duplicate import and
+`HemBadRequestError` for a key the device rejects; pass `SECP*` keys as
+compressed points of the exact size.
+
+### Reserved description prefix `EXTAID`
+
+**Done (STEP-M4A-100).** Firmware 1.3.1 reserves descriptions starting with
+the six bytes `EXTAID` for paired authenticator apps and refuses them with
+400 in create, import, derive and update (OAS 478-483, 4767-4768, 4915,
+5038-5040, 5170-5172). 1.0.0 refuses such a `descr` of `keys.create`,
+`keys.import`, `keys.derive` and `keys.update` before sending with
+`HemValidationError` naming `descr`. `EXTAI`, or `EXTAID` later than the
+first byte, is an ordinary description; a search pattern is not a
+description and may start with `EXTAID`.
+
+*What to change:* pick another description prefix for your own keys.
 
 ### `system.status()` requires `cc_mode`; `system.health()` checks the key storage
 
@@ -264,7 +371,8 @@ the new `HemRemoteLockError` (code `REMOTE_LOCK`), which extends
 ### "Already exists" and the open log file are `HemDeviceStateError` (409)
 
 **Done (STEP-M4A-020)** for the status mapping; the binding documentation of
-the key calls follows in STEP-M4A-100 and STEP-M4A-120. Firmware 1.3.1
+`keys.import` is done (STEP-M4A-100), that of `keys.derive` follows in
+STEP-M4A-120. Firmware 1.3.1
 narrows 406 to "operation failed" (OAS 348) and reports every state conflict
 with 409 (OAS 349, 434-435): importing or deriving a key that already
 exists, and downloading the audit-log file of the current session

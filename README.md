@@ -144,10 +144,24 @@ const pqOk = await hem.crypto.mldsaVerify({ kid: dsaKid, msg, sign: pq });
   ever read as `false`. `false` itself also covers a few device-side
   failures besides a bad signature or MAC, listed in each call's TSDoc.
 - **`SECP*` keys need a usage mode.** The device gives a `SECP*` key created
-  without `mode` no usage at all (it can neither sign nor run ECDH), so
+  without `mode` no usage flag at all (it can neither sign nor run ECDH), so
   `keys.create`, `keys.import` and `keys.derive` send `mode: 'ECDH'` for
   those types unless you pass one; a signing key needs `mode: 'ExDSA'` or
-  `'ECDH,ExDSA'`. Other types never get a mode.
+  `'ECDH,ExDSA'`. A mode you pass is sent for any type: on firmware 1.3.1
+  it also matters for `ED25519` (adds `ECDH`), `CURVE25519` / `CURVE448`
+  (`ECDH_RAW`, `HPKE`) and `MLKEM*` (`HPKE`). Create and derive take six
+  modes (`KEY_MODES`: also `ECDH_RAW`, `ECDH_RAW,ExDSA` — the raw ECDH
+  secret without the `raw_ecdh_enabled` policy — and `HPKE`, an HPKE-only
+  key, only for `HPKE_KEY_TYPES`); import takes the first three
+  (`IMPORT_KEY_MODES`) and a public key of the exact length of its type
+  (`IMPORT_PUBKEY_BYTES`). `SHA1` keys are OTP seeds.
+- **Key records.** `keys.get` returns the stored record (label,
+  description, creation time, type flags, public part); the listing also
+  holds the device's TLS key and certificate and the `EXTAID` records of
+  paired apps, and `keys.delete` deletes those too. A missing key is
+  `HemNotFoundError` (404), a duplicate import `HemDeviceStateError` (409);
+  a search with no match is an empty page. A description may not start
+  with `EXTAID`, which firmware 1.3.1 reserves for pairing records.
 - **Agreed-key mode.** HMAC, HMAC verify, encrypt, decrypt, wrap and unwrap
   accept `peer: { extKid } | { pubkey }`: the device runs ECDH between your
   stored key and the peer and derives the working key itself (through
