@@ -49,11 +49,12 @@ function popMac(ss: Uint8Array, nonce: Uint8Array, info: Buffer, msg: Buffer): B
   return createHmac('sha256', key).update(msg).digest();
 }
 
-/** Wraps the Node transport: counts the login proofs and keeps the bearer of every attestation POST. */
+/** Wraps the Node transport: counts the login proofs and keeps the bearer of every request. */
 class Recorder {
   proofs = 0;
   requests = 0;
   readonly attestationBearers: (string | undefined)[] = [];
+  readonly bearers: { method: string; path: string; bearer: string | undefined }[] = [];
   readonly fetch: FetchFunction;
 
   constructor(inner: FetchFunction = deviceTransport()) {
@@ -62,6 +63,7 @@ class Recorder {
       const path = new URL(input).pathname;
       const auth = (init.headers as Record<string, string> | undefined)?.['Authorization'];
       if (init.method === 'POST' && path === '/api/auth/token') this.proofs += 1;
+      this.bearers.push({ method: init.method ?? 'GET', path, bearer: auth?.slice('Bearer '.length) });
       if (init.method === 'POST' && path === '/api/system/config/attestation') this.attestationBearers.push(auth?.slice('Bearer '.length));
       return inner(input, init);
     };
@@ -116,20 +118,25 @@ describeDevice('attestation with a caller nonce and the signed attestation token
     expect(parts).toHaveLength(4);
     expect(Buffer.from(sig, 'base64')).toHaveLength(64);
     expect(Buffer.from(ts, 'base64').toString('utf8')).toMatch(/^\d+$/);
-    if (material.crt !== undefined) {
-      // SIG: raw r || s P-256 over SHA-256 of `<nonce>.<SKID>.<TS>` (OAS 2898-2903).
-      const certificate = new X509Certificate(Buffer.from(material.crt));
-      entry['signatureVerifiesWithCrt'] = verify('sha256', Buffer.from(`${segment}.${skid}.${ts}`), { key: certificate.publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64'));
-      expect(entry['signatureVerifiesWithCrt']).toBe(true);
-    }
+    // A provisioned module (the virtual HEM included) returns `crt`; the check below is the live goal, so it is not optional.
     log(`nonce ${size} bytes`, entry);
+    expect(material.crt).toBeDefined();
+    // SIG: raw r || s P-256 over SHA-256 of `<nonce>.<SKID>.<TS>` (OAS 2898-2903).
+    const certificate = new X509Certificate(Buffer.from(material.crt as Uint8Array));
+    const signatureVerifiesWithCrt = verify('sha256', Buffer.from(`${segment}.${skid}.${ts}`), { key: certificate.publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64'));
+    log(`nonce ${size} bytes crt`, { signatureVerifiesWithCrt });
+    expect(signatureVerifiesWithCrt).toBe(true);
   });
 
   // verifies: REQ-SYS-037, REQ-AUTH-030, REQ-TEST-014
   it('a device-only token parses, its signature verifies with the header key, its device policy is the module\'s, and it reuses the cached token', async () => {
+    // Seed the cache with a token whose scope is neither keymgmt:list nor anything the
+    // attestation could ask for on its own: keymgmt:use:<kid> of an EHEMTEST key.
+    const seedKid = await createKey('AES256');
     const recorder = new Recorder();
     const fresh = deviceClient({ fetch: recorder.fetch });
-    await fresh.keys.list();
+    await fresh.keys.get(seedKid);
+    const seedBearer = recorder.bearers.find((entry) => entry.method === 'GET' && entry.path === `/api/keymgmt/get/${seedKid}`)?.bearer;
     const nonce = randomNonce(32);
     const token = await fresh.system.attestationToken({ nonce, aud: AUD });
     const policy = await readDevicePolicy();
@@ -145,7 +152,8 @@ describeDevice('attestation with a caller nonce and the signed attestation token
       signatureBytes: token.signature.length,
       signatureVerifies: signatureVerifies(token),
       proofs: recorder.proofs,
-      sameBearerAsListing: recorder.attestationBearers[0] !== undefined,
+      seedScope: seedBearer === undefined ? null : claimsOf(seedBearer)['scope'],
+      sameBearerAsSeed: seedBearer !== undefined && recorder.attestationBearers[0] === seedBearer,
     });
     expect(token.header).toMatchObject({ alg: 'ES256', typ: 'encedo-attest+jwt', jwk: { kty: 'EC', crv: 'P-256' } });
     expect(createHash('sha1').update(point).digest('hex')).toBe(token.header.kid);
@@ -162,10 +170,12 @@ describeDevice('attestation with a caller nonce and the signed attestation token
     // the value is logged, never taken as evidence of a secure element.
     // REQ-TEST-014: the module's own policy, read in the same run, on either leg.
     expect([...token.payload.device.policy].sort()).toEqual([...policy].sort());
-    // Any valid token: the keymgmt:list token of the listing, no second proof.
+    // Any valid token: the keymgmt:use:<kid> token of the seeding call is sent as is, no second proof.
+    expect(seedBearer).toBeDefined();
+    expect(claimsOf(seedBearer as string)['scope']).toBe(`keymgmt:use:${seedKid}`);
+    expect(recorder.attestationBearers).toEqual([seedBearer]);
     expect(recorder.proofs).toBe(1);
-    expect(claimsOf(recorder.attestationBearers[0] as string)['scope']).toBe('keymgmt:list');
-  });
+  }, KEYGEN_TIMEOUT + 60_000);
 
   // verifies: REQ-SYS-037, REQ-AUTH-005, REQ-API-004
   it('a P-256 ExDSA key with metadata and a signature proof: the key block, and a proof that verifies over the canonical input', async () => {
