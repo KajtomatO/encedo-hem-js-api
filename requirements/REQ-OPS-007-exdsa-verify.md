@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-007
 title: Verify an ECDSA or EdDSA signature
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 436, 5864-5986, 5943-5967, 11955-12021); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
