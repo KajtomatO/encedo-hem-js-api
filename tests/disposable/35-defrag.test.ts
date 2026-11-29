@@ -5,8 +5,9 @@
 // a key created before is still usable with the same key material, and the
 // next check shows the holes gone; a second start has nothing to reclaim (200,
 // no restart, the tokens stay). On the virtual HEM the restart is an instant
-// new boot (docs/FW-1.3.1-DIFFERENCES.md D-04). Findings go to the run log
-// (prefix `[defrag]`).
+// new boot (docs/FW-1.3.1-DIFFERENCES.md D-04) and its report a model
+// (D-30): holes are made until it says `reclaimable`. Findings go to the run
+// log (prefix `[defrag]`).
 import { afterAll, expect, it } from 'vitest';
 import type { DefragReport } from '../../src/index.js';
 import { DeviceRecorder } from '../support/device-watch.js';

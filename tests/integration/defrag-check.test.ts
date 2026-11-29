@@ -2,8 +2,9 @@
 // OAS 3946-4015) on EHEMTEST keys only. A key created and deleted again
 // leaves a hole in the append-only key storage (OAS 524-529), which the
 // report counts. The reclaim start restarts the device and is in the
-// disposable class (tests/disposable/35-defrag.test.ts). Findings go to the
-// run log (prefix `[defrag-check]`).
+// disposable class (tests/disposable/35-defrag.test.ts). The virtual HEM
+// models the report (docs/FW-1.3.1-DIFFERENCES.md D-30), so only the counters
+// a hole moves are asserted. Findings go to the run log (prefix `[defrag-check]`).
 import { afterAll, expect, it } from 'vitest';
 import type { DefragReport } from '../../src/index.js';
 import { describeDevice, deviceClient } from '../support/integration-env.js';

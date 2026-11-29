@@ -71,8 +71,29 @@ documentation and not yet exercised by a test, with the step that will.
 | D-27 | TLS recovery: attestation, the provisioning cloud, the bundle write | 46, 2170-2189, 2280-2292 | A PPA without TLS material gets a bundle `{emp, key, crt}` for its secure element from the provisioning cloud and serves it after a reboot. | Expected: the module's TLS is the proxy's (D-01) and it refuses a TLS import of an initialised module (D-25); its attestation key is the run's generated test pair (D-12), for which the cloud has no device. | skipped: `tests/disposable/15-tls-import-recovery.test.ts` — no request goes to the provisioning cloud; the call (version read, EPA refusal, one token, the bundle verbatim) is unit-tested (REQ-SYS-032), the recovery itself is a physical-device check (M4B). | open |
 | D-28 | `POST /api/system/config` HTTPS bootstrap of a PPA that is not initialised | 2170-2189 | The bootstrap `tls` is accepted once per power-up: a second one is 409 until a reset; the bundle is checked by the HTTPS task, which does not start HTTPS with material that does not fit the device. | Observed (run of STEP-M4A-220, both legs): after a factory wipe the first bootstrap (a bundle of the exact shapes) is an empty 200 without a token, and so is the **second** one since power-up (the reference: 409); the status read through the proxy carries no `https` member before or after. | adapted: `tests/disposable/12-factory-wipe.test.ts` — the first bootstrap's empty 200 without a token is asserted; the second is logged, a 409 is asserted to be `HemDeviceStateError` and a 200 is accepted. | open |
 | D-29 | `POST /api/system/config/attestation` — `device.assurance` and the signer | 2702-2705, 10967-10972 | `assurance` `hard` means a PPA whose token is signed inside the ATECC608 secure element (slot 0, the device certificate key); `soft` an EPA signed with its derived attestation key. | Observed (run of STEP-M4A-230, both legs): `hwv` `PPA rev 2.2`, **`assurance` `hard`**, the token signed with the run's generated attestation pair (D-12) in software — the header `kid` is the SHA-1 of the header `jwk` and equals the SKID of the nonce-less `genuine`; no `fw_cid` / `bl_cid`. | recorded: `tests/integration/attestation-token.test.ts` — the device block is logged; the header `kid` / `jwk` link and the ES256 signature are asserted, `assurance` never is. A verifier must not trust a virtual-HEM token (`device.assurance` on the physical unit: M4B, REQ-SYS-037). | simulator only |
+| D-30 | `GET /api/system/defrag/check` and `GET /api/system/defrag/start` | 3946-4120, 11169-11216 | The report walks the real key log: `used` is the end of the last record, `invalid` / `duplicates` / `broken` count damaged records, `reserved` is the RESERVED sector's state; `reclaimable` follows the plan rules (backup fits RESERVED, at least 8 KB shift at every slot boundary crossed, at least 8 KB gain); the start answers 409 with the report for `invalid` > 0, 503 without RAM, 500 when the request cannot be written; after a 202 the device is away for some seconds while the reclaim runs at boot. | Observed (run of STEP-M4A-240, both legs): a record-size model — each delete adds to `deleted_size` (192 bytes plus the key's own lengths), `used` is the live records plus `deleted_size` (it grows on a delete); `invalid`, `duplicates`, `broken` and `broken_size` always 0 and `reserved` always `idle`; `reclaimable` exactly when `deleted_size` ≥ 8192 (40 holes in the run); a 202 with the report, then an instant new boot (status answered within 12 ms, uptime 0, clock unset) with the holes gone (`deleted` 0, `used` back to the live records) and the live keys kept; a second start 200 with the report. Expected (hem-playground source at the pin): never 409 with a report, 503 or 500. | recorded: `tests/integration/defrag-check.test.ts` — the report and one hole logged, only `keys`, `deleted`, `deleted_size` and `invalid` asserted; `tests/disposable/35-defrag.test.ts` — holes are made until the report says `reclaimable`, nothing about the away window is asserted. The 409 with a report, 503, 500 and non-zero `invalid` / `broken` are unit-tested only (STEP-M4A-240). | open |
 
 ## Runs
+
+### Run of STEP-M4A-240 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T205029Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 25 files, 167
+tests, disposable 10 files, 39 tests passed and 2 skipped (D-25, D-27); leak
+check clean. The key-storage reclaim against OAS 3946-4120; new row D-30:
+
+- Report (integration, both legs): every field present, `invalid`,
+  `duplicates` and `broken` 0, `reserved` `idle`; one EHEMTEST key created
+  and deleted moved `keys` 2 → 3 → 2 and `deleted` 11 → 12.
+- Reclaim (disposable, both legs): on the freshly re-initialised module 40
+  create-and-delete rounds made the report `reclaimable` (`deleted_size`
+  9440); `system.defragStart` answered 202 with that report
+  (`started: true`, `acknowledged: true`), the module came back at once
+  (uptime 0, clock unset), the same client logged in once through one
+  check-in, an HMAC key created before gave the same MAC, and the next check
+  showed `deleted` 0 and the same `keys`; a second start answered 200
+  (`started: false`) without a new login.
 
 ### Run of STEP-M4A-230 — 2026-11-29
 
