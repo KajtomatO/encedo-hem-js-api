@@ -3,7 +3,7 @@ id: REQ-SYS-033
 title: Firmware compatibility check
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; firmware 1.3.x only, firmware 1.2.2 dropped); ref/api/hem-api-1.3.1.yaml (OAS 11 `info.version`, 14 `APP_NAME`, 1632-1634 version access, 10145-10147 `fwv`, 452-463 key storage after the upgrade); https://github.com/KajtomatO/encedo-hem-c-api (its firmware check, 2.0.0)
 depends_on: ["REQ-SYS-002", "REQ-API-010"]
 supersedes: null
@@ -43,16 +43,16 @@ needed and points at the README. A newer firmware than 1.3.x is accepted
 probe). Introduced in M4.
 
 **Acceptance criteria:**
-- [ ] Unit (substituted `fetch`): `Encedo nGINE FW v1.3.0`, `v1.3.1`,
+- [x] Unit (substituted `fetch`): `Encedo nGINE FW v1.3.0`, `v1.3.1`,
       `v1.3.1-DIAG` and `v1.3.1-sim` pass and report 1/3/0 and 1/3/1; `v1.2.2`
       and `v1.2.2-DIAG` raise `HemUnsupportedError` whose message names the
       found version and 1.3.0; a `fwv` without a version raises
-      `HemProtocolError`.
-- [ ] Unit: no other public call sends `GET /api/system/version` as a side
-      effect (grep-style check on the bindings).
-- [ ] The TSDoc and the README describe the call, the accepted range and the
-      upgrade note for 1.2.2 devices.
-- [ ] Live on the local virtual HEM: the check passes and the parsed version
-      is recorded.
+      `HemProtocolError`. — STEP-M4A-080 (2026-11-29): `system.checkFirmwareSupport()`; `tests/unit/system.test.ts`.
+- [x] Unit: no other public call sends `GET /api/system/version` as a side
+      effect (grep-style check on the bindings). — STEP-M4A-080 (2026-11-29): `tests/unit/firmware-support.node.test.ts`.
+- [x] The TSDoc and the README describe the call, the accepted range and the
+      upgrade note for 1.2.2 devices. — STEP-M4A-080 (2026-11-29): `SystemApi.checkFirmwareSupport`, `MIN_FIRMWARE_VERSION`; README "Checking compatibility with the device firmware".
+- [x] Live on the local virtual HEM: the check passes and the parsed version
+      is recorded. — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: passed, parsed 1.3.1 (`tests/integration/system.test.ts`).
 - [ ] (M4B) the check passes on the physical unit after its upgrade to
       1.3.1.

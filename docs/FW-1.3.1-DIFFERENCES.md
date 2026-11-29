@@ -46,9 +46,9 @@ documentation and not yet exercised by a test, with the step that will.
 | D-02 | The device clock (RTC) and the uptime clock | 741-749, 9387-9390 | Before the first RTC set the device time is the uptime, the challenge `exp` is uptime + 60; with `trusted_ts` off every login `iat` sets the RTC; the clock drifts. | Observed: a fresh module and a module after an API reboot report `clockSet` false until a check-in. Expected (C SDK log of the same commit, https://github.com/KajtomatO/encedo-hem-c-api): the simulator keeps the host's clock and only hides it until the RTC flag is set; the challenge `exp` is host time + 60; a login `iat` sets the flag the first time only; no drift. | none — the uptime-clock and drift rules are unit-tested (REQ-AUTH-009); `tests/attended/broker-drift.test.ts` stays attended. | open |
 | D-03 | `GET /api/auth/token` (login challenge) on a module that is not initialised | 643-646 | Check order: 403 when `trusted_ts` is on and the RTC is not set, then 409 not initialised, then 409 busy. | Observed: after a classic wipe, before the check-in, the challenge answers 409. Expected (C SDK log): the simulator checks "not initialised / busy" (409) before its `trusted_ts` 403. Whether the wiped module has `trusted_ts` on is not reported. | adapted: `tests/disposable/10-wipe-reinit.test.ts` — the login before the check-in accepts 403 or 409 and records which. | open |
 | D-04 | Reboot, shutdown and power | 544-547, 3858-3865, 3908-3915 | An API reboot restarts the device (seconds unreachable); after a shutdown the device needs a power cycle and gives no reply. | Observed: an API reboot is an instant new boot (status answers again within 1 s with uptime 0 and the clock unset); after a shutdown the module's connection is dropped and the proxy answers **502**. A container restart is not a power cycle (the boot state lives in Redis); a shut-down module stays down until it is reset (`scripts/playground.sh reset`) or the stack is torn down. | adapted: `tests/disposable/90-shutdown.test.ts` — after the shutdown the simulator's 502 is accepted beside "no reply"; it runs last. `tests/disposable/30-reboot.test.ts` asserts nothing about the unreachable window. Power-cycle tests stay attended. | open |
-| D-05 | `POST /api/system/checkin` cloud actions and `newcrt` | 540-543, 1914-1933 | With `trusted_backend` the backend's reply may carry an action (lock, wipe, reboot, brick, upgrade) that the device runs, and a `newcrt` that replaces the TLS certificate. | Observed: the check-in through `api.encedo.com` answers `OK` (once with a `newuis`). Expected (hem-playground README): actions are reported but never run; `newcrt` is reported as `ERROR`. | none — actions and `newcrt` are unit-tested only (STEP-M4A-080). | open |
-| D-06 | `GET /api/system/version` release CIDs | 1644-1647 | `fwc` / `blc` are present when the footer carries a CID (release builds). | Observed: the reply has no `fwc` / `blc`; it carries the bootloader group (`blv` `Encedo Secure Bootloader v2.0.2`, `blk`, `bls`). | none — the CIDs are optional and asserted only when present (STEP-M4A-080, REQ-TEST-011). | open |
-| D-07 | `GET /api/system/selftest` `repo_stats` | 10232-10243 | `fragmented` and `freeslots` are computed from the key store. | Observed: the reply has the 1.3.1 fields (`repoStats` among them). Expected (C SDK log): `fragmented` is always 0 and `freeslots` constant. | none — presence and types only (STEP-M4A-080). | open |
+| D-05 | `POST /api/system/checkin` cloud actions and `newcrt` | 540-543, 1914-1933 | With `trusted_backend` the backend's reply may carry an action (lock, wipe, reboot, brick, upgrade) that the device runs, and a `newcrt` that replaces the TLS certificate. | Observed: the check-in through `api.encedo.com` answers `OK` (once with a `newuis`); in the run of STEP-M4A-080 every check-in (fresh module, initialised module, after a wipe) answered `OK` and left the clock set, with no `newcrt`. Expected (hem-playground README): actions are reported but never run; `newcrt` is reported as `ERROR`. | none — actions, the token-cache drop on `L` (REQ-SYS-034) and `newcrt` are unit-tested only (STEP-M4A-080). | open |
+| D-06 | `GET /api/system/version` release CIDs | 1644-1647 | `fwc` / `blc` are present when the footer carries a CID (release builds). | Observed (also in the run of STEP-M4A-080): the reply has no `fwc` / `blc`; it carries the bootloader group (`blv` `Encedo Secure Bootloader v2.0.2`, `blk`, `bls`) and `uis`, no `sd_csd` / `sd_cid` (no token sent, initialised). | none — the CIDs are optional and asserted only when present (`tests/integration/system.test.ts`, REQ-TEST-011). | open |
+| D-07 | `GET /api/system/selftest` `repo_stats` | 10232-10243 | `fragmented` and `freeslots` are computed from the key store. | Observed (run of STEP-M4A-080): every field of the 1.3.1 required list plus `selftests` and `se_state`; `repo_stats` `{total 2, deleted 48, invalid 0, fragmented 0, freeslots 510}` — `fragmented` stays 0 with 48 deleted records against 2 live ones. | none — presence and types only (`tests/integration/system.test.ts`). | open |
 | D-08 | `POST /api/auth/init` `storage_mode` | 9626-9633 | One of 80, 81, 83, 160, 161, 163; anything else is 400. | Expected (C SDK log): any number is accepted. | none — the library refuses a value outside the list before any request (REQ-AUTH-022), so no live test sends one. | simulator only |
 | D-09 | Request rate, key count, module lifetime | 52, 424, 10232-10243 | No request-rate limit (the DoS protection bounds the header time only); the key count is bounded by the key store. | Expected (hem-playground README): at most 3000 requests per minute per module (then 429), 512 keys per module, idle modules dropped after 30 days, 3 modules per owner e-mail. | none — the suites stay far below the limits (pacing 150 ms); a 429 would be a simulator artefact, not a device answer. | simulator only |
 | D-10 | `POST /api/crypto/hmac/verify` in stored-key mode with an asymmetric KID | 5491-5494 | An asymmetric key gives `verified: false`. | Observed: 404 (`HemNotFoundError`). | adapted: `tests/integration/signatures.test.ts` — either outcome is accepted and recorded. | open |
@@ -57,6 +57,7 @@ documentation and not yet exercised by a test, with the step that will.
 | D-13 | The HTTP layer: header names, keep-alive, ALPN, malformed requests | 50-52, 298-319, 425-428 | The firmware parses HTTP itself: at most 32 headers, names case-insensitive, keep-alive honoured, no reply for a malformed request. | Expected (hem-playground README): Caddy fronts the module, so header handling, keep-alive and the answers to malformed requests are Caddy's. | none — transport behaviour of the device is checked on hardware (STEP-M4A-260, M4B). | open |
 | D-14 | `GET /api/system/config` HSTS and DoS-protection settings | 330, 423-424 | Factory defaults: HSTS off, DoS protection on with 2 s. | Observed: a module initialised by the harness reports `http_option_hsts` true and `http_option_dosprot_mode` 0. | none — the configuration read reports what the device sends (`tests/integration/config-logger.test.ts` logs it). | open |
 | D-15 | Factory wipe and plain HTTP | 452-463, 2228-2235 | After a factory wipe the device has no HTTPS until it is initialised again; over plain HTTP `status` reports `https: false`. | Expected (hem-playground README): `https: false` is reported over HTTP while Caddy keeps serving HTTPS. The harness publishes no plain-HTTP port. | none — the factory wipe test (STEP-M4A-220) records it. | open |
+| D-16 | `GET /api/system/version` `fwk` | 1628-1629, 10149-10151 | `fwk` is the firmware footer's X25519 application key, the same bytes as the check-in challenge's `aud`; not the Ed25519 publisher key that `blk` shows. | Observed (run of STEP-M4A-080, both legs): `fwk` equals `blk` and differs from the check-in `aud`. | recorded: `tests/integration/system.test.ts` — the comparison of `fwk`, `blk` and the decoded `aud` is logged, never asserted. | open |
 
 ## Runs
 
@@ -72,3 +73,33 @@ format wait, policy read back), integration suite, disposable suite (classic
 wipe and re-initialisation, master role, API reboot with clock recovery,
 shutdown last), leak check, tear-down. The results are in the STEP-M4A-060
 evidence; the rows above marked "observed" were seen in this run.
+
+### Run of STEP-M4A-080 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T064916Z`), the same
+pin `f475f49f0d85c915977a7e0544720f994b75ea17`: both legs passed —
+integration 17 files, 71 tests passed (10 todo of later steps), disposable 4
+files, 11 tests. The system replies against OAS 10008-10420:
+
+- **Status, fresh module** (init helper, before any check-in): parsed by the
+  library with `cc_mode` required; initialised false, clock not set.
+- **Status, initialised module** over HTTPS by host name: the fields
+  `cc_mode`, `ctx`, `fls_state`, `format` (`done`), `storage`
+  (`["8388607:-","22727677:-"]`), `temp`, `time`, `ts`, `uptime` — no
+  `hostname` (the `Host` header starts with it, OAS 1565-1568), no
+  `inited`, `https`, `tts`, `logger`, `defrag`, `keystore`; nothing beyond
+  the schema.
+- **Status, not initialised** (after the classic wipe): `inited: false`,
+  `tts: false`, `cc_mode` 0, `storage` as above, no `ts` / `time`, no
+  `format`; `health()` reachable, initialised false, healthy false.
+- **Version:** `fwv` `Encedo nGINE FW v1.3.1-sim` (the compatibility check
+  parses 1.3.1), the bootloader group and `uis`, no release CIDs (D-06);
+  `fwk` equals `blk`, not the check-in `aud` (D-16).
+- **Configuration:** the 1.3.1 required list with `policy` equal to the leg's
+  (`[]` / all three names) and no `devid`; `instanceid`, `genuine_id` and the
+  storage fields present. A write of `user` and `allow_keysearch` answered
+  `updated: true` and read back; the same value again `updated: false`
+  (OAS 2257-2263); both restored.
+- **Self-test:** the 1.3.1 fields (D-07); two overlapping runs from two
+  clients gave one result and one 409 `HemDeviceStateError`, as
+  OAS 1728-1734 says.

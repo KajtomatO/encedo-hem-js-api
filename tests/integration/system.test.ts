@@ -84,7 +84,7 @@ describeDevice('system replies on firmware 1.3.x', () => {
     // No patch level is pinned (REQ-TEST-011): the parsed numbers are the ones fwv names.
     expect(version.fwv).toContain(`v${support.firmware.major}.${support.firmware.minor}.${support.firmware.patch}`);
 
-    // OAS 10149-10151: fwk is the check-in `aud`. Recorded, not asserted (the simulator may differ).
+    // OAS 10149-10151: fwk is the check-in `aud`. Recorded, not asserted: the simulator differs (D-16).
     const aud = claims(await client.system.getCheckin())['aud'];
     const audBytes = typeof aud === 'string' ? Uint8Array.from(atob(aud), (c) => c.charCodeAt(0)) : undefined;
     log('fwk and the check-in aud', {

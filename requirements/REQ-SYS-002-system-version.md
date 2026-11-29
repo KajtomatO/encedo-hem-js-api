@@ -3,7 +3,7 @@ id: REQ-SYS-002
 title: Hardware and firmware version
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point §3; start_point G19; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 1622-1698 operation, 1632-1637 access and token effect, 1644-1647 bootloader fields and release CIDs, 10137-10190 `SystemVersionReply`, 10149-10151 `fwk`, 10156-10162 `fwc`, 10174-10177 `blc`)
 depends_on: ["REQ-API-006", "REQ-API-004"]
 supersedes: null
@@ -32,22 +32,22 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
 - [x] No `Authorization` header is sent.
-- [ ] The result contains `hwv` and `fwv` as strings and `fwk` and `fws` as
+- [x] The result contains `hwv` and `fwv` as strings and `fwk` and `fws` as
       bytes; `blv`, `blk`, `bls`, `sd_csd`, `sd_cid`, `uis` and the release
       CIDs `fwc` and `blc` (as strings) are included when the device sends
-      them.
-- [ ] The TSDoc states the 1.3.1 meaning of `fwk` ([OAS] 10149-10151), that
+      them. — STEP-M4A-080 (2026-11-29): `SystemVersion.fwc` / `blc`; `tests/unit/system.test.ts` (OAS PPA and EPA examples).
+- [x] The TSDoc states the 1.3.1 meaning of `fwk` ([OAS] 10149-10151), that
       `fwc` / `blc` exist only on release builds, and that `sd_csd` /
       `sd_cid` are not returned on an initialised PPA because the call sends
-      no token.
+      no token. — STEP-M4A-080 (2026-11-29): `SystemVersion`, `SystemApi.version`.
 - [x] (M1B) the live values of the test device are recorded — firmware
       1.2.2 record, kept as history. 2026-10-07: `hwv` "PPA rev 2.2", `fwv`
       "Encedo nGINE FW v1.2.2-DIAG", `fwk` 32 bytes, `fws` 64 bytes, `blv`
       "Encedo Secure Bootloader v2.0.1", `blk` 32 bytes, `bls` 64 bytes,
       `uis` 32 bytes; no `sd_csd`/`sd_cid`.
-- [ ] Live on the local virtual HEM: the version reply parses and `fwv`
+- [x] Live on the local virtual HEM: the version reply parses and `fwv`
       names a 1.3.x firmware; the values are recorded, and whether `fwk`
       equals the check-in `aud` is recorded in `docs/FW-1.3.1-DIFFERENCES.md`
-      without being asserted.
+      without being asserted. — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: `fwv` `Encedo nGINE FW v1.3.1-sim`, bootloader group and `uis`, no CIDs; `fwk` equals `blk`, not the check-in `aud` (D-16).
 - [ ] (M4B) the version of the physical unit after its upgrade is recorded,
       including whether it carries `fwc` / `blc`.

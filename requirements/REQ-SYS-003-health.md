@@ -3,7 +3,7 @@ id: REQ-SYS-003
 title: Single health operation
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point M1.5; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 1554-1557 status access, 357 503 soft brick, 10073-10093 `fls_state`, 10113-10121 `defrag`, 10122-10135 `keystore`)
 depends_on: ["REQ-SYS-001", "REQ-NET-006", "REQ-API-002"]
 supersedes: null
@@ -40,15 +40,15 @@ decision 2026-11-29 (standing approval).
 - [x] An unreachable device or an elapsed time limit yields a result with
       reachable false; the call does not throw for these.
 - [x] A caller abort still raises `HemAbortError`.
-- [ ] The five facts map from the status result: initialised, `fls_state`
+- [x] The five facts map from the status result: initialised, `fls_state`
       equal to 0, clock set, key storage usable (`defrag` absent); a summary
       flag is true only when the device is reachable and all four others
       hold. `keystore: "broken"` and a `logger` problem are reported as
       separate facts and leave the summary flag unchanged (unit test per
-      field).
-- [ ] A 503 to the status request yields a result with reachable true, a
+      field). — STEP-M4A-080 (2026-11-29): `HealthReport.keyStorageUsable` / `keyChainBroken` / `loggerOk`; `tests/unit/health.test.ts` (matrix per field).
+- [x] A 503 to the status request yields a result with reachable true, a
       remote-lock fact true and the summary flag false; the call does not
-      throw for it (unit test).
+      throw for it (unit test). — STEP-M4A-080 (2026-11-29): `HealthReport.remoteLocked`; `tests/unit/health.test.ts`.
 - [x] (M1B) a healthy device reports all four true; with the device
       unplugged the call reports unreachable within the time limit —
       firmware 1.2.2 record, kept as history. Healthy half, 2026-10-07:
@@ -57,9 +57,9 @@ decision 2026-11-29 (standing approval).
       half, 2026-10-12: `health()` resolved with reachable false, healthy
       false after 3.1 s, without throwing; cause `ENETUNREACH`
       (tests/attended/power-cycle.test.ts).
-- [ ] Live on the local virtual HEM: an initialised module with its clock
+- [x] Live on the local virtual HEM: an initialised module with its clock
       set reports healthy; a freshly created (uninitialised) module reports
-      initialised false and healthy false.
+      initialised false and healthy false. — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: healthy on the initialised module (`tests/integration/system.test.ts`); initialised false, healthy false on the module after its classic wipe, which is not initialised like a fresh one (`tests/disposable/10-wipe-reinit.test.ts`).
 - [ ] (M4B) the physical unit on 1.3.1 reports healthy after initialisation
       and check-in; with the unit unplugged the call reports unreachable
       within the time limit.

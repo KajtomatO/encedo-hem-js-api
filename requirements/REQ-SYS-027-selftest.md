@@ -3,7 +3,7 @@ id: REQ-SYS-027
 title: Run the self-test suite
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 1699-1799 operation, 1704-1718 what runs and `kat_busy`, 1720-1734 access, check order and concurrency, 1780-1791 403 / 409, 10191-10246 `SystemSelftestReply`, 10194 required list); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-SYS-017", "REQ-API-006"]
 supersedes: null
@@ -39,19 +39,19 @@ Introduced in M3; revised in M4 for firmware 1.3.1 — re-approved: user
 decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The scope used is `system:config`, the exact scope the device requires
+- [x] The scope used is `system:config`, the exact scope the device requires
       on an initialised device; the TSDoc no longer says that any token is
-      accepted.
-- [ ] The result contains every field of the 1.3.1 required list with
+      accepted. — STEP-M4A-080 (2026-11-29): `SystemApi.selftest` TSDoc; `tests/unit/system-selftest-attestation.test.ts`.
+- [x] The result contains every field of the 1.3.1 required list with
       `repo_stats` (`total`, `deleted`, `invalid`, `fragmented`,
       `freeslots`), plus `kat_busy`, `selftests` and `se_state` when
-      present; a missing required field raises `HemProtocolError`.
-- [ ] A 409 raises `HemDeviceStateError`; its TSDoc names "a run is already
-      in progress — retry after a pause" and the busy case.
-- [ ] Live on the local virtual HEM (rewritten from the open M3B box —
+      present; a missing required field raises `HemProtocolError`. — STEP-M4A-080 (2026-11-29): `SelftestResult`, `SelftestFlags`; `tests/unit/system-selftest-attestation.test.ts`.
+- [x] A 409 raises `HemDeviceStateError`; its TSDoc names "a run is already
+      in progress — retry after a pause" and the busy case. — STEP-M4A-080 (2026-11-29): `tests/unit/system-selftest-attestation.test.ts`.
+- [x] Live on the local virtual HEM (rewritten from the open M3B box —
       user decision 2026-11-29): the self-test runs and its result parses;
       two overlapping calls give one result and one `HemDeviceStateError`,
       or the module's different answer is recorded in
-      `docs/FW-1.3.1-DIFFERENCES.md`.
+      `docs/FW-1.3.1-DIFFERENCES.md`. — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: the self-test parsed; two overlapping runs from two clients gave one result and one `HemDeviceStateError` (409), as the reference says (`tests/integration/system.test.ts`).
 - [ ] (M4B) the self-test runs on the physical unit; its duration is
       recorded — carried from M3B — user decision 2026-11-29.

@@ -3,7 +3,7 @@ id: REQ-SYS-034
 title: Token cache emptied after a lock check-in
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound); ref/api/hem-api-1.3.1.yaml (OAS 216-221 per-boot session key, 1914-1922 action `L`, 10295-10303 `status`)
 depends_on: ["REQ-SYS-005", "REQ-AUTH-004"]
 supersedes: null
@@ -33,9 +33,9 @@ the rule is unit-tested; the physical effect is not provoked on purpose (it
 locks the unit until power-up). Introduced in M4.
 
 **Acceptance criteria:**
-- [ ] Unit (substituted `fetch`): after `postCheckin` and after the
+- [x] Unit (substituted `fetch`): after `postCheckin` and after the
       one-call check-in return a result with `status` `L`, the token cache
-      is empty and the next keyed operation performs a new login.
-- [ ] Unit: a result with any other `status` (`OK`, `R`, `B`, `U`, `W`,
-      `???`) leaves the cache unchanged.
-- [ ] The TSDoc of both check-in calls states this behaviour and its reason.
+      is empty and the next keyed operation performs a new login. — STEP-M4A-080 (2026-11-29): `tests/unit/checkin.test.ts` "a lock check-in empties the token cache".
+- [x] Unit: a result with any other `status` (`OK`, `R`, `B`, `U`, `W`,
+      `???`) leaves the cache unchanged. — STEP-M4A-080 (2026-11-29): `tests/unit/checkin.test.ts`.
+- [x] The TSDoc of both check-in calls states this behaviour and its reason. — STEP-M4A-080 (2026-11-29): `SystemApi.postCheckin` / `checkin`.

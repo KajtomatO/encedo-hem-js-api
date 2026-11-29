@@ -3,7 +3,7 @@ id: REQ-SYS-012
 title: Change device configuration
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 2155-2556 operation, 2163-2168 busy 409 and no FLS check, 2230-2245 mode 2 access, check order and validators, 2257-2268 save rule, 2495-2536 406 / 409 bodies, 10538-10669 `SystemConfigUpdateRequest`, 10671-10690 `SystemConfigUpdateReply`)
 depends_on: ["REQ-AUTH-005", "REQ-API-012", "REQ-API-003", "REQ-API-005"]
 supersedes: null
@@ -56,16 +56,16 @@ both disks [OAS] 10643-10657. Introduced in M3; revised in M4 for firmware
 - [x] A 400 whose body has the shape of the success response exposes that
       body on the error; still true on 1.3.1 for the 400, 406 and 409
       bodies `{"updated":false}` [OAS] 10671-10690.
-- [ ] Each limit above is checked before sending: a value outside it raises
+- [x] Each limit above is checked before sending: a value outside it raises
       `HemValidationError` and nothing is sent (unit test per field,
       boundary values included: `user` of 63 characters accepted, 64
       refused, a non-printable character refused, `storage_disk0size` 0
-      refused).
-- [ ] The TSDoc states the 1.3.1 save rule (`updated:true` does not mean
+      refused). — STEP-M4A-080 (2026-11-29): `tests/unit/system-config-write.test.ts` (per field with boundaries).
+- [x] The TSDoc states the 1.3.1 save rule (`updated:true` does not mean
       every field was applied — read the configuration back), the 409
       "repeat the request", the 406 "read back after the next restart", and
       that changing `storage_mode`'s Disk1 nibble or `storage_disk0size`
-      re-formats both disks.
-- [ ] Live on the local virtual HEM (rewritten from the open M3B box —
+      re-formats both disks. — STEP-M4A-080 (2026-11-29): `SystemApi.updateConfig`, `ConfigUpdate`.
+- [x] Live on the local virtual HEM (rewritten from the open M3B box —
       user decision 2026-11-29: the virtual HEM settles it): `user` is
-      changed, read back with REQ-SYS-008 and restored.
+      changed, read back with REQ-SYS-008 and restored. — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: `user` and `allow_keysearch` changed (`updated: true`), read back, the same value again `updated: false`, restored (`tests/integration/system.test.ts`).

@@ -3,7 +3,7 @@ id: REQ-SYS-001
 title: Device status
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point §3; user decision 2026-11-29 (standing approval; firmware 1.3.x only); ref/api/hem-api-1.3.1.yaml (OAS 1544-1621 operation, 1554-1557 access, 1564-1568 conditional fields and `hostname`, 10008-10135 `SystemStatusReply`, 10011 required list, 10049-10062 `storage`, 10073-10093 `fls_state`, 10094-10103 `logger`, 10104-10108 `cc_mode`, 10113-10121 `defrag`, 10122-10135 `keystore`, 357 503)
 depends_on: ["REQ-API-006"]
 supersedes: null
@@ -44,21 +44,21 @@ approval).
 
 **Acceptance criteria:**
 - [x] No `Authorization` header is sent.
-- [ ] The fields the reference marks as required — `ctx`, `uptime`, `temp`,
+- [x] The fields the reference marks as required — `ctx`, `uptime`, `temp`,
       `fls_state` and `cc_mode` [OAS] 10011 — are required; the absence of
-      any of them raises `HemProtocolError` naming it.
+      any of them raises `HemProtocolError` naming it. — STEP-M4A-080 (2026-11-29): `SYSTEM_STATUS.required`; `tests/unit/system.test.ts` "requires %s (OAS 10011), naming it".
 - [x] The result reports initialised as true unless `inited` is false, and
       clock-set as true exactly when `ts` or `time` is present.
 - [x] `storage` and `format`, present only on mass-storage hardware, are
       passed through when present.
-- [ ] Unit (substituted `fetch`): `logger`, `defrag` and `keystore` are
+- [x] Unit (substituted `fetch`): `logger`, `defrag` and `keystore` are
       passed through when present (an unknown `logger` value too), and the
       result has explicit flags for "key storage locked" (`defrag` equal to
       `service`) and "key chain broken" (`keystore` equal to `broken`) that
-      are false when the field is absent.
-- [ ] The TSDoc of the call and its result describes every conditional
+      are false when the field is absent. — STEP-M4A-080 (2026-11-29): `SystemStatus.logger` / `defrag` / `keystore`, `keyStorageLocked`, `keyChainBroken`; `tests/unit/system.test.ts` (logger values incl. an unknown one, flags only for `service` / `broken`).
+- [x] The TSDoc of the call and its result describes every conditional
       field above, the `storage` value `"0:-"` and the 503 of a remotely
-      locked device, citing the OAS lines.
+      locked device, citing the OAS lines. — STEP-M4A-080 (2026-11-29): `SystemApi.status`, `SystemStatus` (OAS 1554-1557, 1564-1568, 10049-10062, 10073-10135, 357).
 - [x] (M1B) the live response of the test device is recorded and parses —
       firmware 1.2.2 record, kept as history. 2026-10-07, fw 1.2.2-DIAG,
       clock set:
@@ -68,9 +68,9 @@ approval).
       §6 quirk 14 describes. Parsed: initialised true, clockSet true,
       trustedTime true, fwUpgrade false. After a cold boot the same call
       answered without `ts`/`time` (clock unset).
-- [ ] Live on the local virtual HEM: the status of a freshly created
+- [x] Live on the local virtual HEM: the status of a freshly created
       (uninitialised) module and of the initialised module parse; the
       responses are recorded in `docs/FW-1.3.1-DIFFERENCES.md`, with any
-      field the module omits or adds compared with [OAS] 10008-10135.
+      field the module omits or adds compared with [OAS] 10008-10135. — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: the init helper parsed the fresh module's status; `tests/integration/system.test.ts` the initialised one, `tests/disposable/10-wipe-reinit.test.ts` the one after the wipe; fields recorded in `docs/FW-1.3.1-DIFFERENCES.md` (run of STEP-M4A-080): nothing beyond the schema.
 - [ ] (M4B) the status of the physical unit after its upgrade to 1.3.1 is
       recorded and parses, before and after initialisation.

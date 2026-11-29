@@ -143,6 +143,29 @@ cancelled: null
   to 64 characters; longer ones by length) — scopes are not secrets, and
   REQ-AUTH-028 asks to name the offending value; the codec validators of
   REQ-API-005 never echo values.
+- STEP-M4A-080: the firmware compatibility check (REQ-SYS-033) is
+  `system.checkFirmwareSupport()`, not `system.checkFirmware()` as the step
+  named it: `checkFirmware()` is already the upgrade verification of
+  `check_fw` (REQ-SYS-021, M3). Its result is `FirmwareSupport` (the version
+  result plus `firmware: {major, minor, patch}`), with `MIN_FIRMWARE_VERSION`
+  `'1.3.0'` exported. The alternative is to rename the upgrade check (a
+  development-branch break) and give the compatibility check that name.
+- STEP-M4A-080: health (REQ-SYS-003) names its new facts `keyStorageUsable`
+  (`defrag` absent — any `defrag` value counts as locked), `keyChainBroken`,
+  `loggerOk` and `remoteLocked`; without a status every fact is `false`
+  (also `keyChainBroken`). `SystemStatus` carries `keyStorageLocked` only for
+  `defrag: "service"` and `keyChainBroken` only for `keystore: "broken"`, and
+  passes the raw strings through. REQ-SYS-003's live box was ticked with a
+  module that is not initialised after its classic wipe (the disposable
+  suite), not a freshly created one; the init helper parses the fresh
+  module's status but does not call `health()`.
+- STEP-M4A-080: `ConfigUpdate.storageMode` is typed `StorageMode` (the
+  constant moved from `auth-api.ts` to `system.ts`, same exports);
+  `DeviceConfig.policy` and `SystemStatus.logger` / `CheckinResult.status`
+  use `<known names> | (string & {})` so unknown values pass through;
+  `SelftestFlags` members are optional (the reference lists no required
+  members). `system.status()` requires `cc_mode` as the reference does, so
+  it fails with `HemProtocolError` on a 1.2.2 device (migration notes).
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

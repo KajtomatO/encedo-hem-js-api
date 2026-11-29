@@ -3,7 +3,7 @@ id: REQ-SYS-005
 title: Check-in step 2
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point M1.3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 1872-2037 operation, 1881-1884 access and busy 409, 1892-1895 trusted backend keys, 1896-1905 `jti` and the `trusted_backend` condition, 1907-1912 check order, 1914-1933 actions, 1935-1949 `newcrt`, 1951-1960 `iat`, 2030-2035 500, 10290-10320 `SystemCheckinReply`, 540-543 `newcrt` fixed)
 depends_on: ["REQ-API-002", "REQ-API-007"]
 supersedes: null
@@ -63,20 +63,20 @@ revised in M4 for firmware 1.3.1 — re-approved: user decision 2026-11-29
       present.
 - [x] A 401 (reply invalid, nonce unknown or issuer not trusted) raises
       `HemUnauthenticatedError` without a login attempt.
-- [ ] The call's documentation lists the 1.3.1 actions and the condition
+- [x] The call's documentation lists the 1.3.1 actions and the condition
       under which they run as stated above, the `iat` window, the 409, and
-      that a `W` with `trusted_backend` on ends without a reply.
-- [ ] The `status` type of the result names the seven values of
-      [OAS] 10295 and still accepts another string (REQ-API-006).
+      that a `W` with `trusted_backend` on ends without a reply. — STEP-M4A-080 (2026-11-29): `SystemApi.postCheckin` / `checkin` TSDoc.
+- [x] The `status` type of the result names the seven values of
+      [OAS] 10295 and still accepts another string (REQ-API-006). — STEP-M4A-080 (2026-11-29): `CheckinStatus` / `CHECKIN_STATUSES`; `tests/unit/checkin.test.ts`.
 - [x] (M1B) after a completed check-in the status call reports the clock as
       set — firmware 1.2.2 record, kept as history. 2026-10-07:
       `postCheckin` answered `{status: "OK"}` and the next `status` had
       `ts`/`time` (clock set). The check-in also corrected the clock: 4.2 h
       after the previous sync the device was 19 minutes ahead (about 9 %
       fast, §6 quirk 17) and read the right time afterwards.
-- [ ] Live on the local virtual HEM (through `api.encedo.com`): a check-in
+- [x] Live on the local virtual HEM (through `api.encedo.com`): a check-in
       of a freshly created module answers `status` `OK` and the next status
-      reports the clock as set.
+      reports the clock as set. — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: the init helper's check-in of the fresh module answered `OK` and provisioning then passed; after the wipe the check-in answered `OK` and status reported the clock set (`tests/disposable/10-wipe-reinit.test.ts`).
 - [ ] (M4B) on the physical unit after its upgrade a check-in answers
       `status` `OK` and sets the clock; whether `newcrt` is delivered and
       answered `OK` is recorded.
