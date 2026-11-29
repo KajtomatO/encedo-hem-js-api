@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-009
 title: AES and ChaCha20-Poly1305 decryption
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 440, 6144-6291, 6151-6156, 6236-6270, 12084-12149); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api

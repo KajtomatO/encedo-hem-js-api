@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-002
 title: AES key wrap
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 497-501, 6293-6433, 6306-6309, 6381-6413, 11711-11722, 12151-12198); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api

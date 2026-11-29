@@ -1,7 +1,7 @@
 ---
 id: REQ-API-005
 title: Inputs validated against the documented hard limits before sending
-status: needs-reverify
+status: verified
 priority: must
 revision: 10
 source: start_point G17; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 104-106 request limits, 377-378 KIDs, 11397-11415 label and description, 5391, 5819, 6091, 6239, 6384, 6524 message sizes); https://github.com/KajtomatO/encedo-hem-c-api

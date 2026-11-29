@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-003
 title: AES key unwrap
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 497-501, 6435-6573, 6521-6553, 12200-12248); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
