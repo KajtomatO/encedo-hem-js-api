@@ -1,0 +1,16 @@
+# Compose override of the local live harness (scripts/playground.sh), merged on top
+# of hem-playground's own compose.yaml. Caddy is published on loopback only, on a
+# port of this repository's own (EHEM_PLAYGROUND_PORT, default 18443), so that a
+# playground stack of another project on 127.0.0.1:443 can run at the same time.
+# Both loopback families: on some hosts `test.localhost` resolves to ::1 only, and
+# Node does not fall back to IPv4 then. Plain HTTP (port 80) is not published.
+# implements: REQ-TEST-007 — ports on loopback only; scripts/compose-ports-check.mjs refuses anything else.
+# The app image gets a name of its own, so that building it never re-tags the
+# `hem-playground:latest` image another checkout's stack uses.
+services:
+  app:
+    image: hem-js-playground:latest
+  caddy:
+    ports: !override
+      - "127.0.0.1:${EHEM_PLAYGROUND_PORT:-18443}:443"
+      - "[::1]:${EHEM_PLAYGROUND_PORT:-18443}:443"
