@@ -1,7 +1,7 @@
 // Mobile-app pairing device calls (M3): pairing request, pairing reply and the
 // identity proof, each with scope auth:ext:pair; a mobile-mode client cannot pair.
 import { describe, expect, it } from 'vitest';
-import { HemOperationFailedError, HemUnauthenticatedError, HemUnsupportedError, HemValidationError } from '../../src/index.js';
+import { HemBadRequestError, HemDeviceError, HemDeviceStateError, HemForbiddenError, HemOperationFailedError, HemUnauthenticatedError, HemUnsupportedError, HemValidationError } from '../../src/index.js';
 import { hmacSha256, importX25519PrivateKey, x25519, x25519PublicKey } from '../../src/crypto/webcrypto.js';
 import { base64ToBytes, bytesToBase64 } from '../../src/codec/base64.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
@@ -33,6 +33,18 @@ describe('auth.pairingRequest', () => {
     expect(fake.requests).toHaveLength(0);
   });
 
+  // verifies: REQ-AUTH-023, REQ-API-002
+  it.each([
+    [400, HemBadRequestError, 'low-order'],
+    [409, HemDeviceStateError, 'self-test failure state'],
+  ] as const)('gives a %i the 1.3.1 meaning', async (status, ErrorClass, phrase) => {
+    const fake = loginDevice().on('POST', '/api/auth/ext/init', { status });
+    const error = await loggedInClient(fake).auth.pairingRequest(EPK).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ErrorClass);
+    expect((error as HemDeviceError).status).toBe(status);
+    expect((error as Error).message).toContain(phrase);
+  });
+
   // verifies: REQ-AUTH-023
   it('fails on a mobile-mode client before any device or relay request', async () => {
     const fake = new FakeFetch();
@@ -55,14 +67,22 @@ describe('auth.pairingReply', () => {
     expect(request?.json()).toEqual({ pid: EPK_B64, reply: 'r.e.p' });
   });
 
-  // verifies: REQ-AUTH-024
-  it('names both causes of a 406 on HemOperationFailedError', async () => {
-    const fake = loginDevice().on('POST', '/api/auth/ext/validate', { status: 406 });
+  // verifies: REQ-AUTH-024, REQ-API-002
+  it.each([
+    [409, HemDeviceStateError, ['already paired', 'key storage is full or not ready', 'busy', 'uninitialised', 'self-test failure state']],
+    [406, HemOperationFailedError, ["storing the app's key failed"]],
+    [400, HemBadRequestError, ['may already be stored', 'EXTAID']],
+    [500, HemDeviceError, ['may already be stored', 'EXTAID']],
+    [403, HemForbiddenError, ['auth:ext:pair', 'user role']],
+  ] as const)('gives a %i the 1.3.1 meaning, keeping the status class', async (status, ErrorClass, phrases) => {
+    const fake = loginDevice().on('POST', '/api/auth/ext/validate', { status });
     const error = await loggedInClient(fake).auth.pairingReply({ pid: EPK, reply: 'r' }).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(HemOperationFailedError);
-    expect((error as HemOperationFailedError).status).toBe(406);
-    expect((error as HemOperationFailedError).message).toMatch(/full/);
-    expect((error as HemOperationFailedError).message).toMatch(/already paired/);
+    expect(error).toBeInstanceOf(ErrorClass);
+    expect((error as HemDeviceError).status).toBe(status);
+    for (const phrase of phrases) expect((error as Error).message).toContain(phrase);
+    // The 1.2.2 meanings are gone: no table of 8, and 406 no longer means "already paired".
+    expect((error as Error).message).not.toMatch(/table is full|8 apps/);
+    if (status === 406) expect((error as Error).message).not.toContain('already paired');
   });
 
   // verifies: REQ-AUTH-024
@@ -122,6 +142,18 @@ describe('auth.identityProof', () => {
     const expected = await hmacSha256(await x25519(callerPrivate, proof.eid), proof.nonce);
     expect(proof.mac).toEqual(expected);
     expect(proof.eid).toEqual(eid);
+  });
+
+  // verifies: REQ-AUTH-025, REQ-API-002
+  it.each([
+    [500, HemDeviceError, 'low-order'],
+    [409, HemDeviceStateError, 'self-test failure state'],
+  ] as const)('gives a %i the 1.3.1 meaning', async (status, ErrorClass, phrase) => {
+    const fake = loginDevice().on('POST', '/api/auth/ext/mac', { status });
+    const error = await loggedInClient(fake).auth.identityProof(EPK).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ErrorClass);
+    expect((error as HemDeviceError).status).toBe(status);
+    expect((error as Error).message).toContain(phrase);
   });
 
   // verifies: REQ-AUTH-025, REQ-API-005

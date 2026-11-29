@@ -5,6 +5,7 @@
  */
 import { type AuthApi, AuthApiImpl } from './api/auth-api.js';
 import { type BindingContext, noTokens } from './api/core.js';
+import { checkApprovalDetails } from './auth/approval.js';
 import { ClockRecovery } from './auth/recovery.js';
 import { Session, type TokenSource } from './auth/session.js';
 import { type Clock, DEFAULT_TOKEN_LIFETIME_SECONDS, PassphraseLogin, validateLifetime } from './auth/login.js';
@@ -85,9 +86,11 @@ export interface HemClientOptions {
    * wait up to 60 s). A client has either a passphrase or mobile mode, not
    * both.
    *
-   * Observed with the real Encedo app: approved tokens lived 15 minutes
-   * when https://github.com/KajtomatO/encedo-hem-c-api looked and 1 hour
-   * on 2026-10-20; since crypto operations need a per-key scope
+   * On firmware 1.3.x an approved token lives until the `exp` of the app's
+   * reply, capped at 12 hours, or 5 minutes when the reply has none
+   * (OAS 1455-1458); with the real Encedo app on firmware 1.2.2 tokens lived
+   * 15 minutes when https://github.com/KajtomatO/encedo-hem-c-api looked and
+   * 1 hour on 2026-10-20. Since crypto operations need a per-key scope
    * (`keymgmt:use:<kid>`), each key used means one push notification to
    * approve. The app shows a scope it does not know as unknown, with
    * nothing to reject, so such a wait always times out.
@@ -126,9 +129,17 @@ export interface MobileApprovalOptions {
   timeoutMs?: number | undefined;
   /** Interval between checks for the outcome, in milliseconds; default 5 000. */
   intervalMs?: number | undefined;
-  /** Note shown to the approver, 1 to 128 bytes as UTF-8. */
+  /** Note shown to the approver, 1 to 128 bytes as UTF-8 (not characters); one-way, not bound and not echoed. */
   note?: string | undefined;
-  /** Context copied into each request, 1 to 64 bytes as UTF-8. */
+  /**
+   * Context copied into each request, 1 to 64 bytes as UTF-8 (not
+   * characters). Firmware 1.3.x binds it into the request's nonce: the
+   * app's reply must carry exactly the same `ctx`, or every approval fails
+   * with 401 (`HemUnauthenticatedError`) when it is redeemed. Whether the
+   * Encedo app echoes it is not yet confirmed on a real phone, so leave it
+   * unset unless the approving app is known to return it. Both limits are
+   * checked when the client is constructed.
+   */
   ctx?: string | undefined;
 }
 
@@ -208,10 +219,12 @@ export class HemClient {
     } else if (options.mobileApproval !== undefined) {
       // implements: REQ-AUTH-019 — every token comes from an approval of exactly the scope the operation needs.
       const mobile: MobileApprovalOptions = options.mobileApproval === true ? {} : options.mobileApproval;
+      // implements: REQ-API-020 — the byte limits of ctx and note fail here, not at the first approval.
+      const details = checkApprovalDetails({ note: mobile?.note, ctx: mobile?.ctx });
       // implements: REQ-AUTH-029 — one approval for the whole set; the expiry comes from the token (5 minutes without one).
       source = {
         acquire: async (scopes) => ({
-          token: await auth.engine.approve(scopes, { note: mobile.note, ctx: mobile.ctx }, { timeoutMs: mobile.timeoutMs, intervalMs: mobile.intervalMs }),
+          token: await auth.engine.approve(scopes, details, { timeoutMs: mobile.timeoutMs, intervalMs: mobile.intervalMs }),
         }),
         discard: () => undefined,
       };

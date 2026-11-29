@@ -16,6 +16,7 @@ import {
   HemUnsupportedError,
   HemValidationError,
 } from '../errors.js';
+import { validateText } from '../codec/validate.js';
 import { type ApprovalRelay, isApprovalCheck } from '../relay/approval.js';
 import { guardRelay, isString } from '../relay/http.js';
 import { type CallOptions, MAX_TIMER_MS } from '../transport/transport.js';
@@ -39,12 +40,39 @@ export interface PendingApproval {
   readonly handle: string;
 }
 
+/** Largest approval-request context, in bytes of UTF-8 (OAS 1318-1323, 9855-9863). */
+export const MAX_APPROVAL_CTX_BYTES = 64;
+/** Largest approval note, in bytes of UTF-8 (OAS 1324-1326, 9864-9872). */
+export const MAX_APPROVAL_NOTE_BYTES = 128;
+
 /** Context and note shown to the approver. */
 export interface ApprovalDetails {
-  /** Context copied into the request, 1 to 64 bytes as UTF-8. */
+  /**
+   * Context copied into the request, 1 to 64 bytes as UTF-8 (not
+   * characters). Firmware 1.3.x binds it into the request's nonce: the
+   * app's reply must carry exactly the same `ctx`, or redeeming it fails
+   * with 401 (`HemUnauthenticatedError`). Whether the Encedo app echoes it
+   * is not yet confirmed on a real phone, so leave it unset unless the
+   * approver's app is known to return it.
+   */
   ctx?: string | undefined;
-  /** Note shown to the approver, 1 to 128 bytes as UTF-8. */
+  /** Note shown to the approver, 1 to 128 bytes as UTF-8 (not characters); one-way, not bound and not echoed. */
   note?: string | undefined;
+}
+
+/**
+ * Check the context and note of an approval request: each absent, or 1 to
+ * 64 (`ctx`) / 1 to 128 (`note`) bytes as UTF-8 (OAS 1318-1326). Raises
+ * `HemValidationError` naming the parameter.
+ */
+// implements: REQ-API-020, REQ-AUTH-014 — limits in UTF-8 bytes, checked before the relay or the device is asked anything.
+export function checkApprovalDetails(details: ApprovalDetails | undefined): { ctx?: string; note?: string } {
+  const out: { ctx?: string; note?: string } = {};
+  if (details === undefined || details === null) return out;
+  if (typeof details !== 'object') throw new HemValidationError('Invalid details: must be an object with optional ctx and note', { parameter: 'details' });
+  if (details.ctx !== undefined) out.ctx = validateText(details.ctx, 'ctx', { min: 1, max: MAX_APPROVAL_CTX_BYTES });
+  if (details.note !== undefined) out.note = validateText(details.note, 'note', { min: 1, max: MAX_APPROVAL_NOTE_BYTES });
+  return out;
 }
 
 /** Result of one poll. */
@@ -156,12 +184,13 @@ export class ApprovalEngine {
   // implements: REQ-AUTH-028 — the scope is checked before the relay or the device is asked anything.
   async begin(scope: Scope, details: ApprovalDetails = {}, options: CallOptions = {}): Promise<PendingApproval> {
     const requested = asRequested(scope, checkScope(scope));
+    const checked = checkApprovalDetails(details);
     const relay = this.#requireRelay();
     const drifted = new WeakSet<object>();
     const attempt = async (): Promise<PendingApproval> => {
       const relayOptions = { signal: options.signal };
       const epk = await guardRelay('relay.approval.getKey', () => relay.getKey(relayOptions), isString);
-      const request = await this.#device.request({ epk, scope: requested, ctx: details.ctx, note: details.note }, options);
+      const request = await this.#device.request({ epk, scope: requested, ...checked }, options);
       try {
         const handle = await guardRelay('relay.approval.submit', () => relay.submit(request, relayOptions), isString);
         return { scope: requested, handle };

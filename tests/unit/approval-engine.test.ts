@@ -85,6 +85,32 @@ describe('begin', () => {
   });
 });
 
+describe('details', () => {
+  // verifies: REQ-API-020, REQ-AUTH-014
+  it.each([
+    [{ ctx: `${'é'.repeat(32)}x` }, 'ctx'],
+    [{ ctx: '' }, 'ctx'],
+    [{ note: '€'.repeat(43) }, 'note'],
+    [{ note: 7 }, 'note'],
+  ])('refuses %j before the relay or the device is asked anything', async (details, parameter) => {
+    const fake = device();
+    const relay = new MemoryRelay([{ status: 'pending' }]);
+    const error = await newClient(fake, relay).auth.beginApproval('keymgmt:list', details as never).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe(parameter);
+    expect(relay.log).toEqual([]);
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-API-020
+  it('sends a ctx of 64 bytes of multi-byte UTF-8 and a note of 128', async () => {
+    const fake = device();
+    const relay = new MemoryRelay([{ status: 'pending' }]);
+    await newClient(fake, relay).auth.beginApproval('keymgmt:list', { ctx: '😀'.repeat(16), note: '€'.repeat(42) + 'xx' });
+    expect(fake.last.json()).toEqual({ epk: EPK, scope: 'keymgmt:list', ctx: '😀'.repeat(16), note: '€'.repeat(42) + 'xx' });
+  });
+});
+
 describe('relay key', () => {
   // A relay whose key is not in the strict form the device demands (OAS 362-366, 9848-9852).
   class OddKeyRelay extends MemoryRelay {

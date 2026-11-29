@@ -6,6 +6,7 @@ import {
   type CheckinRelay,
   HemBadRequestError,
   HemClient,
+  HemDeviceStateError,
   type HemClientOptions,
   HemForbiddenError,
   HemOperationFailedError,
@@ -78,6 +79,29 @@ describe('auth.requestApproval (ext/request)', () => {
     const error = await newClient(fake).auth.requestApproval({ epk: EPK, scope: ['keymgmt:list', 'keymgmt:gen'] }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HemBadRequestError);
     expect((error as HemBadRequestError).message).toContain('["keymgmt:list","keymgmt:gen"]');
+  });
+
+  // verifies: REQ-AUTH-014, REQ-API-002
+  it('gives a 409 of ext/request the 1.3.1 meaning', async () => {
+    const fake = new FakeFetch().on('POST', '/api/auth/ext/request', { status: 409 });
+    const error = await newClient(fake).auth.requestApproval({ epk: EPK, scope: 'keymgmt:list' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemDeviceStateError);
+    expect((error as HemDeviceStateError).message).toContain('self-test failure state');
+  });
+
+  // verifies: REQ-AUTH-014, REQ-API-020
+  it.each([
+    [{ ctx: 'é'.repeat(32) }, { ctx: `${'é'.repeat(32)}x` }, 'ctx'],
+    [{ ctx: '😀'.repeat(16) }, { ctx: `${'😀'.repeat(15)}é€` }, 'ctx'],
+    [{ note: '€'.repeat(42) + 'xx' }, { note: '€'.repeat(43) }, 'note'],
+  ])('sends %j at the byte limit and refuses %j with zero requests', async (atLimit, past, parameter) => {
+    const fake = new FakeFetch().on('POST', '/api/auth/ext/request', { body: { authreq: AUTHREQ, epk: EPK } });
+    await newClient(fake).auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ...atLimit });
+    expect(fake.last.json()).toMatchObject(atLimit);
+    const error = await newClient(fake).auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ...past }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe(parameter);
+    expect(fake.requests).toHaveLength(1);
   });
 
   // verifies: REQ-AUTH-014
@@ -162,6 +186,21 @@ describe('auth.redeemApproval (ext/token)', () => {
     expect(error).toBeInstanceOf(HemValidationError);
     expect((error as HemValidationError).message).toContain('"keymgmt:use:xyz"');
     expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-AUTH-015, REQ-API-002
+  it.each([
+    [401, HemUnauthenticatedError, ['invalid, expired or already used', 'ctx differs', 'not consumed']],
+    [406, HemOperationFailedError, ['unknown pairing', 'key mismatch', 'undecryptable scope', 'breaks the scope rules']],
+    [409, HemDeviceStateError, ['busy', 'not initialised', 'self-test failure state']],
+    [403, HemForbiddenError, ['clock is not set']],
+  ] as const)('gives a %i of ext/token the 1.3.1 meaning, keeping the status class, with one request', async (status, ErrorClass, phrases) => {
+    const fake = new FakeFetch().on('POST', '/api/auth/ext/token', { status });
+    const error = await newClient(fake, { passphrase: 'p' }).auth.redeemApproval({ authreply: 'r', scope: 'keymgmt:list' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ErrorClass);
+    expect((error as HemForbiddenError).status).toBe(status);
+    for (const phrase of phrases) expect((error as Error).message).toContain(phrase);
+    expect(fake.requests).toHaveLength(1);
   });
 
   // verifies: REQ-AUTH-015

@@ -95,6 +95,25 @@ describe('mobile login mode', () => {
     expect(relay.scopes).toEqual([`keymgmt:use:${KID_A}`, `keymgmt:use:${KID_B}`, 'keymgmt:gen']);
   });
 
+  // verifies: REQ-API-020, REQ-AUTH-019
+  it.each([
+    [{ ctx: `${'é'.repeat(32)}x` }, 'ctx'],
+    [{ note: '€'.repeat(43) }, 'note'],
+    [{ ctx: '' }, 'ctx'],
+  ])('refuses mobile options %j at construction, before any request', (options, parameter) => {
+    const fake = device();
+    let error: unknown;
+    try {
+      mobileClient(fake, new ApprovingRelay(), { mobileApproval: options });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe(parameter);
+    expect(fake.requests).toHaveLength(0);
+    expect(() => mobileClient(fake, new ApprovingRelay(), { mobileApproval: { ctx: 'é'.repeat(32), note: '€'.repeat(42) + 'xx' } })).not.toThrow();
+  });
+
   // verifies: REQ-AUTH-019
   it('rejects a client configured with both a passphrase and mobile mode', () => {
     const fake = device();

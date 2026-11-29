@@ -4,7 +4,7 @@
  *
  * @packageDocumentation
  */
-import { HemProtocolError } from '../errors.js';
+import { HemError, HemProtocolError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { type BindingContext, type OperationSpec, invoke, readInteger, readString } from './core.js';
 import { base64ToBytes } from '../codec/base64.js';
@@ -97,10 +97,41 @@ export const AUTH_EXT_TOKEN: OperationSpec = {
   sensitive: true,
 };
 
+/**
+ * The meaning one call gives a status: the error keeps its class, status and
+ * body, and its message says what the status means for this call. Statuses
+ * without an entry pass through unchanged.
+ */
+export function explainStatus(operation: string, error: unknown, meanings: Readonly<Partial<Record<number, string>>>): unknown {
+  if (!(error instanceof HemError) || error.status === undefined) return error;
+  const meaning = meanings[error.status];
+  return meaning === undefined ? error : copyError(error, {}, `${operation}: HTTP ${error.status} — ${meaning}`);
+}
+
+/** The 409 of the external-authenticator calls (OAS 1073, 1147, 1312, 1417): the device state, before anything else is checked. */
+export const EXT_STATE_CONFLICT = 'the device is busy, not initialised or in a self-test failure state';
+
+/**
+ * The `ext/token` statuses with their 1.3.1 meanings (OAS 1417-1438,
+ * 1495-1528). A 401 is final: the reply is never re-sent through a login.
+ */
+// implements: REQ-AUTH-015
+export const EXT_TOKEN_MEANINGS: Readonly<Partial<Record<number, string>>> = {
+  401: "the app's reply is invalid, expired or already used, or its ctx differs from the request's — then the reply's nonce is not consumed and the reply with the right ctx can still be redeemed (OAS 1432-1438)",
+  403: 'the device clock is not set; run a check-in (system.checkin) and begin a new approval',
+  406: 'unknown pairing, key mismatch, undecryptable scope, or an approved scope that breaks the scope rules (OAS 1515-1525)',
+  409: EXT_STATE_CONFLICT,
+};
+
 /** Redeem a paired app's reply for a bearer token (no caching). */
 // implements: REQ-AUTH-015
 export async function redeemReply(context: BindingContext, authreply: string, options?: CallOptions): Promise<string> {
-  const r = await invoke(context, AUTH_EXT_TOKEN, { body: { authreply } }, options);
+  let r;
+  try {
+    r = await invoke(context, AUTH_EXT_TOKEN, { body: { authreply } }, options);
+  } catch (error) {
+    throw explainStatus(AUTH_EXT_TOKEN.name, error, EXT_TOKEN_MEANINGS);
+  }
   const token = r['token'];
   if (typeof token !== 'string' || token === '') {
     throw new HemProtocolError(`${AUTH_EXT_TOKEN.name}: response field "token" is not a string`, { operation: AUTH_EXT_TOKEN.name });

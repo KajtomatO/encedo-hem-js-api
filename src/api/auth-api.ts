@@ -4,7 +4,7 @@
  *
  * @packageDocumentation
  */
-import { ApprovalEngine, type ApprovalDetails, type PendingApproval, type WaitOptions } from '../auth/approval.js';
+import { ApprovalEngine, type ApprovalDetails, type PendingApproval, type WaitOptions, checkApprovalDetails } from '../auth/approval.js';
 import { type PairOptions, type PairingOutcome, type PairingWaitOptions, type PendingPairing, PairingEngine } from '../auth/pairing.js';
 import type { PairingRelay } from '../relay/pairing.js';
 import { DEVICE_POLICY_NAMES, type DevicePolicyName, STORAGE_MODES, type StorageMode, SYSTEM_CONFIG } from './system.js';
@@ -17,7 +17,18 @@ import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
 import { validateBase64, validateText } from '../codec/validate.js';
 import { HemBadRequestError, HemDeviceError, HemDeviceStateError, HemError, HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnauthenticatedError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
-import { AUTH_EXT_INIT, AUTH_EXT_MAC, AUTH_EXT_REQUEST, AUTH_EXT_VALIDATE, AUTH_INIT, AUTH_INIT_CHALLENGE, AUTH_USERKEY_ROTATE, redeemReply } from './auth.js';
+import {
+  AUTH_EXT_INIT,
+  AUTH_EXT_MAC,
+  AUTH_EXT_REQUEST,
+  AUTH_EXT_VALIDATE,
+  AUTH_INIT,
+  AUTH_INIT_CHALLENGE,
+  AUTH_USERKEY_ROTATE,
+  EXT_STATE_CONFLICT,
+  explainStatus,
+  redeemReply,
+} from './auth.js';
 import { type LoginKey, buildInitProof, buildUserKeyProof, deriveLoginKey } from '../auth/ejwt.js';
 import { type BindingContext, type OperationSpec, invoke, optional, readBase64, readBoolean, readInteger, readString } from './core.js';
 import { readKid } from './keymgmt.js';
@@ -32,7 +43,7 @@ export interface PairingRequest {
 
 /** Parameters of {@link AuthApi.pairingReply} (pairing step 2). */
 export interface PairingReplyParams {
-  /** The pairing id the app chose, 32 bytes; the device stores the key under `EXTAID<pid>`. */
+  /** The pairing id from the relay, 32 bytes; the device stores the app's key with the description `EXTAID` followed by these bytes. */
   pid: Uint8Array;
   /** The app's reply JWT, as delivered by the pairing relay, opaque to the client. */
   reply: string;
@@ -311,10 +322,35 @@ function validate32(value: unknown, parameter: string): string {
   return bytesToBase64(value);
 }
 
-/** Largest approval-request context, in bytes of UTF-8 (OAS 1318-1323, 9855-9863). */
-const MAX_REQUEST_CTX_BYTES = 64;
-/** Largest approval note, in bytes of UTF-8 (OAS 1324-1326, 9864-9872). */
-const MAX_REQUEST_NOTE_BYTES = 128;
+/** Description prefix of a pairing record: `EXTAID` followed by the 32-byte pairing id (OAS 1138-1142, 1158-1162). */
+const PAIRING_RECORD_HINT = 'check the key records whose description starts with EXTAID (keys.search) and delete the one with this pid to undo the pairing';
+
+/** The `ext/init` statuses with their 1.3.1 meanings (OAS 1073-1082). */
+// implements: REQ-AUTH-023
+const EXT_INIT_MEANINGS: Readonly<Partial<Record<number, string>>> = {
+  400: 'the device refused epk: its X25519 agreement fails (a low-order point)',
+  403: 'the token may not pair: it needs the exact scope auth:ext:pair and the user role',
+  409: EXT_STATE_CONFLICT,
+};
+
+/** The `ext/validate` statuses with their 1.3.1 meanings (OAS 1147-1156, 1190-1229). */
+// implements: REQ-AUTH-024
+const EXT_VALIDATE_MEANINGS: Readonly<Partial<Record<number, string>>> = {
+  400: `the device refused the reply (a bad pid, label or epk claim, or an app key the repository rejects); a low-order epk claim is found only after the app's key was stored, so the app key may already be stored: ${PAIRING_RECORD_HINT}`,
+  401: "the app's reply was refused: malformed, wrongly signed, expired, or its nonce unknown, older than 24 hours or already used",
+  403: 'the token may not pair: it needs the exact scope auth:ext:pair and the user role',
+  406: "storing the app's key failed (a flash write error, or the key repository could not be read for the same-key check)",
+  409: 'the app is already paired (its key is stored), key storage is full or not ready, or the device is busy, uninitialised or in a self-test failure state',
+  500: `the device failed, and the app key may already be stored: ${PAIRING_RECORD_HINT}`,
+};
+
+/** The `ext/mac` statuses with their 1.3.1 meanings (OAS 1246-1247, 1292-1294). */
+// implements: REQ-AUTH-025
+const EXT_MAC_MEANINGS: Readonly<Partial<Record<number, string>>> = {
+  403: 'the token may not ask for the proof: it needs the exact scope auth:ext:pair and the user role',
+  409: EXT_STATE_CONFLICT,
+  500: 'the device could not compute the proof: epk is a low-order X25519 point (its agreement fails), or the device failed',
+};
 
 /** Parameters of {@link AuthApi.requestApproval}. */
 export interface ApprovalRequestParams {
@@ -322,9 +358,16 @@ export interface ApprovalRequestParams {
   epk: string;
   /** Scope to ask the paired apps to approve: a value or a set of 1 to 8 values, see {@link Scope}. */
   scope: Scope;
-  /** Context copied into the request, 1 to 64 bytes as UTF-8. */
+  /**
+   * Context copied into the request, 1 to 64 bytes as UTF-8 (not
+   * characters). Firmware 1.3.x binds it into the request's nonce: the
+   * app's reply must carry exactly the same `ctx`, or
+   * {@link AuthApi.redeemApproval} fails with 401
+   * (`HemUnauthenticatedError`). Leave it unset unless the approving app is
+   * known to echo it.
+   */
   ctx?: string | undefined;
-  /** Note shown to the approver, 1 to 128 bytes as UTF-8. */
+  /** Note shown to the approver, 1 to 128 bytes as UTF-8 (not characters); one-way, not bound and not echoed. */
   note?: string | undefined;
 }
 
@@ -407,8 +450,16 @@ export interface AuthApi {
    * The result is opaque and is handed to the approval relay. A 403 (device
    * clock not set) runs one check-in and repeats the request once, like a
    * login; a 400 raises `HemBadRequestError` naming the requested scope.
+   * `ctx` and `note` are limited in UTF-8 bytes; `ctx` is bound into the
+   * request, so the app's reply must carry the same `ctx` (see
+   * {@link ApprovalRequestParams.ctx}). The device seals the scope for at
+   * most the first 8 paired apps.
    *
    * Device call: `POST /api/auth/ext/request`.
+   *
+   * @throws HemValidationError when `epk` is not canonical padded standard base64 of 32 bytes, the scope breaks the rules of {@link Scope}, `ctx` is not 1 to 64 bytes or `note` not 1 to 128 bytes as UTF-8; nothing is sent.
+   * @throws HemBadRequestError (400) when the device refused the request: `epk` is a low-order X25519 point, or a field breaks its rule (OAS 1312-1316).
+   * @throws HemDeviceStateError (409) when the device is busy, not initialised or in a self-test failure state.
    *
    * @remarks Token scope: none. Introduced in M1.
    */
@@ -420,12 +471,15 @@ export interface AuthApi {
    * requested, checked against {@link Scope} before sending — with the
    * expiry from its `exp` claim (300 seconds when it has none), and is used by every
    * later call needing that scope; the result describes the session (scope,
-   * role, expiry) and never holds the token. A 401 (reply invalid, expired or reused)
-   * raises `HemUnauthenticatedError`; it is final, this call is never
-   * retried through a login. A 406 (unknown pairing or undecryptable scope)
-   * raises `HemOperationFailedError`.
+   * role, expiry) and never holds the token. The device does not compare
+   * the approved scope with the requested one (OAS 1452-1454).
    *
    * Device call: `POST /api/auth/ext/token`.
+   *
+   * @throws HemUnauthenticatedError (401) when the reply is invalid, expired or already used, or its `ctx` differs from the request's — then the reply's nonce is not consumed and the reply with the right `ctx` can still be redeemed (OAS 1432-1438). It is final: this call is never retried through a login.
+   * @throws HemOperationFailedError (406) for an unknown pairing, a key mismatch, an undecryptable scope, or an approved scope that breaks the scope rules.
+   * @throws HemDeviceStateError (409) when the device is busy, not initialised or in a self-test failure state.
+   * @throws HemForbiddenError (403) when the device clock is not set.
    *
    * @remarks Token scope: none. Introduced in M1.
    */
@@ -580,22 +634,30 @@ export interface AuthApi {
    *
    * Device call: `POST /api/auth/ext/init`.
    *
+   * @throws HemBadRequestError (400) when the device refused `epk`: its X25519 agreement fails (a low-order point, OAS 1075).
+   * @throws HemDeviceStateError (409) when the device is busy, not initialised or in a self-test failure state.
    * @remarks Token scope: `auth:ext:pair`. Introduced in M3.
    */
   pairingRequest(epk: Uint8Array, options?: CallOptions): Promise<PairingRequest>;
 
   /**
    * Mobile-app pairing step 2: submit the app's reply; the device stores
-   * the app's key and returns its key id and a confirmation code to compare
-   * with the app's display. Up to 8 apps can be paired; a full table and an
-   * app that is already paired both answer 406 and cannot be told apart.
-   * Removing a pairing is a key delete of the returned key id. The device
-   * demands the user role (see {@link AuthApi.pairingRequest}).
+   * the app's key — a key record whose description is `EXTAID` followed by
+   * `pid` and whose label is the one the app chose — and returns its key id
+   * and a confirmation code to compare with the app's display. The device
+   * pairs any number of apps, but an approval request is sealed only for
+   * the first 8 pairings it finds (OAS 1164-1165). Removing a pairing is a
+   * key delete of the returned key id. The device demands the user role
+   * (see {@link AuthApi.pairingRequest}).
    *
    * Device call: `POST /api/auth/ext/validate`.
    *
-   * @throws HemOperationFailedError (406) when the pairing table is full or the app is already paired.
-   * @remarks Token scope: `auth:ext:pair`. Introduced in M3.
+   * @throws HemDeviceStateError (409) when the app is already paired, key storage is full or not ready, or the device is busy, uninitialised or in a self-test failure state.
+   * @throws HemOperationFailedError (406) when storing the app's key failed.
+   * @throws HemBadRequestError (400) when the device refused the reply; a low-order `epk` claim is found only after the key was stored (OAS 1152-1156), so the message names the `EXTAID` key records to check.
+   * @throws HemDeviceError (500) when the device failed, possibly with the key already stored; the message names the `EXTAID` key records to check.
+   * @throws HemUnauthenticatedError (401) when the reply was refused (malformed, wrongly signed, expired, or its nonce unknown or used).
+   * @remarks Token scope: `auth:ext:pair`. Introduced in M3. On firmware 1.3.1 "already paired" is 409 (was 406) and there is no limit of 8 pairings.
    */
   pairingReply(params: PairingReplyParams, options?: CallOptions): Promise<PairingResult>;
 
@@ -610,6 +672,8 @@ export interface AuthApi {
    *
    * Device call: `POST /api/auth/ext/mac`.
    *
+   * @throws HemDeviceError (500) when `epk` is a low-order X25519 point (its agreement fails, OAS 1292-1294) or the device failed.
+   * @throws HemDeviceStateError (409) when the device is busy, not initialised or in a self-test failure state.
    * @remarks Token scope: `auth:ext:pair`. Introduced in M3.
    */
   identityProof(epk: Uint8Array, options?: CallOptions): Promise<IdentityProof>;
@@ -733,10 +797,8 @@ export class AuthApiImpl implements AuthApi {
     const epk = validateBase64(params?.epk, 'epk', { bytes: 32 });
     // implements: REQ-AUTH-028, REQ-AUTH-029 — the 1.3.1 grammar (OAS 1376-1379); a string for one value, the array for a set (OAS 1361).
     const scopes = checkScope(params.scope);
-    const body: Record<string, unknown> = { epk, scope: scopeClaim(scopes) };
     // implements: REQ-API-020 — ctx and note are limited in UTF-8 bytes (OAS 1318-1326).
-    if (params.ctx !== undefined) body['ctx'] = validateText(params.ctx, 'ctx', { min: 1, max: MAX_REQUEST_CTX_BYTES });
-    if (params.note !== undefined) body['note'] = validateText(params.note, 'note', { min: 1, max: MAX_REQUEST_NOTE_BYTES });
+    const body: Record<string, unknown> = { epk, scope: scopeClaim(scopes), ...checkApprovalDetails({ ctx: params.ctx, note: params.note }) };
     const spec = AUTH_EXT_REQUEST;
     const r = await this.#recovery
       .once(
@@ -746,7 +808,11 @@ export class AuthApiImpl implements AuthApi {
       )
       .catch((error: unknown) => {
         // implements: REQ-AUTH-028 — the residual device 400 names the requested scope.
-        throw error instanceof HemBadRequestError && error.status === 400 ? copyError(error, {}, `${error.message} (requested scope ${describeScope(scopes)})`) : error;
+        throw explainStatus(spec.name, error, {
+          400: `the device refused the request: epk is a low-order X25519 point, or ctx, note or the scope breaks its rule (requested scope ${describeScope(scopes)})`,
+          403: 'the device clock is not set, and no check-in set it; run system.checkin',
+          409: EXT_STATE_CONFLICT,
+        });
       });
     return { authreq: readString(spec, r, 'authreq'), epk: readString(spec, r, 'epk') };
   }
@@ -910,7 +976,10 @@ export class AuthApiImpl implements AuthApi {
   async pairingRequest(epk: Uint8Array, options?: CallOptions): Promise<PairingRequest> {
     const spec = AUTH_EXT_INIT;
     const body = { epk: validate32(epk, 'epk') };
-    const r = await invoke(this.#pairingContext(spec), spec, { body }, options);
+    const context = this.#pairingContext(spec);
+    const r = await invoke(context, spec, { body }, options).catch((error: unknown) => {
+      throw explainStatus(spec.name, error, EXT_INIT_MEANINGS);
+    });
     return { request: readString(spec, r, 'request'), eid: readBase64(spec, r, 'eid') };
   }
 
@@ -920,15 +989,9 @@ export class AuthApiImpl implements AuthApi {
     const pid = validate32(params?.pid, 'pid');
     const reply = checkLength(params.reply, 'reply', 1, Number.MAX_SAFE_INTEGER);
     const context = this.#pairingContext(spec);
-    let r;
-    try {
-      r = await invoke(context, spec, { body: { pid, reply } }, options);
-    } catch (error) {
-      if (error instanceof HemOperationFailedError && error.status === 406) {
-        throw copyError(error, {}, `${spec.name}: HTTP 406 — the device did not store the app's key: its pairing table is full (8 apps), or this app is already paired`);
-      }
-      throw error;
-    }
+    const r = await invoke(context, spec, { body: { pid, reply } }, options).catch((error: unknown) => {
+      throw explainStatus(spec.name, error, EXT_VALIDATE_MEANINGS);
+    });
     return { kid: readKid(spec, r), code: readBase64(spec, r, 'code') };
   }
 
@@ -964,7 +1027,10 @@ export class AuthApiImpl implements AuthApi {
   async identityProof(epk: Uint8Array, options?: CallOptions): Promise<IdentityProof> {
     const spec = AUTH_EXT_MAC;
     const body = { epk: validate32(epk, 'epk') };
-    const r = await invoke(this.#pairingContext(spec), spec, { body }, options);
+    const context = this.#pairingContext(spec);
+    const r = await invoke(context, spec, { body }, options).catch((error: unknown) => {
+      throw explainStatus(spec.name, error, EXT_MAC_MEANINGS);
+    });
     return { nonce: readBase64(spec, r, 'nonce'), mac: readBase64(spec, r, 'mac'), eid: readBase64(spec, r, 'eid') };
   }
 }
