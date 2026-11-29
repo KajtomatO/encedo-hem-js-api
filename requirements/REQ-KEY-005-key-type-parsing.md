@@ -57,7 +57,7 @@ decision 2026-11-29 (standing approval).
 - [x] Live on the local virtual HEM: the type strings of every record the test
       run creates or finds, the TLS records included, parse with no unknown
       token — STEP-M4A-100 (2026-11-29), runs 20261129T084519Z and
-      20261129T101500Z, both policy legs: `tests/integration/keys.test.ts`,
+      20261129T090529Z, both policy legs: `tests/integration/keys.test.ts`,
       `tests/integration/keys-secp-mode.test.ts`.
 - [ ] Live on the local virtual HEM: the type string of a pairing record
       (`EXTAID` description, OAS 11285-11295) parses with no unknown token —
