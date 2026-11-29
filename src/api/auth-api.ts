@@ -325,29 +325,29 @@ function validate32(value: unknown, parameter: string): string {
 /** Description prefix of a pairing record: `EXTAID` followed by the 32-byte pairing id (OAS 1138-1142, 1158-1162). */
 const PAIRING_RECORD_HINT = 'check the key records whose description starts with EXTAID (keys.search) and delete the one with this pid to undo the pairing';
 
-/** The `ext/init` statuses with their 1.3.1 meanings (OAS 1073-1082). */
+/** The `ext/init` statuses with their 1.3.1 meanings (OAS 1068-1082, 1093, 1114-1116). */
 // implements: REQ-AUTH-023
 const EXT_INIT_MEANINGS: Readonly<Partial<Record<number, string>>> = {
   400: 'the device refused epk: its X25519 agreement fails (a low-order point)',
-  403: 'the token may not pair: it needs the exact scope auth:ext:pair and the user role',
+  403: 'the token may not pair: it needs the scope auth:ext:pair or system:config (exact value) and the user role (a master or app token is refused)',
   409: EXT_STATE_CONFLICT,
 };
 
-/** The `ext/validate` statuses with their 1.3.1 meanings (OAS 1147-1156, 1190-1229). */
+/** The `ext/validate` statuses with their 1.3.1 meanings (OAS 1143-1156, 1175, 1190-1229). */
 // implements: REQ-AUTH-024
 const EXT_VALIDATE_MEANINGS: Readonly<Partial<Record<number, string>>> = {
   400: `the device refused the reply (a bad pid, label or epk claim, or an app key the repository rejects); a low-order epk claim is found only after the app's key was stored, so the app key may already be stored: ${PAIRING_RECORD_HINT}`,
   401: "the app's reply was refused: malformed, wrongly signed, expired, or its nonce unknown, older than 24 hours or already used",
-  403: 'the token may not pair: it needs the exact scope auth:ext:pair and the user role',
+  403: 'the token may not pair: it needs the scope auth:ext:pair or system:config (exact value) and the user role (a master or app token is refused)',
   406: "storing the app's key failed (a flash write error, or the key repository could not be read for the same-key check)",
   409: 'the app is already paired (its key is stored), key storage is full or not ready, or the device is busy, uninitialised or in a self-test failure state',
   500: `the device failed, and the app key may already be stored: ${PAIRING_RECORD_HINT}`,
 };
 
-/** The `ext/mac` statuses with their 1.3.1 meanings (OAS 1246-1247, 1292-1294). */
+/** The `ext/mac` statuses with their 1.3.1 meanings (OAS 1243-1247, 1258, 1292-1294). */
 // implements: REQ-AUTH-025
 const EXT_MAC_MEANINGS: Readonly<Partial<Record<number, string>>> = {
-  403: 'the token may not ask for the proof: it needs the exact scope auth:ext:pair and the user role',
+  403: 'the token may not ask for the proof: it needs the scope auth:ext:pair or system:config (exact value) and the user role (a master or app token is refused)',
   409: EXT_STATE_CONFLICT,
   500: 'the device could not compute the proof: epk is a low-order X25519 point (its agreement fails), or the device failed',
 };
