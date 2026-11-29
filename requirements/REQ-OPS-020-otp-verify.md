@@ -3,7 +3,7 @@ id: REQ-OPS-020
 title: HOTP and TOTP code checked on the device
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 5572-5733, 5578-5583, 11856-11886); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-019", "REQ-OPS-004"]
 supersedes: null
@@ -37,18 +37,18 @@ review list for the user. `window` is sent only when given. Introduced in
 M4. Approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The body is REQ-OPS-019's plus `code` and `window` when given; the
+- [x] The body is REQ-OPS-019's plus `code` and `window` when given; the
       result is `{ verified: boolean, step?: number }` with `step` present
-      exactly when `verified` is `true`.
-- [ ] REQ-OPS-019's input rules apply, and a code that is not exactly
+      exactly when `verified` is `true`. — STEP-M4A-170 (2026-11-29): `tests/unit/crypto-random-kdf-otp.test.ts` (`window` sent only when given; `{ verified: false }` carries no `step`) and `tests/unit/conformance.test.ts`.
+- [x] REQ-OPS-019's input rules apply, and a code that is not exactly
       `digits` decimal digits or a `window` that is not an integer in
-      0..10 raises `HemValidationError` with zero `fetch` calls.
-- [ ] `verified` follows REQ-OPS-004; a `true` without a step, or with a
-      step outside the window, raises `HemProtocolError`.
-- [ ] The TSDoc states that the caller must keep the last accepted step and
-      refuse replays.
-- [ ] Live on the local virtual HEM: a HOTP code from REQ-OPS-019 for
+      0..10 raises `HemValidationError` with zero `fetch` calls. — STEP-M4A-170 (2026-11-29): `tests/unit/crypto-random-kdf-otp.test.ts` (15 refusals with zero requests) and the `window` / `code` boundaries in `tests/unit/conformance.test.ts`.
+- [x] `verified` follows REQ-OPS-004; a `true` without a step, or with a
+      step outside the window, raises `HemProtocolError`. — STEP-M4A-170 (2026-11-29): `tests/unit/crypto-random-kdf-otp.test.ts` (8 malformed replies, window edges for TOTP and HOTP, step 0 clamp, 400 / 404 / 406 / 409 never false) and the verify-operations block of `tests/unit/conformance.test.ts`.
+- [x] The TSDoc states that the caller must keep the last accepted step and
+      refuse replays. — STEP-M4A-170 (2026-11-29): `tests/unit/random-kdf-otp-docs.node.test.ts`.
+- [x] Live on the local virtual HEM: a HOTP code from REQ-OPS-019 for
       counter c verifies as `true` with step c; the code for c + 1 checked
       at c verifies as `false` with `window: 0` and as `true` with step
-      c + 1 with `window: 1`; a wrong code gives `false`.
+      c + 1 with `window: 1`; a wrong code gives `false`. — STEP-M4A-170 (2026-11-29): `tests/integration/random-kdf-otp.test.ts` (c true / c; c + 1 at c false with window 0, true / c + 1 with window 1; a wrong code false; the same code verifies again — no replay state), run 20261129T133248Z, hem-playground f475f49, both policy legs.
 - [ ] (M4B) a TOTP code verifies as `true` on the physical 1.3.1 device.

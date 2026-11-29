@@ -325,3 +325,33 @@ from the reference:
   `HKDF-SHA2-256` with three items (salt + info, `hkdf_len` 16, none) gives
   32 / 16 / 32 B equal to Web Crypto HKDF over the local secret; one
   `HKDF-SHA2-512` item of 128 B through a stored peer equals the local one.
+
+### Run of STEP-M4A-170 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T133248Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 20 files, 122 tests,
+disposable 5 files, 14 tests; leak check clean. Random, KDF and HMAC OTP
+against OAS 250-257, 5572-5733, 6739-7005, 11808-11886, 12364-12428; no
+difference from the reference:
+
+- `crypto/random`: 32 B without a length, 1 and 8192 B with one, two
+  8192-byte draws differ; on an initialised module the cached
+  `keymgmt:use:<kid>` token of a preceding HMAC is accepted (no login); on
+  the wiped, not initialised module the call succeeds without a token, also
+  from a client holding a passphrase (no login attempted).
+- `crypto/kdf` on a SHA2-256 key derived from a local X25519 agreement:
+  HKDF (16, 42, 128, 32 B; with and without salt and info) and SP 800-108
+  (16, 32, 64, 128 B, and 48 B without info) byte-exact against the local
+  RFC 5869 / SP 800-108r1 values. On a created SHA2-256 key the 32-byte
+  SP 800-108 output equals the device HMAC of `[1]32 || info || [256]32`;
+  HKDF is stable per salt and changes with it; a SHA3-256 key → 400.
+- `crypto/hmac/otp` on a SHA1 key derived the same way: HOTP counters 0, 1,
+  2, 1000 (6 / 8 digits) and TOTP times 59, 1111111109, 1234567890
+  (periods 30 / 60) byte-exact against RFC 4226 / 6238 computed locally,
+  steps included; the TOTP codes verify at their step. On a created SHA1
+  key: HOTP steps equal the counters, TOTP T and T + 30 one step apart, the
+  6-digit code is the tail of the 8-digit one, an HMAC SHA2-256 key → 400;
+  verify: c true / c, the same code again true (no replay state, as
+  OAS 5578-5583 says), c + 1 at c false with window 0 and true / c + 1 with
+  window 1, a wrong code false.

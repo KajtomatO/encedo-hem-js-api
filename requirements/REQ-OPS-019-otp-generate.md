@@ -3,7 +3,7 @@ id: REQ-OPS-019
 title: HOTP and TOTP code computed on the device
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 441, 5572-5733, 5578-5583, 5682-5713, 11808-11886); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-009", "REQ-NET-003"]
 supersedes: null
@@ -41,25 +41,25 @@ key that is not `SHA1`, 404 for an unknown key, 406 for an HMAC failure,
 credential (REQ-API-009). Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The body is `{kid, mode}` plus `digits`, `period` and `time` (TOTP) or
+- [x] The body is `{kid, mode}` plus `digits`, `period` and `time` (TOTP) or
       `counter` (HOTP) as given; the scope used is `keymgmt:use:<kid>`; the
-      result is `{ code: string, step: number }`.
-- [ ] A mode other than `TOTP` / `HOTP`; `digits` other than 6 / 8; a
+      result is `{ code: string, step: number }`. — STEP-M4A-170 (2026-11-29): `tests/unit/crypto-random-kdf-otp.test.ts` (RFC 4226 counters 0..9 and the six RFC 6238 SHA-1 vectors computed by a fake device from the fields sent; TOTP on the device clock sends `{kid, mode}`) and `tests/unit/conformance.test.ts`.
+- [x] A mode other than `TOTP` / `HOTP`; `digits` other than 6 / 8; a
       `period` outside 15..300 or with HOTP; a `time` or `counter` that is
       not an integer in 0..2^53-1; `time` with HOTP; `counter` with TOTP; or
       HOTP without `counter` raises `HemValidationError` with zero `fetch`
-      calls.
-- [ ] A reply whose code is not exactly `digits` decimal digits, or whose
+      calls. — STEP-M4A-170 (2026-11-29): `tests/unit/crypto-random-kdf-otp.test.ts` (21 refusals with zero requests; boundaries in `tests/unit/conformance.test.ts`).
+- [x] A reply whose code is not exactly `digits` decimal digits, or whose
       step differs from the counter (HOTP) or from floor(time / period)
       (TOTP with `time`), raises `HemProtocolError` that does not carry the
-      code.
-- [ ] A 409 to a TOTP request without `time` raises `HemDeviceStateError`
-      whose message names the unset device clock.
-- [ ] Live on the local virtual HEM with a created `SHA1` key: HOTP codes
+      code. — STEP-M4A-170 (2026-11-29): `tests/unit/crypto-random-kdf-otp.test.ts` (11 HOTP reply cases incl. the step 2^31 - 1 for the counter 2^31; TOTP with `time` checked, on the device clock not).
+- [x] A 409 to a TOTP request without `time` raises `HemDeviceStateError`
+      whose message names the unset device clock. — STEP-M4A-170 (2026-11-29): `tests/unit/crypto-random-kdf-otp.test.ts` (the message names the device clock, `system.checkin()` and `time`; not for TOTP with `time`, HOTP or a 409 of the login).
+- [x] Live on the local virtual HEM with a created `SHA1` key: HOTP codes
       for counters 0, 1 and 2 are 6 digits, equal for equal counters and
       returned with their counter as step; TOTP with `time` T and T + 30
       gives steps that differ by 1; 8-digit codes have 8 digits; an HMAC
       `SHA2-256` key raises `HemBadRequestError`. (No known-answer vector:
-      the seed never leaves the device.)
+      the seed never leaves the device.) — STEP-M4A-170 (2026-11-29): `tests/integration/random-kdf-otp.test.ts` (HOTP 0 / 1 / 2 six digits, stable, step = counter; TOTP T and T + 30 one step apart; 8 digits; SHA2-256 key 400; also RFC 4226 / 6238 byte-exact on a derived SHA1 key), run 20261129T133248Z, hem-playground f475f49, both policy legs.
 - [ ] (M4B) a TOTP code computed without `time` on the physical 1.3.1
       device after a check-in, verified through REQ-OPS-020.

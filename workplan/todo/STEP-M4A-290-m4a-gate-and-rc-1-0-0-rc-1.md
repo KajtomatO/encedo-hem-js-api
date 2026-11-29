@@ -335,6 +335,41 @@ cancelled: null
   raw / digest reply of `crypto.ecdh` is not length-checked (the raw length
   depends on the curve of `kid`, which the call does not know). Both specs
   are `sensitive`.
+- STEP-M4A-170: `crypto.random(length?, options?)` takes the length as a
+  plain number (not a params object, as `keys.get(kid)`); only an omitted
+  length uses the bare route `GET /api/crypto/random`, an explicit 32 goes
+  to `/random/32`. New exports `DEFAULT_RANDOM_BYTES` (32) and
+  `MAX_RANDOM_BYTES` (8192). One call is one request (REQ-OPS-017's
+  proposal): no splitting above 8192.
+- STEP-M4A-170: `crypto.kdf` takes `KdfParams { kid, alg, length, salt?,
+  info? }` (`length` sent as `len`, the name `HkdfDerivation` uses) and has
+  its own `MIN_KDF_OUTPUT_BYTES` / `MAX_KDF_OUTPUT_BYTES` (16 / 128) rather
+  than reusing the `ecdhHkdf` constants; the 128-byte salt / info caps stay
+  internal. The `encedo-` prefix is checked on `info` only.
+- STEP-M4A-170: the OTP parameters are a discriminated union
+  `OtpParams = TotpParams | HotpParams` (`period` / `time` typed
+  `undefined` on HOTP, `counter` on TOTP, refused at run time too);
+  `OtpVerifyParams = OtpParams & { code, window? }`; results
+  `OtpCode { code, step }` and `OtpVerification { verified, step? }`. New
+  exports `OTP_MODES`, `MIN_OTP_PERIOD_SECONDS` (15),
+  `MAX_OTP_PERIOD_SECONDS` (300), `MAX_OTP_WINDOW` (10); the defaults
+  (6 digits, period 30, window 1) are documented, not exported, and only
+  given fields are sent. `code` or `window` given to `otpGenerate` is
+  refused (the device would verify instead).
+- STEP-M4A-170: OTP reply checks (REQ-OPS-019 / -020 proposals): the step
+  of a computed code must equal the counter or floor(time / period); a
+  verify match must lie inside the window the request names (the device
+  default 1 when `window` is omitted); a TOTP on the device clock is
+  checked only for a non-negative integer step (the library does not know
+  the device's T). `{"verified": false}` with a stray `step` is read as
+  `{ verified: false }` (the step dropped, no error). The unset-clock hint
+  is added to a 409 only when the OTP route itself answered it and the
+  request was TOTP without `time`.
+- STEP-M4A-170: the four specs are `sensitive`, `crypto.otpVerify` too
+  (its request carries the code); `invokeVerify` now redacts the error of a
+  malformed verify reply for a sensitive spec, which affects only
+  `otpVerify` (the other verify specs are not sensitive). REQ-API-009
+  box 4 stays open for ML-KEM, X-Wing and HPKE (STEP-M4A-180 / -190).
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

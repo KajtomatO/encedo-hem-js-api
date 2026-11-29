@@ -3,7 +3,7 @@ id: REQ-OPS-018
 title: Key material derived from a stored HMAC key
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 385-387, 441, 6739-6870, 6822-6850, 12364-12417); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-009", "REQ-API-019", "REQ-NET-003"]
 supersedes: null
@@ -39,19 +39,19 @@ state [OAS] 6845-6850. The output is secret material (REQ-API-009).
 Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The body is `{kid, alg, len}` plus `salt` and `info` when given; the
-      scope used is `keymgmt:use:<kid>`; the result is the output as bytes.
-- [ ] An unknown algorithm; a length that is not an integer in 16..128; a
+- [x] The body is `{kid, alg, len}` plus `salt` and `info` when given; the
+      scope used is `keymgmt:use:<kid>`; the result is the output as bytes. — STEP-M4A-170 (2026-11-29): `tests/unit/crypto-random-kdf-otp.test.ts` (RFC 5869 test case 1 reproduced from the fields sent; SP 800-108 16 / 32 / 64 / 128) and `tests/unit/conformance.test.ts`.
+- [x] An unknown algorithm; a length that is not an integer in 16..128; a
       salt or info that is empty or longer than 128 bytes; a salt with
       `SP800-108`; or an info beginning with the bytes of `encedo-` raises
-      `HemValidationError` with zero `fetch` calls.
-- [ ] A reply whose `okm` does not decode to `len` bytes raises
+      `HemValidationError` with zero `fetch` calls. — STEP-M4A-170 (2026-11-29): `tests/unit/crypto-random-kdf-otp.test.ts` (16 refusals with zero requests) and the boundaries in `tests/unit/conformance.test.ts`.
+- [x] A reply whose `okm` does not decode to `len` bytes raises
       `HemProtocolError` that carries neither the output nor its base64
       text; a 400 raises `HemBadRequestError`, a 404 the not-found class and
-      a 406 `HemOperationFailedError`.
-- [ ] Live on the local virtual HEM with a `SHA2-256` key: the 32-byte
+      a 406 `HemOperationFailedError`. — STEP-M4A-170 (2026-11-29): `tests/unit/crypto-random-kdf-otp.test.ts` (31 / 33 bytes, not base64, missing field, non-JSON 200; 400 / 404 / 406 / 409 / 403 classes).
+- [x] Live on the local virtual HEM with a `SHA2-256` key: the 32-byte
       `SP800-108` output for an info equals the device's HMAC
       (REQ-OPS-001) of `[1]32 || info || [256]32`; `HKDF` outputs of 16 and
       128 bytes are returned, equal for equal inputs and different for
-      another salt; a `SHA3-256` key raises `HemBadRequestError`.
+      another salt; a `SHA3-256` key raises `HemBadRequestError`. — STEP-M4A-170 (2026-11-29): `tests/integration/random-kdf-otp.test.ts` (SP800-108 32 B = the device HMAC of [1]32 || info || [256]32; HKDF 16 / 128 B stable per salt, another salt differs; SHA3-256 key 400; also byte-exact HKDF and SP 800-108 against the local derivation on a derived key), run 20261129T133248Z, hem-playground f475f49, both policy legs.
 - [ ] (M4B) the `SP800-108` / HMAC equality on the physical 1.3.1 device.
