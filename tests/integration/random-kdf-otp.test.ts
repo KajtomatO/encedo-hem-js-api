@@ -74,7 +74,7 @@ class Recorder {
   }
 }
 
-describeDevice('random, KDF and OTP on firmware 1.3.1', () => {
+describeDevice('random bytes, KDF output and HOTP / TOTP', () => {
   let client: HemClient;
   let keys: TestKeys;
   let local: Awaited<ReturnType<typeof localX25519>>;
