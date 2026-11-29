@@ -166,11 +166,12 @@ describeDevice('ECDH and the agreed-key mode on the device', () => {
     const outputs = await client.crypto.ecdhHkdf({ kid: xKid, peer: { pubkey: xPeer.publicKey }, alg: 'HKDF-SHA2-256', derivations });
     const secret = await xPeer.secretWith(devicePub);
     const expected = [await localHkdf('SHA-256', secret, { salt, info, length: 32 }), await localHkdf('SHA-256', secret, { length: 16 }), await localHkdf('SHA-256', secret, { length: 32 })];
-    // HKDF-SHA2-512 through the stored peer, one derivation of the largest length.
-    const imported = await client.keys.import({ label: keys.label(), pubkey: xPeer.publicKey, type: 'CURVE25519' });
+    // HKDF-SHA2-512 through a stored peer (a fresh local key: the import of xPeer's is another test's), one derivation of the largest length.
+    const other = await localX25519();
+    const imported = await client.keys.import({ label: keys.label(), pubkey: other.publicKey, type: 'CURVE25519' });
     keys.track(imported);
     const [long] = await client.crypto.ecdhHkdf({ kid: xKid, peer: { extKid: imported }, alg: 'HKDF-SHA2-512', derivations: [{ info, length: 128 }] });
-    const localLong = await localHkdf('SHA-512', secret, { info, length: 128 });
+    const localLong = await localHkdf('SHA-512', await other.secretWith(devicePub), { info, length: 128 });
     log('ecdhHkdf', { rawAllowed, lengths: outputs.map((o) => o.length), equalLocal: outputs.map((o, i) => same(o, expected[i] as Uint8Array)), sha512StoredPeer: { bytes: long?.length, equalsLocal: same(long as Uint8Array, localLong) } });
     expect(outputs.map((o) => o.length)).toEqual([32, 16, 32]);
     outputs.forEach((output, i) => expect(same(output, expected[i] as Uint8Array), `derivation ${i}`).toBe(true));
