@@ -72,6 +72,19 @@ surface is frozen again and only grows within 1.x.
   segments of the bundle `key` with the strict decoder (16-byte IV,
   64-byte ciphertext, OAS 10440-10447) and refuses any other form with
   `HemValidationError` before sending.
+- **Changed — provisioning on firmware 1.3.1** (development branch; OAS
+  852-1056, 9565-9704): `ProvisionConfig.policy` sets the device policy
+  once (`DEVICE_POLICY_NAMES`: `raw_ecdh_enabled`, `pubkey_in_search`,
+  `pubkey_in_list`; each sent once, in that order); `cc_mode` is never
+  sent. `user` / `email` up to 63, `hostname` 55, `origin` 127 bytes of
+  UTF-8; `storageMode` one of `STORAGE_MODES`; `ip` checked as
+  `a.b.c.d[/0..32]`. A 409 (already initialised, busy, self-test failure
+  state) is `HemDeviceStateError` (was 406); a 406 says the configuration
+  was not written and the device is still uninitialised; a 500 says the
+  device may already be initialised. `InitChallenge.genuine` is optional;
+  a reply without a token succeeds (`ProvisionResult.tokenIssued`);
+  `ProvisionResult.csr` is DER bytes. The TSDoc states the post-init disk
+  format (409 until done) and that the call does not wait.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

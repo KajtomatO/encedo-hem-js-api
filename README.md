@@ -235,14 +235,27 @@ const fresh = new HemClient({ url: 'http://192.168.7.1' }); // no passphrase yet
 await fresh.system.checkin();                               // the device clock must be set first
 const { instanceid } = await fresh.auth.provision({
   userPassphrase, masterPassphrase,
-  config: { user: 'owner', email: 'owner@example.com', hostname: 'my.ence.do', origin: '*', trustedTime: true, trustedBackend: true, allowKeysearch: true },
+  config: {
+    user: 'owner', email: 'owner@example.com', hostname: 'my.ence.do', origin: '*',
+    trustedTime: true, trustedBackend: true, allowKeysearch: true,
+    policy: ['pubkey_in_list'],                             // optional, set once: raw_ecdh_enabled, pubkey_in_search, pubkey_in_list
+    // storage: { ip: '192.168.7.1/24', storageMode: 81, storageDisk0Size: 8388608, dnsd: false }, // mass-storage hardware (PPA)
+  },
 });
 ```
 
 The two passphrases become the user and master keys (derived as for login,
 salted with the device's identity key); the master key signs the
-provisioning. The `system:config` token the device issues is cached;
-construct a client with the user passphrase to go on. The
+provisioning. The device policy is set here once and cannot be changed
+afterwards; the self-test mode is not sent, so the device keeps CC mode.
+`user` and `email` take up to 63, `hostname` 55 and `origin` 127 bytes of
+UTF-8. The `system:config` token the device issues is cached
+(`tokenIssued` says whether there was one); construct a client with the
+user passphrase to go on. On mass-storage hardware the device formats its
+disks after the reply and answers every call except `system.status()` and
+`system.version()` with 409 (`HemDeviceStateError`) until that is done;
+`provision` does not wait. A device that is already initialised refuses
+with 409 too. The
 attestation-certificate write (`hem.system.writeAttestationCertificate`)
 is a factory step for an uninitialised device that holds no certificate.
 

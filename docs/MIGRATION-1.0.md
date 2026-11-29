@@ -313,12 +313,53 @@ segment length — before sending; on the development branch any
 *What to change:* nothing for a bundle produced by the Encedo tooling; build
 a custom `key` from the IV and ciphertext bytes with standard padded base64.
 
+### Provisioning: "already initialised" is 409, `genuine` and the token optional, new limits
+
+**Done (STEP-M4A-050).** `auth.initChallenge` and `auth.provision` follow
+the 1.3.1 contract (OAS 852-1056, 9408-9433, 9565-9704):
+
+- A device that is already initialised, busy (software install, post-init
+  disk format) or in a self-test failure state answers 409, and both calls
+  raise `HemDeviceStateError` saying so; on the development branch
+  "already initialised" was a 406, `HemOperationFailedError`. A 406 of
+  `auth.provision` now means that writing the configuration failed and the
+  device is still uninitialised: the call can be made again (it fetches a
+  new challenge). A 500 of the submission may come after the configuration
+  was stored, and its message says so. The 403 (clock not set: run a
+  check-in first) is unchanged.
+- `InitChallenge.genuine` is optional: an EPA without a bootstrap
+  attestation key sends none, and a PPA whose secure element fails sends
+  an empty string, which is passed on unchanged.
+- The reply's token is optional (the device leaves it out when it cannot
+  build one, which is still a success). The new
+  `ProvisionResult.tokenIssued` says whether a token was issued and
+  cached; without one the next call logs in.
+- `ProvisionResult.csr` is the DER bytes of the CSR (`Uint8Array`), not
+  text (REQ-API-004).
+- `ProvisionStorageConfig.storageMode` is typed `StorageMode`, one of
+  `STORAGE_MODES` (80, 81, 83, 160, 161, 163); any other value, and an
+  `ip` that is not `a.b.c.d[/0..32]`, is refused with `HemValidationError`
+  before any request (the device answers 400).
+- `user` and `email` are limited to 63, `hostname` to 55 and `origin` to
+  127 bytes of UTF-8 (the device cut longer values silently); `user` was
+  limited to 32 characters.
+- New: `ProvisionConfig.policy`, the device policy, set once
+  (`DEVICE_POLICY_NAMES`, `DevicePolicyName`). The self-test mode
+  (`cc_mode`) is never sent, so the device keeps CC mode.
+
+*What to change:* catch `HemDeviceStateError` instead of
+`HemOperationFailedError` for an initialised device; handle a missing
+`genuine`; read `csr` as DER bytes; pass a storage mode from
+`STORAGE_MODES`; check `tokenIssued` before relying on the cached token.
+
 ### CSR fields as bytes
 
-**Planned (STEP-M4A-220).** The CSRs that firmware 1.3.1 returns
-(provisioning with `gen_csr`, the CSR generation of the configuration write,
-attestation) are base64 DER PKCS#10; 1.0.0 returns them as bytes
-(REQ-API-004) instead of the base64 text of the development branch.
+**Done for provisioning (STEP-M4A-050); planned for the rest
+(STEP-M4A-220).** The CSRs that firmware 1.3.1 returns (provisioning with
+`gen_csr`, the CSR generation of the configuration write, attestation) are
+base64 DER PKCS#10; 1.0.0 returns them as bytes (REQ-API-004) instead of
+the base64 text of the development branch. `ProvisionResult.csr` is a
+`Uint8Array` already (item above).
 
 *What to change:* read the CSR as DER bytes; encode it as PEM yourself if
 you need text.
