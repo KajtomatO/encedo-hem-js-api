@@ -2,9 +2,10 @@
  * System bindings: status, version, health and check-in (M1); config read
  * (M2); config write, CSR, TLS import, self-test, attestation, firmware and
  * dashboard upload, verification and install, USB mode, reboot and shutdown
- * (M3); the firmware compatibility check, the factory wipe and the EPA bootstrap
- * (M4). Replies follow firmware 1.3.1
- * (`ref/api/hem-api-1.3.1.yaml`, cited as OAS <line>).
+ * (M3); the firmware compatibility check, the factory wipe, the EPA
+ * bootstrap, attestation with a caller nonce and the signed attestation
+ * token (M4). Replies follow firmware 1.3.1 (`ref/api/hem-api-1.3.1.yaml`,
+ * cited as OAS <line>).
  *
  * @packageDocumentation
  */
@@ -14,6 +15,7 @@ import { HemAbortError, HemDeviceStateError, HemError, HemOperationFailedError, 
 import type { CheckinRelay } from '../relay/checkin.js';
 import { type TlsRecoveryRelay, isTlsBundleObject } from '../relay/tls-recovery.js';
 import { guardRelay, isString } from '../relay/http.js';
+import { ATTESTATION_OPERATIONS, type AttestationToken, type AttestationTokenParams, SYSTEM_ATTESTATION_NONCE, attestationNonceSegment, attestationTokenRequest, readAttestationToken, readNonceGenuine } from './attestation.js';
 import { type BodySource, type CallOptions, MAX_TIMER_MS, bodyBytes } from '../transport/transport.js';
 import {
   ANY_TOKEN,
@@ -360,6 +362,7 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
   SYSTEM_WIPE,
   SYSTEM_SELFTEST,
   SYSTEM_ATTESTATION,
+  ...ATTESTATION_OPERATIONS,
   SYSTEM_ATTESTATION_WRITE,
   SYSTEM_UPLOAD_FIRMWARE,
   SYSTEM_UPLOAD_DASHBOARD,
@@ -520,6 +523,12 @@ export interface AttestationMaterial {
    * DER on firmware 1.2.2) over SHA-256 of that decimal string. Verify it
    * with the public key of `crt` (or `csr`). Passed on as the device sent it,
    * after a check of its three segments.
+   *
+   * With {@link AttestationOptions.nonce} it is `<nonce>.<SKID>.<TS>.<SIG>`
+   * instead: the nonce exactly as sent in the path (base64url without
+   * padding), and SIG over SHA-256 of the text `<nonce>.<SKID>.<TS>`
+   * (OAS 2895-2903, 10736-10743); checked to start with the sent nonce and
+   * to have its four segments.
    */
   readonly genuine: string;
   /** DER PKCS#10 v1 certificate signing request (base64 DER on the wire, not PEM, OAS 10719-10728); see the build table above. */
@@ -528,6 +537,20 @@ export interface AttestationMaterial {
   readonly key?: Uint8Array;
   /** DER X.509 certificate: on PPA the device certificate in the secure element, on EPA the HEM attestation certificate. */
   readonly crt?: Uint8Array;
+}
+
+/**
+ * Options of {@link SystemApi.attestation}.
+ *
+ * @since M4
+ */
+export interface AttestationOptions extends CallOptions {
+  /**
+   * The caller's challenge, {@link MIN_ATTESTATION_NONCE_BYTES} to
+   * {@link MAX_ATTESTATION_NONCE_BYTES} bytes, bound into `genuine`; sent in
+   * the path as base64url without padding. Omit for the nonce-less token.
+   */
+  nonce?: Uint8Array | undefined;
 }
 
 /**
@@ -1609,24 +1632,107 @@ export interface SystemApi {
    * over SHA-256 of the decimal TS string (OAS 436, 2614-2619); a reply
    * whose `genuine` does not have its three segments raises
    * `HemProtocolError`. This nonce-less token is the one
-   * {@link SystemApi.writeAttestationCertificate} accepts. On an initialised
-   * device any valid token is accepted — a cached one is reused, otherwise
-   * the session logs in for `keymgmt:list`; on a device that is not
-   * initialised the call is sent without one (OAS 2599-2600).
+   * {@link SystemApi.writeAttestationCertificate} accepts.
    *
-   * Device call: `GET /api/system/config/attestation`.
+   * With `nonce` (32 to 64 bytes, else `HemValidationError` before
+   * sending) the token is bound to the caller's challenge so that it cannot
+   * be replayed (OAS 2895-2903): the nonce goes in the path as base64url
+   * without padding (43 to 86 characters, OAS 8993-9006), and `genuine` is
+   * `<nonce>.<SKID>.<TS>.<SIG>` with the nonce exactly as sent and SIG the
+   * raw `r || s` P-256 signature over SHA-256 of the text
+   * `<nonce>.<SKID>.<TS>`. A reply whose `genuine` starts with another nonce
+   * or does not have its four segments raises `HemProtocolError`. The other
+   * members are those of the nonce-less form. A nonce-bound token is at
+   * least 166 characters and {@link SystemApi.writeAttestationCertificate}
+   * refuses it: the provisioning write needs the nonce-less form
+   * (OAS 2905-2907). Nothing is verified.
    *
+   * On an initialised device any valid token is accepted — a cached one is
+   * reused, otherwise the session logs in for `keymgmt:list`; on a device
+   * that is not initialised the call is sent without one (OAS 2599-2600,
+   * 2896-2897).
+   *
+   * Device call: `GET /api/system/config/attestation`, or
+   * `GET /api/system/config/attestation/<nonce>` with `nonce`.
+   *
+   * @throws HemValidationError before sending for a nonce outside 32..64 bytes.
    * @throws HemDeviceStateError (409) while a software install runs or (PPA)
    *   the disks are being formatted, in the self-test failure state, and on
-   *   an EPA without its attestation key (OAS 2603-2608, 2643-2649).
+   *   an EPA without its attestation key (OAS 2603-2608, 2643-2649, 2944-2948).
    * @throws HemDeviceError (500) on an allocation, encoding or secure-element
    *   failure; for a secure-element step the body is a bare tag that is not
    *   JSON — `atecc_1` certificate read, `atecc_2` CSR generation, `atecc_3`
    *   public key read, `atecc_4` JSON printing, `atecc_5` `genuine` signing
-   *   (OAS 2670-2685) — available as `body` and `bodyText`.
-   * @remarks Token scope: any valid token. Introduced in M3.
+   *   (OAS 2670-2685, 2952-2963) — available as `body` and `bodyText`.
+   * @remarks Token scope: any valid token. Introduced in M3. The nonce form since M4.
    */
-  attestation(options?: CallOptions): Promise<AttestationMaterial>;
+  attestation(options?: AttestationOptions): Promise<AttestationMaterial>;
+
+  /**
+   * The device-signed attestation token for a verifier's `nonce` and `aud`:
+   * a compact JWS (`typ` `encedo-attest+jwt`, ES256 with a raw `r || s`
+   * signature) describing the device (`hwv`, `fwv`, `blv`, `assurance`
+   * `hard` on a PPA — signed in the secure element — or `soft` on an EPA,
+   * `cc_mode`, `policy`) and the login context of the token the request
+   * carried, and with `kid` one stored key, optionally with a proof of
+   * possession of its private part bound to `aud` and `nonce`
+   * (OAS 2690-2705, 10821-11131). New in firmware 1.3 (OAS 398-400).
+   *
+   * Every parameter rule is checked before sending (`HemValidationError`):
+   * `nonce` 32 to 64 bytes (sent as padded standard base64), `aud` 1 to 64
+   * printable ASCII characters, `kid` 32 hexadecimal characters, and
+   * `includeMetadata` and `pop` only with `kid`; `pop` takes at most one of
+   * `verifierEphPub` (at most 70 bytes), `ciphertext` (768, 1088 or 1568
+   * bytes) and `enc` (32, 56, 65, 97, 133, 768, 1088 or 1568 bytes); `{}`
+   * asks for a signature proof. The proof method per key type
+   * (OAS 2734-2748): an ExDSA NIST-curve key, an Edwards key or an ML-DSA
+   * key takes `{}` and returns `pop.signature`; an ECDH NIST-curve key and an
+   * X25519 or X448 key take `verifierEphPub` and return `pop.mac`; an ML-KEM
+   * key takes `ciphertext` and returns `pop.mac`; a key with the `HPKE` mode
+   * takes `enc` only and returns `pop.export`. The canonical inputs are those
+   * of OAS 2762-2774.
+   *
+   * Access (OAS 252-257, 292-294, 2707-2716): without `kid` as the
+   * attestation — any valid token on an initialised device (a cached one is
+   * reused, otherwise the session logs in for `keymgmt:list`), none on a
+   * device that is not initialised, and plain HTTP works. With `kid` the
+   * call needs HTTPS — on an `http:` client it raises `HemTlsRequiredError`
+   * before any request, the login included — and a token for exactly
+   * `keymgmt:use:<kid>` with the hex case as given (the device compares the
+   * `kid` as sent); a master (`M`) token gets 403.
+   *
+   * The result is the JWS exactly as sent (`token`), its header and payload
+   * decoded — every claim the reference marks as required is checked, and
+   * the binary claims (`nonce`, the key's public key and description, the
+   * proof) are bytes — and the signature bytes. A value that is not three
+   * base64url segments, or whose header or payload is not a JSON object,
+   * raises `HemProtocolError`. **Nothing is verified**: not the signature
+   * (verify it with `header.jwk`), not the proof, and not that `aud` and
+   * `nonce` match the request; that is the verifier's work.
+   *
+   * Device call: `POST /api/system/config/attestation`. HTTPS only with `kid`.
+   *
+   * @throws HemValidationError before sending for a parameter outside the rules above.
+   * @throws HemTlsRequiredError with `kid` on an `http:` client, before any
+   *   request (and a device 418, OAS 2870-2871).
+   * @throws HemBadRequestError (400) when the device refused the body, or a
+   *   proof that does not fit the key: wrong method or length, an invalid
+   *   point or `enc`, or a key that has no proof — unknown, symmetric, a
+   *   public-key-only import or a system record (OAS 2727-2732, 2820-2844).
+   *   Without `pop` an unknown `kid` gives a token without a key block.
+   * @throws HemForbiddenError (403) with `kid`: the token lacks exactly
+   *   `keymgmt:use:<kid>` (hex case included), is a master token, or the
+   *   device is not initialised; this 403 is not audit-logged (OAS 2851-2856).
+   * @throws HemDeviceStateError (409) while a software install runs or (PPA)
+   *   the disks are being formatted, in the self-test failure state, and on
+   *   an EPA without its attestation key (OAS 2859-2864).
+   * @throws HemDeviceError (500) when the signer key could not be read, an
+   *   allocation failed or the proof failed after its arguments were
+   *   accepted (empty body); when the signing failed the body is the bare
+   *   tag `atecc_6`, not JSON, available as `bodyText` (OAS 2872-2885).
+   * @remarks Token scope: any valid token, `keymgmt:use:<kid>` for `kid`. Introduced in M4.
+   */
+  attestationToken(params: AttestationTokenParams, options?: CallOptions): Promise<AttestationToken>;
 
   /**
    * Write the signed attestation certificate into the secure element: a
@@ -2142,16 +2248,25 @@ export class SystemApiImpl implements SystemApi {
     } as SelftestResult);
   }
 
-  // implements: REQ-SYS-018, REQ-API-004 — every build; csr, key and crt as DER bytes.
-  async attestation(options?: CallOptions): Promise<AttestationMaterial> {
-    const spec = SYSTEM_ATTESTATION;
-    const r = await invoke(this.#context, spec, {}, options);
+  // implements: REQ-SYS-018, REQ-SYS-036, REQ-API-004 — every build; csr, key and crt as DER bytes; the nonce in the path as base64url.
+  async attestation(options: AttestationOptions = {}): Promise<AttestationMaterial> {
+    const { nonce, ...call } = options;
+    const segment = nonce === undefined ? undefined : attestationNonceSegment(nonce);
+    const spec = segment === undefined ? SYSTEM_ATTESTATION : SYSTEM_ATTESTATION_NONCE;
+    const r = await invoke(this.#context, spec, segment === undefined ? {} : { params: { nonce: segment } }, call);
     return defined<AttestationMaterial>({
-      genuine: readGenuine(spec, r),
+      genuine: segment === undefined ? readGenuine(spec, r) : readNonceGenuine(spec, r, segment),
       csr: optional(readBase64, spec, r, 'csr'),
       key: optional(readBase64, spec, r, 'key'),
       crt: optional(readBase64, spec, r, 'crt'),
     } as AttestationMaterial);
+  }
+
+  // implements: REQ-SYS-037, REQ-NET-003, REQ-AUTH-030 — the kid form is TLS-only and needs keymgmt:use:<kid>; without kid any token.
+  async attestationToken(params: AttestationTokenParams, options?: CallOptions): Promise<AttestationToken> {
+    const { spec, kid, body } = attestationTokenRequest(params);
+    const r = await invoke(this.#context, spec, kid === undefined ? { body } : { params: { kid }, body }, options);
+    return readAttestationToken(spec, r);
   }
 
   // implements: REQ-SYS-019, REQ-API-012 — a dedicated call for the one-shot factory step.

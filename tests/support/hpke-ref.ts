@@ -1,9 +1,11 @@
 // A test-only RFC 9180 reference on Web Crypto: HPKE Base mode, single shot, with
 // DHKEM(X25519, HKDF-SHA256) and the HKDF-SHA256/384/512 KDFs and AES-128/256-GCM
-// AEADs. It checks that what the device seals opens elsewhere and the other way
-// round; it is never part of the library (REQ-BUILD-002). Proven against
-// RFC 9180 Appendix A.1 in tests/unit/hpke-ref.node.test.ts.
-// supports: REQ-OPS-023, REQ-OPS-024
+// AEADs, and the secret export of an export-only context. It checks that what
+// the device seals opens elsewhere and the other way round, and the HPKE proof
+// of possession of the attestation token; it is never part of the library
+// (REQ-BUILD-002). Proven against RFC 9180 Appendix A.1 in
+// tests/unit/hpke-ref.node.test.ts.
+// supports: REQ-OPS-023, REQ-OPS-024, REQ-SYS-037
 
 const subtle = globalThis.crypto.subtle;
 const text = (s: string): Uint8Array => new TextEncoder().encode(s);
@@ -133,4 +135,33 @@ export async function openX25519(skR: CryptoKey, pkR: Uint8Array, enc: Uint8Arra
   const sharedSecret = await extractAndExpand(await dh(skR, enc), concat(enc, pkR));
   const { key, nonce } = await keySchedule(sharedSecret, suite.info ?? new Uint8Array(0), suite.kdf ?? 'HKDF-SHA256', suite.aead ?? 'AES128-GCM');
   return aesGcm('decrypt', key, nonce, suite.aad ?? new Uint8Array(0), ct);
+}
+
+/** The AEAD id of an export-only HPKE context (RFC 9180 §7.3). */
+export const EXPORT_ONLY_AEAD_ID = 0xffff;
+
+/**
+ * SetupBaseS to the X25519 public key `pkR` with `info`, then
+ * `Export(exporterContext, length)` (RFC 9180 §5.1, §5.3): `exporter_secret =
+ * LabeledExpand(secret, "exp", key_schedule_context, Nh)`, the export
+ * `LabeledExpand(exporter_secret, "sec", exporter_context, L)`. The AEAD id
+ * defaults to the export-only 0xFFFF; with `ephemeral` the encapsulation is
+ * deterministic (for the RFC vectors).
+ */
+export async function exportX25519(
+  pkR: Uint8Array,
+  info: Uint8Array,
+  exporterContext: Uint8Array,
+  length: number,
+  { kdf = 'HKDF-SHA256', aeadId = EXPORT_ONLY_AEAD_ID, ephemeral }: { kdf?: RefKdf; aeadId?: number; ephemeral?: { privateKey: CryptoKey; publicKey: Uint8Array } } = {},
+): Promise<{ enc: Uint8Array; exported: Uint8Array }> {
+  const e = ephemeral ?? (await generateX25519());
+  const sharedSecret = await extractAndExpand(await dh(e.privateKey, pkR), concat(e.publicKey, pkR));
+  const { hash, nh, id } = KDFS[kdf];
+  const l = labeled(hash, nh, concat(text('HPKE'), i2osp(KEM_ID, 2), i2osp(id, 2), i2osp(aeadId, 2)));
+  const empty = new Uint8Array(0);
+  const context = concat(Uint8Array.from([0]), await l.extract(empty, 'psk_id_hash', empty), await l.extract(empty, 'info_hash', info));
+  const secret = await l.extract(sharedSecret, 'secret', empty);
+  const exporterSecret = await l.expand(secret, 'exp', context, nh);
+  return { enc: e.publicKey, exported: await l.expand(exporterSecret, 'sec', exporterContext, length) };
 }

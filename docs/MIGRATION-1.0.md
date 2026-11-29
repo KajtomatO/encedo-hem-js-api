@@ -1140,6 +1140,23 @@ signature (DER on firmware 1.2.2, OAS 436, 2614-2619); a reply whose
 verify `genuine` with the raw `r || s` form (WebCrypto ECDSA P-256 SHA-256
 takes it as is); read `csr` as bytes.
 
+### `SystemApi.attestation` takes `AttestationOptions` (a caller nonce)
+
+**Done (STEP-M4A-230).** Firmware 1.3.1 can bind the attestation token to
+the caller's challenge, `GET /api/system/config/attestation/<nonce>`
+(OAS 2891-2967, 8993-9006). `system.attestation` takes `AttestationOptions`
+— `CallOptions` plus an optional `nonce` of 32 to 64 bytes — instead of
+`CallOptions`; the type is wider, so every 0.2.1 call compiles and behaves
+as before. With `nonce` the challenge goes in the path as base64url without
+padding, `genuine` is `<nonce>.<SKID>.<TS>.<SIG>` with SIG over SHA-256 of
+`<nonce>.<SKID>.<TS>`, and a reply bound to another nonce, or without its
+four segments, raises `HemProtocolError`. A nonce outside 32..64 bytes is
+refused with `HemValidationError` before sending. The nonce-bound token is
+too long for `system.writeAttestationCertificate` (OAS 2905-2907).
+
+*What to change:* nothing; pass `{ nonce }` to get a token that cannot be
+replayed, and keep the nonce-less call for the provisioning write.
+
 ### `system.writeAttestationCertificate`: 409 for an initialised device, limits checked
 
 **Done (STEP-M4A-220).** Firmware 1.3.1 answers the provisioning write of an

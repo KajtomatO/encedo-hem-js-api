@@ -3,11 +3,11 @@
 // DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-128-GCM, Base mode, the
 // encryption at sequence number 0 (A.1.1).
 import { describe, expect, it } from 'vitest';
-import { importX25519Private, openX25519, sealX25519 } from '../support/hpke-ref.js';
+import { exportX25519, importX25519Private, openX25519, sealX25519 } from '../support/hpke-ref.js';
 
 const hex = (s: string): Uint8Array => Uint8Array.from(s.match(/../g) ?? [], (b) => Number.parseInt(b, 16));
 
-// RFC 9180 A.1 (Base) and A.1.1 sequence number 0.
+// RFC 9180 A.1 (Base) and A.1.1 sequence number 0; A.1.2 the exported values.
 const A1 = {
   info: hex('4f6465206f6e2061204772656369616e2055726e'),
   pkEm: hex('37fda3567bdbd628e88668c3c8d7e97d1d1253b6d4ea6d44c150f741f1bf4431'),
@@ -50,6 +50,21 @@ describe('RFC 9180 reference (test support)', () => {
         expect(ct).toHaveLength(A1.pt.length + 16);
         expect(await openX25519(skR, A1.pkRm, enc, ct, { kdf, aead })).toEqual(A1.pt);
       }
+    }
+  });
+
+  // verifies: REQ-SYS-037
+  it('exports the A.1.2 values from the A.1 context (the HPKE proof of possession of the attestation token)', async () => {
+    const ephemeral = { privateKey: await importX25519Private(A1.skEm, A1.pkEm), publicKey: A1.pkEm };
+    const vectors: [string, string][] = [
+      ['', '3853fe2b4035195a573ffc53856e77058e15d9ea064de3e59f4961d0095250ee'],
+      ['00', '2e8f0b54673c7029649d4eb9d5e33bf1872cf76d623ff164ac185da9e88c21a5'],
+      ['54657374436f6e74657874', 'e9e43065102c3836401bed8c3c3c75ae46be1639869391d62c61f1ec7af54931'],
+    ];
+    for (const [context, exported] of vectors) {
+      const result = await exportX25519(A1.pkRm, A1.info, hex(context), 32, { aeadId: 1, ephemeral });
+      expect(result.enc).toEqual(A1.enc);
+      expect(result.exported, context).toEqual(hex(exported));
     }
   });
 });

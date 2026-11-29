@@ -82,8 +82,30 @@ export type { EncedoTlsRecoveryRelayOptions, TlsBundleObject, TlsRecoveryRelay }
 export type { EncedoPairingRelayOptions, PairingCheck, PairingConfirmation, PairingHandle, PairingRegistration, PairingRelay } from './relay/pairing.js';
 export type { HemClientOptions, MobileApprovalOptions } from './client.js';
 export type {
+  AttestationAuth,
+  AttestationDevice,
+  AttestationJwk,
+  AttestationKey,
+  AttestationKeyPublicKey,
+  AttestationPop,
+  AttestationPopArgs,
+  AttestationToken,
+  AttestationTokenHeader,
+  AttestationTokenParams,
+  AttestationTokenPayload,
+} from './api/attestation.js';
+export {
+  ATTESTATION_HPKE_ENC_BYTES,
+  ATTESTATION_KEM_CIPHERTEXT_BYTES,
+  MAX_ATTESTATION_AUD_LENGTH,
+  MAX_ATTESTATION_EPH_PUB_BYTES,
+  MAX_ATTESTATION_NONCE_BYTES,
+  MIN_ATTESTATION_NONCE_BYTES,
+} from './api/attestation.js';
+export type {
   AttestationCertificate,
   AttestationMaterial,
+  AttestationOptions,
   CheckinResult,
   CheckinStatus,
   ConfigUpdate,

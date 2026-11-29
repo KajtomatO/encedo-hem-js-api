@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ALL_OPERATIONS } from '../../src/api/operations.js';
 import { base64UrlToBytes, bytesToBase64Url, strictBase64ToBytes } from '../../src/codec/base64.js';
 import { type HemClient, type HemClientOptions, HemProtocolError, HemTlsRequiredError, HemUnauthenticatedError, HemValidationError } from '../../src/index.js';
+import { ATT_DEVICE_RESULT, ATT_NONCE, ATT_NONCE_B64, attestationJws } from '../support/attestation.js';
 import { loggedInClient, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch, type RecordedRequest } from '../support/fake-fetch.js';
 import { claimsOf, fakeToken, issueToken, vectorChallenge } from '../support/login.js';
@@ -35,6 +36,10 @@ const BUNDLE = { emp: 'AQ==', key: 'k.k', crt: 'AQI=', extra: 1 };
 /** A nonce-less genuine token of three base64 segments (OAS 2614-2619). */
 const GENUINE = 'FgGbp8ddkg5JjxKlt36pUNHKKQQ=.MTc5NDU3NjI0MA==.ISxOI2KHwAzn8dhpKIgbE4WQwtbSG6VyxKd7qlP73skw0ebIgEl+NNOnfZbYyAJNfWIn0UioaJPvYjIhw0gmdQ==';
 const TLS_RECOVERY_RELAY = { obtainBundle: () => Promise.resolve(BUNDLE) };
+/** The attestation-token reply: a compact JWS (OAS 10821-10832). */
+const ATT_JWS = attestationJws();
+/** The path segment of the attestation nonce, base64url without padding (OAS 8993-9006). */
+const ATT_SEGMENT = bytesToBase64Url(ATT_NONCE);
 
 /** A logged-in client for the conformance runs: relays that touch the cloud are replaced. */
 const conformanceClient = (fake: FakeFetch, extra: Partial<HemClientOptions> = {}): HemClient => loggedInClient(fake, { tlsRecoveryRelay: TLS_RECOVERY_RELAY, ...extra });
@@ -137,6 +142,9 @@ function device(): FakeFetch {
     .always('POST', '/api/system/config', { body: { updated: true, reboot_required: true, csr: 'MAA=' } })
     .always('GET', '/api/system/selftest', { body: SELFTEST })
     .always('GET', '/api/system/config/attestation', { body: { genuine: GENUINE, crt: 'AQI=' } })
+    // The nonce form echoes the path nonce as the first genuine segment (OAS 2898-2903).
+    .always('GET', /^\/api\/system\/config\/attestation\/[A-Za-z0-9_-]+$/, (request) => ({ body: { genuine: `${request.path.split('/').at(-1) ?? ''}.${GENUINE}`, crt: 'AQI=' } }))
+    .always('POST', '/api/system/config/attestation', { body: { attestation: ATT_JWS } })
     .always('POST', '/api/system/config/provisioning', { status: 200 })
     .always('POST', '/api/system/upgrade/upload_fw', { status: 200 })
     .always('POST', '/api/system/upgrade/upload_ui', { status: 200 })
@@ -282,6 +290,24 @@ const samples: Record<string, Sample> = {
     path: '/api/system/config/attestation',
     body: undefined,
     result: { genuine: GENUINE, crt: Uint8Array.from([1, 2]) },
+  },
+  'system.attestation /api/system/config/attestation/{nonce}': {
+    run: (c) => c.system.attestation({ nonce: ATT_NONCE }),
+    path: `/api/system/config/attestation/${ATT_SEGMENT}`,
+    body: undefined,
+    result: { genuine: `${ATT_SEGMENT}.${GENUINE}`, crt: Uint8Array.from([1, 2]) },
+  },
+  'system.attestationToken /api/system/config/attestation (device)': {
+    run: (c) => c.system.attestationToken({ nonce: ATT_NONCE, aud: 'aud' }),
+    path: '/api/system/config/attestation',
+    body: { nonce: ATT_NONCE_B64, aud: 'aud' },
+    result: { token: ATT_JWS, ...ATT_DEVICE_RESULT },
+  },
+  'system.attestationToken /api/system/config/attestation (kid)': {
+    run: (c) => c.system.attestationToken({ nonce: ATT_NONCE, aud: 'aud', kid: KID, includeMetadata: true, pop: {} }),
+    path: '/api/system/config/attestation',
+    body: { nonce: ATT_NONCE_B64, aud: 'aud', kid: KID, include_metadata: true, pop_args: {} },
+    result: { token: ATT_JWS, ...ATT_DEVICE_RESULT },
   },
   'system.writeAttestationCertificate /api/system/config/provisioning': {
     run: (c) => c.system.writeAttestationCertificate({ genuine: 'tok', crt: Uint8Array.from([1, 2]) }),
@@ -572,6 +598,8 @@ const ARCHITECTURE_SCOPES: Record<string, string | readonly string[] | null> = {
   'system.selftest': 'system:config',
   // Any valid token (REQ-AUTH-030): with an empty cache the session logs in for keymgmt:list.
   'system.attestation': 'keymgmt:list',
+  // Without kid any valid token; the kid form needs keymgmt:use:<kid> (SCOPES_BY_KEY, OAS 2707-2714).
+  'system.attestationToken': 'keymgmt:list',
   'system.writeAttestationCertificate': null,
   'system.uploadFirmware': 'system:upgrade',
   'system.uploadDashboard': 'system:upgrade',
@@ -638,6 +666,7 @@ const FRESH_DEVICE_OPERATIONS = new Set([
   'system.recoverTls',
   'system.selftest',
   'system.attestation',
+  'system.attestationToken',
   'system.uploadFirmware',
   'system.uploadDashboard',
   'system.checkFirmware',
@@ -649,6 +678,10 @@ const FRESH_DEVICE_OPERATIONS = new Set([
   'crypto.random',
 ]);
 
+// The request variants of a fresh-device operation that need a token even on a fresh device: the
+// attestation token with a kid answers 403 there (OAS 2709-2710).
+const NOT_FRESH_VARIANTS = new Set(['system.attestationToken /api/system/config/attestation (kid)']);
+
 // Scopes of the descriptions whose scope differs from their operation's entry above: a path variant
 // (the read-write unlock) or a request variant (the HPKE recipient forms, OAS 7374-7386, 7507-7508).
 const SCOPES_BY_KEY: Record<string, string | readonly string[]> = {
@@ -657,15 +690,17 @@ const SCOPES_BY_KEY: Record<string, string | readonly string[]> = {
   'crypto.hpkeSeal /api/crypto/hpke/seal (kid, ext_kid)': [`keymgmt:use:${KID}`, `keymgmt:use:${NEW_KID}`],
   'crypto.hpkeSeal /api/crypto/hpke/seal (pubkey)': 'keymgmt:list',
   'crypto.hpkeOpen /api/crypto/hpke/open (kid, ext_kid)': [`keymgmt:use:${KID}`, `keymgmt:use:${NEW_KID}`],
+  'system.attestationToken /api/system/config/attestation (kid)': `keymgmt:use:${KID}`,
 };
 
 // Descriptions that take any valid token and no particular scope (REQ-AUTH-030, OAS 252-257).
-// Grows with the attestation steps (STEP-M4A-230: the nonce and the signed token).
 const ANY_TOKEN_OPERATIONS = new Set([
   'crypto.random /api/crypto/random',
   'crypto.random /api/crypto/random/{n}',
   'crypto.hpkeSeal /api/crypto/hpke/seal (pubkey)',
   'system.attestation /api/system/config/attestation',
+  'system.attestation /api/system/config/attestation/{nonce}',
+  'system.attestationToken /api/system/config/attestation (device)',
 ]);
 
 // Operations after which the device closes the connection and restarts
@@ -759,7 +794,7 @@ describe('public operations with tokens cached', () => {
 describe('factory-fresh device', () => {
   // verifies: REQ-SYS-017
   it('flags exactly the operations the reference lists as unauthenticated on a fresh device', () => {
-    for (const { spec } of operations) expect(spec.freshDevice === true, spec.name).toBe(FRESH_DEVICE_OPERATIONS.has(spec.name));
+    for (const { spec, key } of operations) expect(spec.freshDevice === true, key).toBe(FRESH_DEVICE_OPERATIONS.has(spec.name) && !NOT_FRESH_VARIANTS.has(key));
   });
 
   // verifies: REQ-SYS-017
@@ -827,10 +862,13 @@ describe('verify operations', () => {
   });
 });
 
+// The one system description that is TLS-only: the attestation token with a kid (OAS 292-294).
+const TLS_ONLY_SYSTEM_VARIANTS = new Set(['system.attestationToken /api/system/config/attestation (kid)']);
+
 describe('plain HTTP', () => {
   // verifies: REQ-NET-003
-  it('marks every key-management and crypto operation TLS-only, and no other', () => {
-    for (const { spec } of operations) expect(spec.tlsOnly, spec.name).toBe(spec.group === 'keymgmt' || spec.group === 'crypto');
+  it('marks every key-management and crypto operation and the key attestation TLS-only, and no other', () => {
+    for (const { spec, key } of operations) expect(spec.tlsOnly, key).toBe(spec.group === 'keymgmt' || spec.group === 'crypto' || TLS_ONLY_SYSTEM_VARIANTS.has(key));
   });
 
   // verifies: REQ-NET-003
@@ -854,8 +892,8 @@ describe('plain HTTP', () => {
 // Request-body fields that carry base64 (strict on firmware 1.3.1, OAS 362-366), and the
 // fields that carry text or an opaque token. Every string field a binding sends must be in
 // one of the two lists, so a new field has to be classified here.
-const BASE64_FIELDS = new Set(['msg', 'descr', 'pubkey', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'aad', 'iv', 'tag', 'mac', 'sign', 'epk', 'pid', 'ct', 'enc', 'crt', 'emp', 'userkey', 'userkey_hmac', 'userkey_nonce', 'seed', 'pkey']);
-const TEXT_FIELDS = new Set(['kid', 'ext_kid', 'label', 'type', 'mode', 'alg', 'kem', 'kdf', 'aead', 'code', 'scope', 'auth', 'init', 'authreply', 'reply', 'origin', 'user', 'email', 'genuine', 'hostname']);
+const BASE64_FIELDS = new Set(['nonce', 'verifier_eph_pub', 'ciphertext', 'msg', 'descr', 'pubkey', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'aad', 'iv', 'tag', 'mac', 'sign', 'epk', 'pid', 'ct', 'enc', 'crt', 'emp', 'userkey', 'userkey_hmac', 'userkey_nonce', 'seed', 'pkey']);
+const TEXT_FIELDS = new Set(['aud', 'kid', 'ext_kid', 'label', 'type', 'mode', 'alg', 'kem', 'kdf', 'aead', 'code', 'scope', 'auth', 'init', 'authreply', 'reply', 'origin', 'user', 'email', 'genuine', 'hostname']);
 /** Fields made of `.`-separated base64 segments, each strict: the TLS bundle's `"<IV>.<ciphertext>"` (OAS 10440-10447). */
 const DOTTED_BASE64_FIELDS = new Set(['key']);
 /** A canonical TLS bundle key: base64 of a 16-byte IV, `.`, base64 of a 64-byte ciphertext — 113 characters. */
@@ -882,6 +920,9 @@ const OPTIONAL_FIELD_RUNS: ((client: HemClient) => Promise<unknown>)[] = [
   (c) => c.system.importTls({ emp: Uint8Array.from([1]), key: TLS_KEY, crt: Uint8Array.from([0xfb]) }),
   (c) => c.system.bootstrapEpa({ tls: { hostname: 'epa.example', pkey: Uint8Array.from([0xfb, 0xff]), crt: Uint8Array.from([0xfe]) }, att: { seed: new Uint8Array(32).fill(0xfb), epoch: 1, crt: Uint8Array.from([0xff]) } }),
   (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: 'c', note: 'n' }),
+  (c) => c.system.attestationToken({ nonce: new Uint8Array(64).fill(0xff), aud: 'a', kid: KID, pop: { verifierEphPub: Uint8Array.from([2, ...new Uint8Array(32).fill(0xfb)]) } }),
+  (c) => c.system.attestationToken({ nonce: ATT_NONCE, aud: 'a', kid: KID, pop: { ciphertext: new Uint8Array(1088).fill(0xfb) } }),
+  (c) => c.system.attestationToken({ nonce: ATT_NONCE, aud: 'a', kid: KID, pop: { enc: new Uint8Array(65).fill(0xff) } }),
 ];
 
 /** Every string field of a JSON body, with its name, recursing into objects. */
@@ -927,7 +968,7 @@ describe('base64 in request bodies', () => {
     for (const run of OPTIONAL_FIELD_RUNS) await run(client);
     expect(base64Problems(fake)).toEqual([]);
     const sent = new Set(fake.requests.flatMap((r) => (r.body !== undefined && r.headers['content-type'] === 'application/json' ? stringFields(r.json()).map(([name]) => name) : [])));
-    for (const name of ['descr', 'aad', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'iv', 'emp', 'key', 'crt', 'pubkey', 'msg', 'epk', 'enc', 'kdf', 'aead', 'seed', 'pkey', 'hostname']) expect(sent, name).toContain(name);
+    for (const name of ['descr', 'aad', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'iv', 'emp', 'key', 'crt', 'pubkey', 'msg', 'epk', 'enc', 'kdf', 'aead', 'seed', 'pkey', 'hostname', 'nonce', 'aud', 'verifier_eph_pub', 'ciphertext']) expect(sent, name).toContain(name);
   });
 
   // verifies: REQ-API-018
@@ -1166,6 +1207,25 @@ const LIMITS: Limit[] = [
   { name: 'approval epk: canonical, unused bits zero', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list' }), pastLimit: (c) => c.auth.requestApproval({ epk: `${EPK.slice(0, -2)}F=`, scope: 'keymgmt:list' }) },
   { name: 'approval epk: no whitespace', parameter: 'epk', atLimit: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list' }), pastLimit: (c) => c.auth.requestApproval({ epk: `${EPK.slice(0, 20)}\n${EPK.slice(20)}`, scope: 'keymgmt:list' }) },
   { name: 'redeem authreply: not empty', parameter: 'authreply', atLimit: (c) => c.auth.redeemApproval({ authreply: 'r', scope: 'keymgmt:list' }), pastLimit: (c) => c.auth.redeemApproval({ authreply: '', scope: 'keymgmt:list' }) },
+  // OAS 8993-9006, 10745-10819: the attestation nonce, aud and proof arguments (REQ-SYS-036, REQ-SYS-037, REQ-API-019).
+  { name: 'attestation nonce: 32 bytes, not 31', parameter: 'nonce', atLimit: (c) => c.system.attestation({ nonce: bytes(32) }), pastLimit: (c) => c.system.attestation({ nonce: bytes(31) }) },
+  { name: 'attestation nonce: 64 bytes, not 65', parameter: 'nonce', atLimit: (c) => c.system.attestation({ nonce: bytes(64) }), pastLimit: (c) => c.system.attestation({ nonce: bytes(65) }) },
+  { name: 'attestation token nonce: 32 bytes, not 31', parameter: 'nonce', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a' }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(31), aud: 'a' }) },
+  { name: 'attestation token nonce: 64 bytes, not 65', parameter: 'nonce', atLimit: (c) => c.system.attestationToken({ nonce: bytes(64), aud: 'a' }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(65), aud: 'a' }) },
+  { name: 'attestation token aud: 1 character, not 0', parameter: 'aud', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a' }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: '' }) },
+  { name: 'attestation token aud: 64 characters, not 65', parameter: 'aud', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: chars(64) }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: chars(65) }) },
+  { name: 'attestation token aud: printable ASCII only', parameter: 'aud', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: ' ~' }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a\u007f' }) },
+  { name: 'attestation token kid: 32 hex characters, not 33', parameter: 'kid', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: UPPER_KID }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: `${KID}0` }) },
+  { name: 'attestation token pop: with kid, not without', parameter: 'pop', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: {} }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', pop: {} }) },
+  { name: 'attestation token includeMetadata: with kid, not without', parameter: 'includeMetadata', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, includeMetadata: true }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', includeMetadata: true }) },
+  { name: 'attestation token pop: one member, not two', parameter: 'pop', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { enc: bytes(32) } }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { enc: bytes(32), verifierEphPub: bytes(32) } }) },
+  { name: 'attestation token pop.verifierEphPub: 70 bytes, not 71', parameter: 'pop.verifierEphPub', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { verifierEphPub: bytes(70) } }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { verifierEphPub: bytes(71) } }) },
+  { name: 'attestation token pop.verifierEphPub: 1 byte, not 0', parameter: 'pop.verifierEphPub', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { verifierEphPub: bytes(1) } }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { verifierEphPub: bytes(0) } }) },
+  { name: 'attestation token pop.ciphertext: 1088 bytes, not 1000', parameter: 'pop.ciphertext', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { ciphertext: bytes(1088) } }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { ciphertext: bytes(1000) } }) },
+  { name: 'attestation token pop.ciphertext: 768 bytes, not 0', parameter: 'pop.ciphertext', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { ciphertext: bytes(768) } }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { ciphertext: bytes(0) } }) },
+  { name: 'attestation token pop.enc: 1568 bytes, not 1569', parameter: 'pop.enc', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { enc: bytes(1568) } }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { enc: bytes(1569) } }) },
+  { name: 'attestation token pop.enc: 133 bytes, not 134', parameter: 'pop.enc', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { enc: bytes(133) } }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { enc: bytes(134) } }) },
+  { name: 'attestation token pop.enc: 32 bytes, not 0', parameter: 'pop.enc', atLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { enc: bytes(32) } }), pastLimit: (c) => c.system.attestationToken({ nonce: bytes(32), aud: 'a', kid: KID, pop: { enc: bytes(0) } }) },
   { name: 'redeem scope: 44 characters, not 45', parameter: 'scope', atLimit: (c) => c.auth.redeemApproval({ authreply: 'r', scope: `keymgmt:use:${KID}` }), pastLimit: (c) => c.auth.redeemApproval({ authreply: 'r', scope: `keymgmt:use:${KID}0` }) },
 ];
 
@@ -1188,6 +1248,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'authreply', 'body', 'challenge', 'code', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'counter', 'crt', 'ct', 'ctx', 'derivations', 'derivations[0].info', 'derivations[0].length', 'derivations[0].salt', 'descr', 'dosProtectionMode', 'email', 'enc', 'epk', 'extKid', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'info', 'iv', 'kem', 'key', 'kid', 'label', 'length', 'limit', 'mac', 'masterPassphrase', 'mode', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'period', 'pid', 'pubkey', 'reply', 'salt', 'scope', 'settings', 'sign', 'slot', 'tag', 'time', 'user', 'userPassphrase', 'window', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'aud', 'authreply', 'body', 'challenge', 'code', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'counter', 'crt', 'ct', 'ctx', 'derivations', 'derivations[0].info', 'derivations[0].length', 'derivations[0].salt', 'descr', 'dosProtectionMode', 'email', 'enc', 'epk', 'extKid', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'includeMetadata', 'info', 'iv', 'kem', 'key', 'kid', 'label', 'length', 'limit', 'mac', 'masterPassphrase', 'mode', 'msg', 'newPassphrase', 'nonce', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'period', 'pid', 'pop', 'pop.ciphertext', 'pop.enc', 'pop.verifierEphPub', 'pubkey', 'reply', 'salt', 'scope', 'settings', 'sign', 'slot', 'tag', 'time', 'user', 'userPassphrase', 'window', 'wipeout']);
   });
 });

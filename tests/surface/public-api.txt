@@ -1,4 +1,6 @@
 AES_BLOCK_BYTES	export declare const AES_BLOCK_BYTES=16
+ATTESTATION_HPKE_ENC_BYTES	export declare const ATTESTATION_HPKE_ENC_BYTES:readonly[32,56,65,97,133,768,1088,1568]
+ATTESTATION_KEM_CIPHERTEXT_BYTES	export declare const ATTESTATION_KEM_CIPHERTEXT_BYTES:readonly[768,1088,1568]
 AgreedKeyParams	export interface AgreedKeyParams
 AgreedKeyParams.hkdfCtx	hkdfCtx?:Uint8Array|undefined
 AgreedKeyParams.hkdfSalt	hkdfSalt?:Uint8Array|undefined
@@ -23,14 +25,87 @@ ApprovalRequestParams.scope	scope:Scope
 ApprovalSubmission	export interface ApprovalSubmission
 ApprovalSubmission.authreq	readonly authreq:string
 ApprovalSubmission.epk	readonly epk:string
+AttestationAuth	export interface AttestationAuth
+AttestationAuth.actx	readonly actx?:Readonly<Record<string,unknown>>
+AttestationAuth.age	readonly age?:number
+AttestationAuth.akid	readonly akid?:string
+AttestationAuth.iat	readonly iat?:number
+AttestationAuth.mth	readonly mth:string
+AttestationAuth.org	readonly org?:string
+AttestationAuth.tts	readonly tts:boolean
+AttestationAuth.v	readonly v:number
 AttestationCertificate	export interface AttestationCertificate
 AttestationCertificate.crt	crt:Uint8Array
 AttestationCertificate.genuine	genuine:string
+AttestationDevice	export interface AttestationDevice
+AttestationDevice.assurance	readonly assurance:string
+AttestationDevice.blCid	readonly blCid?:string
+AttestationDevice.blv	readonly blv:string
+AttestationDevice.ccMode	readonly ccMode:number
+AttestationDevice.fwCid	readonly fwCid?:string
+AttestationDevice.fwv	readonly fwv:string
+AttestationDevice.hwv	readonly hwv:string
+AttestationDevice.policy	readonly policy:readonly string[]
+AttestationJwk	export interface AttestationJwk
+AttestationJwk.crv	readonly crv:string
+AttestationJwk.kty	readonly kty:string
+AttestationJwk.x	readonly x:string
+AttestationJwk.y	readonly y:string
+AttestationKey	export interface AttestationKey
+AttestationKey.created	readonly created:number
+AttestationKey.descr	readonly descr?:Uint8Array
+AttestationKey.kid	readonly kid:string
+AttestationKey.label	readonly label?:string
+AttestationKey.modes	readonly modes:readonly string[]
+AttestationKey.properties	readonly properties:{readonly privatekey?:boolean;readonly derived:boolean;}
+AttestationKey.pubkey	readonly pubkey?:AttestationKeyPublicKey
+AttestationKey.type	readonly type:string
+AttestationKey.updated	readonly updated:number
+AttestationKeyPublicKey	export interface AttestationKeyPublicKey
+AttestationKeyPublicKey.derived	readonly derived?:Uint8Array
+AttestationKeyPublicKey.primary	readonly primary:Uint8Array
 AttestationMaterial	export interface AttestationMaterial
 AttestationMaterial.crt	readonly crt?:Uint8Array
 AttestationMaterial.csr	readonly csr?:Uint8Array
 AttestationMaterial.genuine	readonly genuine:string
 AttestationMaterial.key	readonly key?:Uint8Array
+AttestationOptions	export interface AttestationOptions extends CallOptions
+AttestationOptions.nonce	nonce?:Uint8Array|undefined
+AttestationPop	export interface AttestationPop
+AttestationPop.export	readonly export?:Uint8Array
+AttestationPop.mac	readonly mac?:Uint8Array
+AttestationPop.signature	readonly signature?:Uint8Array
+AttestationPopArgs	export interface AttestationPopArgs
+AttestationPopArgs.ciphertext	ciphertext?:Uint8Array|undefined
+AttestationPopArgs.enc	enc?:Uint8Array|undefined
+AttestationPopArgs.verifierEphPub	verifierEphPub?:Uint8Array|undefined
+AttestationToken	export interface AttestationToken
+AttestationToken.header	readonly header:AttestationTokenHeader
+AttestationToken.payload	readonly payload:AttestationTokenPayload
+AttestationToken.signature	readonly signature:Uint8Array
+AttestationToken.token	readonly token:string
+AttestationTokenHeader	export interface AttestationTokenHeader
+AttestationTokenHeader.alg	readonly alg:string
+AttestationTokenHeader.jwk	readonly jwk:AttestationJwk
+AttestationTokenHeader.kid	readonly kid:string
+AttestationTokenHeader.typ	readonly typ:string
+AttestationTokenParams	export interface AttestationTokenParams
+AttestationTokenParams.aud	aud:string
+AttestationTokenParams.includeMetadata	includeMetadata?:boolean|undefined
+AttestationTokenParams.kid	kid?:string|undefined
+AttestationTokenParams.nonce	nonce:Uint8Array
+AttestationTokenParams.pop	pop?:AttestationPopArgs|undefined
+AttestationTokenPayload	export interface AttestationTokenPayload
+AttestationTokenPayload.aud	readonly aud:string
+AttestationTokenPayload.auth	readonly auth?:AttestationAuth
+AttestationTokenPayload.device	readonly device:AttestationDevice
+AttestationTokenPayload.exp	readonly exp:number
+AttestationTokenPayload.iat	readonly iat:number
+AttestationTokenPayload.iss	readonly iss:string
+AttestationTokenPayload.jti	readonly jti:string
+AttestationTokenPayload.key	readonly key?:AttestationKey
+AttestationTokenPayload.nonce	readonly nonce:Uint8Array
+AttestationTokenPayload.pop	readonly pop?:AttestationPop
 AuthApi	export interface AuthApi
 AuthApi.approvalRelay	readonly approvalRelay:ApprovalRelay|null
 AuthApi.approve	approve(scope:Scope,details?:ApprovalDetails,options?:WaitOptions):Promise<SessionInfo>
@@ -575,7 +650,10 @@ LoggerKey.nonce	readonly nonce:Uint8Array
 LoggerKey.nonceSigned	readonly nonceSigned:Uint8Array
 LoggerProblem	export type LoggerProblem='open'|'write'|'rename'|'mqtt'|'queue'
 MAX_AAD_BYTES	export declare const MAX_AAD_BYTES=256
+MAX_ATTESTATION_AUD_LENGTH	export declare const MAX_ATTESTATION_AUD_LENGTH=64
 MAX_ATTESTATION_CERTIFICATE_BYTES	export declare const MAX_ATTESTATION_CERTIFICATE_BYTES=628
+MAX_ATTESTATION_EPH_PUB_BYTES	export declare const MAX_ATTESTATION_EPH_PUB_BYTES=70
+MAX_ATTESTATION_NONCE_BYTES	export declare const MAX_ATTESTATION_NONCE_BYTES=64
 MAX_CONTEXT_BYTES	export declare const MAX_CONTEXT_BYTES=255
 MAX_DASHBOARD_BYTES	export declare const MAX_DASHBOARD_BYTES:number
 MAX_ECDH_HKDF_DERIVATIONS	export declare const MAX_ECDH_HKDF_DERIVATIONS=8
@@ -596,6 +674,7 @@ MAX_OTP_PERIOD_SECONDS	export declare const MAX_OTP_PERIOD_SECONDS=300
 MAX_OTP_WINDOW	export declare const MAX_OTP_WINDOW=10
 MAX_PROVISIONING_GENUINE_LENGTH	export declare const MAX_PROVISIONING_GENUINE_LENGTH=150
 MAX_RANDOM_BYTES	export declare const MAX_RANDOM_BYTES=8192
+MIN_ATTESTATION_NONCE_BYTES	export declare const MIN_ATTESTATION_NONCE_BYTES=32
 MIN_FIRMWARE_VERSION	export declare const MIN_FIRMWARE_VERSION="1.3.0"
 MIN_HKDF_OUTPUT_BYTES	export declare const MIN_HKDF_OUTPUT_BYTES=16
 MIN_KDF_OUTPUT_BYTES	export declare const MIN_KDF_OUTPUT_BYTES=16
@@ -778,7 +857,8 @@ StorageMode	export type StorageMode=(typeof STORAGE_MODES)[number]
 StorageSlot	export type StorageSlot=0|1
 SystemApi	export interface SystemApi
 SystemApi.activateDashboard	activateDashboard(options?:CallOptions):Promise<void>
-SystemApi.attestation	attestation(options?:CallOptions):Promise<AttestationMaterial>
+SystemApi.attestation	attestation(options?:AttestationOptions):Promise<AttestationMaterial>
+SystemApi.attestationToken	attestationToken(params:AttestationTokenParams,options?:CallOptions):Promise<AttestationToken>
 SystemApi.bootstrapEpa	bootstrapEpa(bootstrap:EpaBootstrap,options?:CallOptions):Promise<EpaBootstrapResult>
 SystemApi.checkDashboard	checkDashboard(options?:UpgradeCheckOptions):Promise<UpgradeCheckResult>
 SystemApi.checkFirmware	checkFirmware(options?:UpgradeCheckOptions):Promise<UpgradeCheckResult>
