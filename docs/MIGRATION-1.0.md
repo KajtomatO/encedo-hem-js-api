@@ -298,6 +298,21 @@ setting; on the development branch `user` was limited to 32 characters and
 *What to change:* nothing for valid values; a `user` of 33 to 63 characters
 is now sent.
 
+### `system.importTls`: the bundle `key` is checked segment by segment
+
+**Done (STEP-M4A-040).** The `key` of a `TlsBundle` is forwarded to the
+device as given, and firmware 1.3.1 accepts it only as the strict canonical
+base64 of the 16-byte IV, `.`, and the strict canonical base64 of the
+64-byte ciphertext, 113 characters in all (OAS 362-366, 10440-10447).
+`system.importTls` now decodes both segments with the strict decoder and
+raises `HemValidationError` (parameter `key`) for any other form — `=`
+inside a segment, non-zero unused bits, the URL-safe alphabet, a wrong
+segment length — before sending; on the development branch any
+113-character string of base64 characters around one `.` was sent.
+
+*What to change:* nothing for a bundle produced by the Encedo tooling; build
+a custom `key` from the IV and ciphertext bytes with standard padded base64.
+
 ### CSR fields as bytes
 
 **Planned (STEP-M4A-220).** The CSRs that firmware 1.3.1 returns

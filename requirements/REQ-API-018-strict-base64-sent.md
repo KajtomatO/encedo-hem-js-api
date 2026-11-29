@@ -47,17 +47,23 @@ caller input. Introduced in M4.
       either re-encodes it canonically or raises `HemValidationError` for a
       non-canonical one, with zero `fetch` calls (unit test per operation,
       the approval request's ephemeral key included) — STEP-M4A-040
-      (2026-11-29): the one such string is the approval `epk`, refused by
+      (2026-11-29): two such strings exist. The approval `epk` is refused by
       `auth.requestApproval` and, from the relay, by `auth.beginApproval`
-      (`tests/unit/conformance.test.ts`, `tests/unit/approval-engine.test.ts`);
-      the pairing relay's key and `pid` are re-encoded from their bytes; the
-      other strings sent are JWTs or relayed backend values.
+      (`tests/unit/conformance.test.ts`, `tests/unit/approval-engine.test.ts`).
+      The `key` of a `system.importTls` bundle (`"<IV>.<ciphertext>"`,
+      OAS 10440-10447) has each segment decoded strictly (16-byte IV, 64-byte
+      ciphertext) and is refused otherwise (`tests/unit/system-config-write.test.ts`,
+      the conformance LIMITS rows). The pairing relay's key and `pid` are
+      re-encoded from their bytes. The other strings sent are JWTs, the
+      device's own `genuine` token passed back unchanged, or relayed backend
+      values.
 - [x] A unit test over recorded request bodies of every binding finds no
       base64 field that the strict decoder refuses, the relayed check-in
       reply excepted — STEP-M4A-040 (2026-11-29): `tests/unit/conformance.test.ts`
       "base64 in request bodies" walks every operation and the optional
-      fields; every string field must be classified as base64 or text, so a
-      new binding's field is checked too. The TLS-recovery bundle, relayed
+      fields; every string field must be classified as base64, dotted
+      base64 (the TLS bundle `key`, each segment decoded strictly) or text,
+      so a new binding's field is checked too. The TLS-recovery bundle, relayed
       from the Encedo backend like the check-in reply, is the other
       exception.
 - [ ] Live on the local virtual HEM, whose decoder is strict: the live suite

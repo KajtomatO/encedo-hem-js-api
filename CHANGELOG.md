@@ -68,6 +68,10 @@ surface is frozen again and only grows within 1.x.
   limited in UTF-8 bytes. The codec gained a strict decoder for caller
   input and a strict base64url decoder for JWT segments; the tolerant
   decoder stays for device output.
+- **Changed:** `system.importTls` (development branch) checks both
+  segments of the bundle `key` with the strict decoder (16-byte IV,
+  64-byte ciphertext, OAS 10440-10447) and refuses any other form with
+  `HemValidationError` before sending.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface
