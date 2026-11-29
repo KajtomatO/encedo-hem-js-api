@@ -3,7 +3,7 @@ id: REQ-API-004
 title: Binary values exchanged as byte arrays
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point G18; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 360-378 encodings, 9697, 10696, 10723 CSRs)
 depends_on: []
 supersedes: null
@@ -42,7 +42,9 @@ re-approved: user decision 2026-11-29 (standing approval).
       standard base64 with padding.
 - [ ] Binary values sent in a path segment (the attestation and logger-key
       nonces) are encoded as base64url without padding ([OAS] 373-376),
-      checked by a unit test on the request URL.
+      checked by a unit test on the request URL. Logger-key nonce done —
+      STEP-M4A-210 (2026-11-29): `logger.keyChallenge`, `tests/unit/logger.test.ts`; the
+      attestation nonce waits for STEP-M4A-230.
 - [x] Binary values received from the device are decoded whether they use
       the standard or the URL-safe alphabet, with or without padding.
 - [ ] No public operation takes or returns base64 text for a binary value,

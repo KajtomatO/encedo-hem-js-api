@@ -3,7 +3,7 @@ id: REQ-SYS-031
 title: Expose a storage slot
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; start_point M3.6; user decision 2026-11-29 (standing approval; every non-DIAG operation bound; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 248-251 storage prefix match, 266-268 one storage value per token, 287 storage scopes, 7866-7918 plain unlock, 7870-7873 mode from the scope, 7880-7883 routing and check order, 7889-7891 not lasting, 7905-7911 403 / 404 / 409, 7919-7954 `unlock/rw`, 7955-7982 `unlock/ro`); https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-011", "REQ-AUTH-028"]
 supersedes: null
@@ -45,17 +45,24 @@ re-approved: user decision 2026-11-29 (standing approval).
 - [x] Slot and mode map to path and scope as stated.
 - [x] A slot other than 0 or 1, or an unknown mode, raises
       `HemValidationError`.
-- [ ] Unit: the plain-path option sends `GET /api/storage/unlock` with
+- [x] Unit: the plain-path option sends `GET /api/storage/unlock` with
       `storage:disk<N>` for read-only and `storage:disk<N>:rw` for
-      read-write; without the option the suffixed paths are used.
-- [ ] A 403 raises `HemForbiddenError` and a 409 `HemDeviceStateError`; the
+      read-write; without the option the suffixed paths are used — STEP-M4A-210 (2026-11-29):
+      `UnlockOptions.plainPath`, `tests/unit/storage.test.ts`,
+      `tests/unit/conformance.test.ts`.
+- [x] A 403 raises `HemForbiddenError` and a 409 `HemDeviceStateError`; the
       TSDoc states their 1.3.1 causes, that an unlock is not lasting, and no
-      longer names a 406 or the 1.2.2 handler defect.
+      longer names a 406 or the 1.2.2 handler defect — STEP-M4A-210 (2026-11-29):
+      `tests/unit/storage.test.ts`,
+      `tests/unit/logger-storage-docs.node.test.ts`.
 - [x] The documentation states that the operation needs mass-storage
       hardware.
-- [ ] Live on the local virtual HEM (rewritten from the open M3B box — user
+- [x] Live on the local virtual HEM (rewritten from the open M3B box — user
       decision 2026-11-29: the virtual HEM settles which path variants are
       accepted): each of the three paths, in both modes where it has one,
-      succeeds for slot 0 and slot 1.
+      succeeds for slot 0 and slot 1 — STEP-M4A-210 (2026-11-29), run 20261129T170349Z, both legs: `/unlock/ro`,
+      `/unlock/rw` and the plain `/unlock` (`ro` and `rw`) of both slots,
+      empty 200 each, the status shows the mode
+      (`tests/disposable/50-storage.test.ts`).
 - [ ] (M4B) attended: exercised only if the user decides to; what the USB
       host then sees for each mode is recorded.

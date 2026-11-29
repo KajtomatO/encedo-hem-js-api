@@ -3,7 +3,7 @@ id: REQ-SYS-030
 title: Hide a storage slot
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; start_point M3.6; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 248-251 storage prefix match, 266-268 one storage value per token, 287 storage scopes, 7802-7865 operation, 7814-7821 access and disks, 7822-7834 locked disk and automatic lock, 7849-7858 403 / 404 / 409)
 depends_on: ["REQ-AUTH-005", "REQ-API-011", "REQ-AUTH-028"]
 supersedes: null
@@ -33,11 +33,15 @@ re-approved: user decision 2026-11-29 (standing approval).
 **Acceptance criteria:**
 - [x] For slot N (0 or 1) the scope used is `storage:disk<N>`.
 - [x] Any other slot value raises `HemValidationError`.
-- [ ] A 403 raises `HemForbiddenError` and a 409 `HemDeviceStateError`; the
-      TSDoc states their 1.3.1 causes and no longer names a 406.
+- [x] A 403 raises `HemForbiddenError` and a 409 `HemDeviceStateError`; the
+      TSDoc states their 1.3.1 causes and no longer names a 406 — STEP-M4A-210 (2026-11-29):
+      the causes in the message too, `tests/unit/storage.test.ts`,
+      `tests/unit/logger-storage-docs.node.test.ts`.
 - [x] The documentation states that the operation needs mass-storage
       hardware.
-- [ ] Live on the local virtual HEM: locking slot 0 and slot 1 succeeds.
+- [x] Live on the local virtual HEM: locking slot 0 and slot 1 succeeds —
+      STEP-M4A-210 (2026-11-29), run 20261129T170349Z, both legs: empty 200 each, the status shows both `-`
+      (`tests/disposable/50-storage.test.ts`).
 - [ ] (M4B) attended: exercised only if the user decides to, since it
       changes what the USB host sees; the host's view is recorded — carried
       from M3B — user decision 2026-11-29.

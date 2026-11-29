@@ -3,7 +3,7 @@ id: REQ-SYS-040
 title: Audit-log key proof over a caller challenge
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound — logger key nonce named); ref/api/hem-api-1.3.1.yaml (OAS 401-402 new route, 8047-8085 operation, 8051-8062 signed message, echo and access, 8075 400, 9050-9062 `LoggerKeyNonce`, 12790-12798 `nonce`); https://github.com/KajtomatO/encedo-hem-c-api (its logger key challenge, 2.0.0)
 depends_on: ["REQ-SYS-009", "REQ-API-004"]
 supersedes: null
@@ -37,15 +37,20 @@ recorded 32- and 64-byte challenges echoed exactly on the virtual HEM.
 Introduced in M4.
 
 **Acceptance criteria:**
-- [ ] Unit (substituted `fetch`): 32- and 64-byte challenges are sent as
+- [x] Unit (substituted `fetch`): 32- and 64-byte challenges are sent as
       43- and 86-character base64url segments without padding; 31 and 65
-      bytes raise `HemValidationError` with no request.
-- [ ] Unit: a reply echoing another nonce raises `HemProtocolError`; a
+      bytes raise `HemValidationError` with no request — STEP-M4A-210 (2026-11-29):
+      `logger.keyChallenge`, `tests/unit/logger.test.ts`,
+      `tests/unit/conformance.test.ts`.
+- [x] Unit: a reply echoing another nonce raises `HemProtocolError`; a
       matching reply returns `{ key, nonce, nonceSigned }` with the
-      challenge as `nonce`.
-- [ ] The TSDoc states the purpose (challenge-response) and points at the
-      local check of REQ-SYS-041.
-- [ ] Live on the local virtual HEM: 32- and 64-byte challenges are echoed
-      and their proofs verify with REQ-SYS-041.
+      challenge as `nonce` — STEP-M4A-210 (2026-11-29): `tests/unit/logger.test.ts`.
+- [x] The TSDoc states the purpose (challenge-response) and points at the
+      local check of REQ-SYS-041 — STEP-M4A-210 (2026-11-29):
+      `tests/unit/logger-storage-docs.node.test.ts`.
+- [x] Live on the local virtual HEM: 32- and 64-byte challenges are echoed
+      and their proofs verify with REQ-SYS-041 — STEP-M4A-210 (2026-11-29), run 20261129T170349Z, both legs: random
+      challenges echoed exactly, proofs valid, the key that of
+      `logger.key` (`tests/integration/config-logger.test.ts`).
 - [ ] (M4B) on the physical unit a challenge proof verifies with
       REQ-SYS-041.
