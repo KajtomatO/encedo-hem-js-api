@@ -175,6 +175,20 @@ surface is frozen again and only grows within 1.x.
   (`GENERIC_DER`) and a paired authenticator record given a `descr` among
   its causes (unpair with `keys.delete`); a 406 names a storage error. The
   TSDoc states that the updated record may move to the end of the listing.
+- **Breaking — key derive redesigned** (OAS 5132-5290, 11576-11640):
+  `DeriveKeyParams.peer` is optional — without a peer the parent is an
+  HMAC `SHA2-256` / `SHA2-384` / `SHA2-512` key whose secret is the input;
+  both peer forms, `peer: null` / `{}` and a raw peer over 67 bytes are
+  refused before sending. `DeriveKeyParams.hkdfSalt` (1 to 128 bytes) is
+  sent as `hkdf_salt`. `DERIVABLE_KEY_TYPES` gains `SHA1` (18 targets);
+  `SECP*` targets derive and still get `mode: ECDH` by default. The TSDoc
+  states the documented KDF — HKDF-SHA512, info
+  `encedo-derive:v1:<target type in lower case>`, reproducible off the
+  device; keys derived under 1.2.2 are not reproduced. A duplicate derive
+  is `HemDeviceStateError` (409) whose message names a key already
+  derived among its causes; a 406 names an unknown or unsuitable parent or
+  peer or an HKDF / storage failure. The echo guard (a reply with the
+  parent's key id raises `HemProtocolError`) stays as a defence.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

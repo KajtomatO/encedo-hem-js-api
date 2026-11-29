@@ -21,11 +21,12 @@ export type KeyPeer = { readonly extKid: string; readonly pubkey?: undefined } |
  * OAS 5021-5031). Without `bytes` no limit of the library's own applies
  * beyond the request body limit.
  */
-// implements: REQ-KEY-008
-export function validatePubkey(value: unknown, parameter = 'pubkey', { bytes }: { bytes?: number } = {}): Uint8Array {
+// implements: REQ-KEY-008, REQ-KEY-009
+export function validatePubkey(value: unknown, parameter = 'pubkey', { bytes, max }: { bytes?: number; max?: number } = {}): Uint8Array {
   if (!(value instanceof Uint8Array)) throw new HemValidationError(`Invalid ${parameter}: must be a Uint8Array`, { parameter });
   if (value.length === 0) throw new HemValidationError(`Invalid ${parameter}: must not be empty`, { parameter });
   if (bytes !== undefined && value.length !== bytes) throw new HemValidationError(`Invalid ${parameter}: must be exactly ${bytes} bytes for this key type (is ${value.length})`, { parameter });
+  if (max !== undefined && value.length > max) throw new HemValidationError(`Invalid ${parameter}: must be at most ${max} bytes (is ${value.length})`, { parameter });
   return value;
 }
 
@@ -35,12 +36,32 @@ export function validatePubkey(value: unknown, parameter = 'pubkey', { bytes }: 
  * raise {@link HemValidationError} naming `parameter`.
  */
 // implements: REQ-KEY-009, REQ-OPS-010, REQ-OPS-015
-export function peerFields(peer: unknown, parameter = 'peer'): Readonly<Record<string, string>> {
+export function peerFields(peer: unknown, parameter = 'peer', { maxPubkeyBytes }: { maxPubkeyBytes?: number } = {}): Readonly<Record<string, string>> {
   if (typeof peer !== 'object' || peer === null) throw new HemValidationError(`Invalid ${parameter}: must be an object with extKid or pubkey`, { parameter });
   const { extKid, pubkey } = peer as { extKid?: unknown; pubkey?: unknown };
   const hasKid = extKid !== undefined;
   const hasPubkey = pubkey !== undefined;
   if (hasKid === hasPubkey) throw new HemValidationError(`Invalid ${parameter}: give exactly one of extKid or pubkey`, { parameter });
   if (hasKid) return { ext_kid: validateKid(extKid, `${parameter}.extKid`) };
-  return { pubkey: bytesToBase64(validatePubkey(pubkey, `${parameter}.pubkey`)) };
+  const options = maxPubkeyBytes === undefined ? {} : { max: maxPubkeyBytes };
+  return { pubkey: bytesToBase64(validatePubkey(pubkey, `${parameter}.pubkey`, options)) };
+}
+
+/**
+ * The optional-peer form of {@link peerFields}, for `keys.derive`: no peer
+ * (`undefined`) gives no field at all — the device then derives from an
+ * HMAC parent (OAS 5142-5153) — and a given peer must be exactly one of
+ * the two forms, as for {@link peerFields}. `null` or an object with
+ * neither member is refused rather than read as "no peer".
+ */
+// implements: REQ-KEY-009
+export function optionalPeerFields(peer: unknown, parameter = 'peer', options: { maxPubkeyBytes?: number } = {}): Readonly<Record<string, string>> {
+  if (peer === undefined) return {};
+  if (typeof peer === 'object' && peer !== null) {
+    const { extKid, pubkey } = peer as { extKid?: unknown; pubkey?: unknown };
+    if (extKid === undefined && pubkey === undefined) {
+      throw new HemValidationError(`Invalid ${parameter}: give extKid or pubkey, or omit ${parameter} to derive from an HMAC parent`, { parameter });
+    }
+  }
+  return peerFields(peer, parameter, options);
 }

@@ -62,7 +62,13 @@ export const IMPORTABLE_KEY_TYPES = Object.freeze([
 /** A key type that can be imported. */
 export type ImportableKeyType = (typeof IMPORTABLE_KEY_TYPES)[number];
 
-/** Key types `keys.derive` can produce: the creatable types without the post-quantum ones (OAS 11590-11592). */
+/**
+ * Key types `keys.derive` can produce: the 18 of `KeymgmtDeriveRequest.type`
+ * (OAS 11590-11596) — the creatable types without the post-quantum ones,
+ * `SHA1` (a 20-byte OTP seed) included. ML-KEM and ML-DSA cannot be derived
+ * (400, OAS 5170).
+ */
+// implements: REQ-KEY-009
 export const DERIVABLE_KEY_TYPES = Object.freeze([
   'SECP256R1',
   'SECP384R1',
@@ -78,6 +84,7 @@ export const DERIVABLE_KEY_TYPES = Object.freeze([
   'SHA3-256',
   'SHA3-384',
   'SHA3-512',
+  'SHA1',
   'AES128',
   'AES192',
   'AES256',

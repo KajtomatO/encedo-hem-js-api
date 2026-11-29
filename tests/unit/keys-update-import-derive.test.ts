@@ -1,4 +1,4 @@
-// Key update, import and derive (M2): bodies, scopes, validation before sending, error mapping.
+// Key update, import and derive (M2; derive redesigned for firmware 1.3.1 in M4): bodies, scopes, validation before sending, error mapping.
 import { describe, expect, it } from 'vitest';
 import {
   DERIVABLE_KEY_TYPES,
@@ -333,8 +333,49 @@ describe('keys.derive', () => {
   });
 
   // verifies: REQ-KEY-009
-  it('lists exactly the creatable types without MLKEM*, MLDSA* and (until the derive redesign) SHA1 as derivable', () => {
-    expect([...DERIVABLE_KEY_TYPES]).toEqual(KEY_TYPES.filter((type) => !type.startsWith('MLKEM') && !type.startsWith('MLDSA') && type !== 'SHA1'));
+  it('lists exactly the 18 creatable types without MLKEM* and MLDSA* as derivable, SHA1 included', () => {
+    expect([...DERIVABLE_KEY_TYPES]).toEqual(KEY_TYPES.filter((type) => !type.startsWith('MLKEM') && !type.startsWith('MLDSA')));
+    expect(DERIVABLE_KEY_TYPES).toHaveLength(18);
+    expect(DERIVABLE_KEY_TYPES).toContain('SHA1');
+  });
+
+  // verifies: REQ-KEY-009
+  it.each(DERIVABLE_KEY_TYPES)('derives target %s from an HMAC parent with no peer member, mode ECDH by default for SECP* only', async (type) => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/derive', { body: { kid: NEW_KID } });
+    const kid = await loggedInClient(fake).keys.derive({ kid: KID, label: 'child', type });
+    expect(kid).toBe(NEW_KID);
+    expect(loginScopes(fake)).toEqual(['keymgmt:gen']);
+    const expected: Record<string, string> = { kid: KID, label: 'child', type };
+    if (type.startsWith('SECP')) expected['mode'] = 'ECDH';
+    const body = operationRequests(fake)[0]?.json() as Record<string, unknown>;
+    expect(body).toEqual(expected);
+    expect('ext_kid' in body || 'pubkey' in body).toBe(false);
+  });
+
+  // verifies: REQ-KEY-009, REQ-API-019
+  it('sends hkdf_salt (base64) last, with a peer and without; a peer given as undefined is no peer', async () => {
+    const fake = loginDevice().always('POST', '/api/keymgmt/derive', { body: { kid: NEW_KID } });
+    const client = loggedInClient(fake);
+    await client.keys.derive({ kid: KID, label: 's', type: 'AES256', peer: { pubkey: PUBKEY }, mode: 'ECDH', descr: Uint8Array.from([9]), hkdfSalt: new TextEncoder().encode('salt') });
+    await client.keys.derive({ kid: KID, label: 'tenant-42', type: 'SHA2-256', peer: undefined, hkdfSalt: new TextEncoder().encode('tenant-42') });
+    const [first, second] = operationRequests(fake);
+    expect(first?.json()).toEqual({ kid: KID, label: 's', type: 'AES256', pubkey: 'Aqq7', mode: 'ECDH', descr: 'CQ==', hkdf_salt: 'c2FsdA==' });
+    expect(Object.keys(first?.json() as object).at(-1)).toBe('hkdf_salt');
+    // The OAS hmacParent example (OAS 5214-5220).
+    expect(second?.json()).toEqual({ kid: KID, label: 'tenant-42', type: 'SHA2-256', hkdf_salt: 'dGVuYW50LTQy' });
+  });
+
+  // verifies: REQ-KEY-009, REQ-API-005
+  it('sends the bounds: a 67-byte peer, a 1-byte and a 128-byte salt', async () => {
+    const fake = loginDevice().always('POST', '/api/keymgmt/derive', { body: { kid: NEW_KID } });
+    const client = loggedInClient(fake);
+    const p521 = Uint8Array.from([0x02, ...new Uint8Array(66).fill(1)]);
+    await client.keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { pubkey: p521 }, hkdfSalt: new Uint8Array(128).fill(7) });
+    await client.keys.derive({ kid: KID, label: 'k', type: 'SHA1', hkdfSalt: Uint8Array.from([1]) });
+    const [first, second] = operationRequests(fake).map((r) => r.json() as { pubkey?: string; hkdf_salt: string });
+    expect(atob(first?.pubkey ?? '')).toHaveLength(67);
+    expect(atob(first?.hkdf_salt ?? '')).toHaveLength(128);
+    expect(second?.hkdf_salt).toBe('AQ==');
   });
 
   // verifies: REQ-KEY-014
@@ -362,9 +403,20 @@ describe('keys.derive', () => {
   it.each([
     [{ kid: KID, label: 'k', type: 'AES256', peer: { extKid: PEER_KID, pubkey: PUBKEY } }, 'peer'],
     [{ kid: KID, label: 'k', type: 'AES256', peer: {} }, 'peer'],
-    [{ kid: KID, label: 'k', type: 'AES256' }, 'peer'],
+    [{ kid: KID, label: 'k', type: 'AES256', peer: null }, 'peer'],
     [{ kid: KID, label: 'k', type: 'AES256', peer: { extKid: 'short' } }, 'peer.extKid'],
     [{ kid: KID, label: 'k', type: 'AES256', peer: { pubkey: new Uint8Array(0) } }, 'peer.pubkey'],
+    [{ kid: KID, label: 'k', type: 'AES256', peer: { pubkey: new Uint8Array(68).fill(2) } }, 'peer.pubkey'],
+    [{ kid: KID, label: 'k', type: 'AES256', peer: { pubkey: 'Aqq7' } }, 'peer.pubkey'],
+    [{ kid: KID, label: 'k', type: 'AES256', hkdfSalt: new Uint8Array(0) }, 'hkdfSalt'],
+    [{ kid: KID, label: 'k', type: 'AES256', hkdfSalt: new Uint8Array(129) }, 'hkdfSalt'],
+    [{ kid: KID, label: 'k', type: 'AES256', hkdfSalt: 'c2FsdA==' }, 'hkdfSalt'],
+    [{ kid: KID, label: 'k', type: 'AES256', hkdfSalt: null }, 'hkdfSalt'],
+    [{ kid: KID, label: 'k', type: 'MLKEM512' }, 'type'],
+    [{ kid: KID, label: 'k', type: 'CURVE25519', mode: 'HPKE ' }, 'mode'],
+    [{ kid: KID, label: 'k', type: 'AES256', mode: 'HPKE' }, 'mode'],
+    [{ kid: KID, label: 'k', type: 'SHA1', mode: 'HPKE' }, 'mode'],
+    [{ kid: KID, label: 'k', type: 'ED25519', mode: 'HPKE' }, 'mode'],
     [{ kid: KID, label: 'k', type: 'MLKEM768', peer: { extKid: PEER_KID } }, 'type'],
     [{ kid: KID, label: 'k', type: 'MLDSA44', peer: { extKid: PEER_KID } }, 'type'],
     [{ kid: KID, label: 'k', type: 'aes256', peer: { extKid: PEER_KID } }, 'type'],
@@ -389,10 +441,39 @@ describe('keys.derive', () => {
     expect((error as HemProtocolError).message).toMatch(/source key id/);
   });
 
-  // verifies: REQ-KEY-009
-  it('raises HemOperationFailedError for 406', async () => {
+  // verifies: REQ-KEY-009, REQ-API-002
+  it('raises HemOperationFailedError for 406, naming an unknown or unsuitable parent or peer', async () => {
     const fake = loginDevice().on('POST', '/api/keymgmt/derive', { status: 406 });
-    await expect(loggedInClient(fake).keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: PEER_KID } })).rejects.toThrow(HemOperationFailedError);
+    const error = await loggedInClient(fake).keys.derive({ kid: KID, label: 'k', type: 'AES256', peer: { extKid: PEER_KID } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemOperationFailedError);
+    expect((error as HemOperationFailedError).status).toBe(406);
+    expect((error as HemOperationFailedError).message).toMatch(/parent or the peer is unknown or unsuitable/);
+    expect((error as HemOperationFailedError).message).toMatch(/HPKE-only/);
+    expect((error as HemOperationFailedError).message).toMatch(/not an HMAC SHA2/);
+  });
+
+  // verifies: REQ-KEY-009, REQ-API-002
+  it('raises HemDeviceStateError for 409, naming a key already derived among the causes', async () => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/derive', { status: 409 });
+    const error = await loggedInClient(fake).keys.derive({ kid: KID, label: 'k', type: 'SHA2-256' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemDeviceStateError);
+    expect((error as HemDeviceStateError).status).toBe(409);
+    expect((error as HemDeviceStateError).message).toMatch(/derived key is already stored/);
+    expect((error as HemDeviceStateError).message).toMatch(/storage is full/);
+    expect((error as HemDeviceStateError).message).toMatch(/FLS is active/);
+    expect(operationRequests(fake)).toHaveLength(1);
+  });
+
+  // verifies: REQ-KEY-009
+  it('keeps the message of a 503 remote lock and of a 400', async () => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/derive', { status: 503 }).on('POST', '/api/keymgmt/derive', { status: 400 });
+    const client = loggedInClient(fake);
+    const locked = await client.keys.derive({ kid: KID, label: 'k', type: 'AES256' }).catch((e: unknown) => e);
+    expect(locked).toBeInstanceOf(HemRemoteLockError);
+    expect((locked as HemRemoteLockError).message).not.toMatch(/already stored/);
+    const refused = await client.keys.derive({ kid: KID, label: 'k', type: 'AES256' }).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(HemBadRequestError);
+    expect((refused as HemBadRequestError).message).not.toMatch(/already stored|unsuitable/);
   });
 });
 

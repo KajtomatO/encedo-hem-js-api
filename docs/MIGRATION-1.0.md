@@ -168,6 +168,50 @@ compiler checks for exhaustiveness needs the new cases; code that expected
 `KEY_TYPES.length` 23 or `KEY_FLAGS.length` 6 sees 24 and 8. A value typed
 `KeyMode` passed to `keys.import` needs narrowing to `ImportKeyMode`.
 
+### Key derive: the peer is optional, `hkdfSalt`, `SHA1` and `SECP*` targets, a reproducible KDF
+
+**Done (STEP-M4A-120).** Firmware 1.3.1 redesigned `POST /api/keymgmt/derive`
+(OAS 5132-5290, 11576-11640):
+
+- `DeriveKeyParams.peer` is optional (`peer?: KeyPeer | undefined`). With a
+  peer the input keying material is the ECDH secret of the parent and the
+  peer, as before; left out, the parent must be an HMAC `SHA2-256`,
+  `SHA2-384` or `SHA2-512` key and its secret is the input (a key
+  hierarchy from one stored secret, OAS 5142-5153). Both peer forms are
+  still refused before sending, and so are `peer: null` and `peer: {}`
+  (leave `peer` out instead). A raw peer `pubkey` is at most 67 bytes (a
+  compressed P-521 point), checked before sending.
+- `DeriveKeyParams.hkdfSalt` (new, optional): 1 to 128 bytes, sent as
+  `hkdf_salt`; an empty salt is refused before sending (OAS 11629-11636).
+- `DERIVABLE_KEY_TYPES` (and so `DerivableKeyType`) gains `SHA1`: 18
+  targets (OAS 11590-11596).
+- The derivation is documented and reproducible: HKDF-SHA512 with salt =
+  `hkdfSalt` and info = `encedo-derive:v1:<target type in lower case>`, the
+  output as is (`SECP*` targets: reduced to a scalar), the key id the
+  first 16 bytes of SHA-1 of the key (OAS 5155-5162, 4738-4740). Keys
+  derived under 1.2.2 (HKDF-SHA256, another input length) are **not**
+  reproduced: deriving again from the same parent and peer on 1.3.1 gives
+  another key — and the 1.2.2 keys themselves do not survive the upgrade
+  (see the wipe item above).
+- Changed outcomes: `SECP*` targets derive (firmware 1.2.2 refused them
+  with 406); deriving the same key twice is 409 `HemDeviceStateError`,
+  whose message names a key already derived among the causes (0.2.1 saw
+  406 `HemOperationFailedError`); a 406 now means an unknown or unsuitable
+  parent or peer — for example an `HPKE`-only parent, another curve, or a
+  peerless derive from a key that is not an HMAC `SHA2-*` key — or an HKDF
+  or storage failure, and its message says so; an ML-KEM, ML-DSA or
+  unknown target is refused before sending as before (the device's 400,
+  OAS 5170, no longer the 1.2.2 echo of the source key id). A derived key
+  never carries `ATT` (OAS 5138). A `SECP*` target still gets `mode: ECDH`
+  unless `mode` is given.
+
+*What to change:* nothing for a 0.2.1 call with a peer; catch
+`HemDeviceStateError` instead of `HemOperationFailedError` for a duplicate
+derive. Code that relied on `peer` being required in the type (for
+example reading `params.peer.extKid`) narrows it. A `switch` over
+`DerivableKeyType` needs a `SHA1` case. Keys derived under 1.2.2 cannot be
+derived again; re-derive and re-distribute them after the upgrade.
+
 ## Changed outcomes
 
 ### Key search: a 404 is an error, no match is the device's empty page
@@ -371,8 +415,8 @@ the new `HemRemoteLockError` (code `REMOTE_LOCK`), which extends
 ### "Already exists" and the open log file are `HemDeviceStateError` (409)
 
 **Done (STEP-M4A-020)** for the status mapping; the binding documentation of
-`keys.import` is done (STEP-M4A-100), that of `keys.derive` follows in
-STEP-M4A-120. Firmware 1.3.1
+`keys.import` is done (STEP-M4A-100), that of `keys.derive` too
+(STEP-M4A-120). Firmware 1.3.1
 narrows 406 to "operation failed" (OAS 348) and reports every state conflict
 with 409 (OAS 349, 434-435): importing or deriving a key that already
 exists, and downloading the audit-log file of the current session

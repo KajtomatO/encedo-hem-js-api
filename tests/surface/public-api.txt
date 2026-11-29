@@ -109,7 +109,7 @@ DEFAULT_PAIRING_POLL_INTERVAL_MS	export declare const DEFAULT_PAIRING_POLL_INTER
 DEFAULT_PAIRING_TIMEOUT_MS	export declare const DEFAULT_PAIRING_TIMEOUT_MS=300000
 DEFAULT_UPGRADE_CHECK_TIMEOUT_MS	export declare const DEFAULT_UPGRADE_CHECK_TIMEOUT_MS=300000
 DEFAULT_UPGRADE_POLL_INTERVAL_MS	export declare const DEFAULT_UPGRADE_POLL_INTERVAL_MS=5000
-DERIVABLE_KEY_TYPES	export declare const DERIVABLE_KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","SECP256K1","CURVE25519","CURVE448","ED25519","ED448","SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512","AES128","AES192","AES256"]
+DERIVABLE_KEY_TYPES	export declare const DERIVABLE_KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","SECP256K1","CURVE25519","CURVE448","ED25519","ED448","SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512","SHA1","AES128","AES192","AES256"]
 DEVICE_POLICY_NAMES	export declare const DEVICE_POLICY_NAMES:readonly["raw_ecdh_enabled","pubkey_in_search","pubkey_in_list"]
 DecryptParams	export interface DecryptParams
 DecryptParams.aad	aad?:Uint8Array|undefined
@@ -123,10 +123,11 @@ DecryptParams.tag	tag?:Uint8Array|undefined
 DerivableKeyType	export type DerivableKeyType=(typeof DERIVABLE_KEY_TYPES)[number]
 DeriveKeyParams	export interface DeriveKeyParams
 DeriveKeyParams.descr	descr?:Uint8Array|undefined
+DeriveKeyParams.hkdfSalt	hkdfSalt?:Uint8Array|undefined
 DeriveKeyParams.kid	kid:string
 DeriveKeyParams.label	label:string
 DeriveKeyParams.mode	mode?:KeyMode|undefined
-DeriveKeyParams.peer	peer:KeyPeer
+DeriveKeyParams.peer	peer?:KeyPeer|undefined
 DeriveKeyParams.type	type:DerivableKeyType
 DescriptionMatch	export type DescriptionMatch='prefix'|'suffix'|'contains'
 DeviceConfig	export interface DeviceConfig

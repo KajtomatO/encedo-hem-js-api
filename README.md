@@ -118,6 +118,7 @@ findings are in `CHANGELOG.md`.
 await hem.keys.update({ kid, label: 'tenant-42' });                 // field by field: an absent descr is kept, an empty one removes it
 const peerKid = await hem.keys.import({ label: 'peer', pubkey: peerPublicKey, type: 'CURVE25519' });
 const shared = await hem.keys.derive({ kid: myX25519Kid, label: 'shared', type: 'AES256', peer: { extKid: peerKid } });
+const tenantKey = await hem.keys.derive({ kid: hmacParentKid, label: 'tenant-42', type: 'SHA2-256', hkdfSalt: tenantId }); // no peer: an HMAC SHA2 parent
 
 // Signatures (ECDSA / EdDSA) and MACs: verification happens on the device.
 const signature = await hem.crypto.sign({ kid: edKid, msg, alg: 'Ed25519' });
@@ -162,6 +163,15 @@ const pqOk = await hem.crypto.mldsaVerify({ kid: dsaKid, msg, sign: pq });
   `HemNotFoundError` (404), a duplicate import `HemDeviceStateError` (409);
   a search with no match is an empty page. A description may not start
   with `EXTAID`, which firmware 1.3.1 reserves for pairing records.
+- **Key derivation is reproducible.** `keys.derive` stores a key derived
+  by HKDF-SHA512 (salt `hkdfSalt`, info `encedo-derive:v1:<target type in
+  lower case>`) from the ECDH secret of the parent and a `peer`, or —
+  without a peer — from the secret of an HMAC `SHA2-*` parent; anyone with
+  the same inputs computes the same key (OAS 5142-5162). `SHA1` and
+  `SECP*` targets derive; deriving the same key twice is
+  `HemDeviceStateError` (409), an unsuitable parent or peer
+  `HemOperationFailedError` (406). Keys derived under firmware 1.2.2 are
+  not reproduced.
 - **Agreed-key mode.** HMAC, HMAC verify, encrypt, decrypt, wrap and unwrap
   accept `peer: { extKid } | { pubkey }`: the device runs ECDH between your
   stored key and the peer and derives the working key itself (through

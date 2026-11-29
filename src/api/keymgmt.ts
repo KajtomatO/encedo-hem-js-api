@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 import { bytesToBase64 } from '../codec/base64.js';
-import { validateDescription, validateKeyDescription, validateKid, validateLabel, validateSearchPattern } from '../codec/validate.js';
+import { validateDescription, validateKeyDescription, validateKid, validateLabel, validateOptionalBytes, validateSearchPattern } from '../codec/validate.js';
 import { HemBadRequestError, HemDeviceStateError, HemOperationFailedError, HemProtocolError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import {
@@ -34,7 +34,7 @@ import {
   type KeyTypeInfo,
   parseKeyType,
 } from './key-type.js';
-import { type KeyPeer, peerFields, validatePubkey } from './peer.js';
+import { type KeyPeer, optionalPeerFields, validatePubkey } from './peer.js';
 
 export const KEY_CREATE: OperationSpec = {
   name: 'keys.create',
@@ -130,6 +130,16 @@ const MAX_LIST_OFFSET = 999_999_999;
 
 /** Largest offset of a key search (OAS 11437-11444). */
 const MAX_SEARCH_OFFSET = 65_535;
+
+/**
+ * Largest peer public key of a derive: a compressed P-521 point (OAS
+ * 5022-5024, 11603-11611 — the wire limit is 70 bytes, but no valid peer is
+ * longer than 67).
+ */
+const MAX_DERIVE_PEER_PUBKEY_BYTES = 67;
+
+/** Largest HKDF salt of a derive (OAS 11629-11636). */
+const MAX_DERIVE_SALT_BYTES = 128;
 
 /** One record of the key repository, as listed or found. */
 export interface KeyEntry {
@@ -355,14 +365,26 @@ export interface ImportKeyParams {
 
 /** Parameters of {@link KeysApi.derive}. */
 export interface DeriveKeyParams {
-  /** Stored private key capable of ECDH; the source of the derivation. */
+  /**
+   * The parent key (OAS 11580-11587). With a `peer`: a stored private key
+   * with the `ECDH` flag (`SECP*`, `CURVE25519`, `CURVE448`, or `ED25519`
+   * with `ECDH`; an `HPKE`-only key has no `ECDH` flag). Without a peer: an
+   * HMAC `SHA2-256`, `SHA2-384` or `SHA2-512` key. No `keymgmt:use:<kid>`
+   * token is needed for it (OAS 5174-5176).
+   */
   kid: string;
   /** Label of the new key, 1 to 64 printable ASCII characters. */
   label: string;
-  /** Type of the new key: any creatable type except the post-quantum ones. */
+  /** Type of the new key: one of the 18 {@link DERIVABLE_KEY_TYPES} (any creatable type except the post-quantum ones). */
   type: DerivableKeyType;
-  /** The peer public key: a stored key id or raw bytes. */
-  peer: KeyPeer;
+  /**
+   * The peer public key, a stored key id or raw bytes (1 to 67 bytes: a
+   * compressed point for a `SECP*` parent, 32 bytes for an X25519 or
+   * Ed25519 parent, 56 for X448). With a peer the input keying material is
+   * the ECDH secret of `kid` and the peer; leave it out to derive from the
+   * secret of an HMAC `SHA2-*` parent (OAS 5142-5153).
+   */
+  peer?: KeyPeer | undefined;
   /**
    * Usage flags of the new key, sent for any target type when given (one of
    * the six {@link KEY_MODES}; `HPKE` only for the NIST curves, `CURVE25519`
@@ -372,6 +394,12 @@ export interface DeriveKeyParams {
   mode?: KeyMode | undefined;
   /** Binary description of the new key, 1 to 128 bytes, not starting with `EXTAID`. Omit for none; an empty value is refused. */
   descr?: Uint8Array | undefined;
+  /**
+   * HKDF salt, 1 to 128 bytes, sent as `hkdf_salt` (OAS 11629-11636). Omit
+   * for none (HKDF without salt); an empty value is refused. Different salts
+   * derive different keys from the same parent.
+   */
+  hkdfSalt?: Uint8Array | undefined;
 }
 
 /**
@@ -572,21 +600,49 @@ export interface KeysApi {
   import(params: ImportKeyParams, options?: CallOptions): Promise<string>;
 
   /**
-   * Derive a new stored key from a stored private key and a peer public
-   * key: the device runs ECDH, then HKDF-SHA256, and stores the result.
-   * Returns the new key id. The derivation cannot be reproduced outside the
-   * device, and deriving the same key again is refused with
-   * `HemOperationFailedError` (406), as is a source key that is missing or
-   * not ECDH-capable. Post-quantum target types are not supported.
-   * Firmware 1.2.2 answers an unrecognised target type with the source key
-   * id and creates nothing; the type is checked before sending, and such a
-   * reply raises `HemProtocolError`. A `SECP*` target gets mode `ECDH`
-   * unless `mode` is given; firmware 1.2.2 refuses every `SECP*` target
-   * with 406 (ARCHITECTURE.md §6 quirk 21).
+   * Derive a new key on the device from a stored parent key, store it and
+   * return its key id. The derivation is documented (OAS 5142-5162), so a
+   * party holding the same inputs reproduces the key outside the device:
+   *
+   * - **Input keying material (IKM).** With a `peer`: the full ECDH secret
+   *   Z of `kid` and the peer (the SP 800-56A x-coordinate, or the RFC 7748
+   *   X25519 / X448 output); `kid` is a private key with `ECDH` and the peer
+   *   of the same curve with `ECDH` (X25519 and Ed25519+`ECDH` mix). Without
+   *   a peer: the secret of an HMAC `SHA2-256` / `SHA2-384` / `SHA2-512`
+   *   parent — one stored secret, diversified by `hkdfSalt`, gives a key
+   *   hierarchy.
+   * - **KDF.** HKDF-SHA512 (RFC 5869) with salt = `hkdfSalt` (none when
+   *   omitted) and info = `encedo-derive:v1:<target type in lower case>`
+   *   (for example `encedo-derive:v1:sha2-256`). The output is the key as
+   *   is — X25519 32 bytes, X448 56, Ed25519 32, Ed448 57, HMAC the digest
+   *   size, `SHA1` 20, AES 16 / 24 / 32 — except for `SECP*` targets, where
+   *   L + 8 bytes are reduced to a scalar in [1, n-1] (FIPS 186-5 A.2.1).
+   *   The key id is, as for every key, the first 16 bytes of SHA-1 of the
+   *   public key or of the secret (OAS 4738-4740).
+   * - **Targets.** The 18 {@link DERIVABLE_KEY_TYPES}, `SHA1` and `SECP*`
+   *   included; a `SECP*` target gets only its `mode` flags (none without),
+   *   so `mode: ECDH` is sent for it unless `mode` is given. A derived key
+   *   never carries `ATT` (OAS 5138, 5164-5167).
+   *
+   * Keys derived by firmware 1.2.x are not reproduced by 1.3.x (another
+   * IKM length and HKDF-SHA256). Deriving the same key twice gives the same
+   * key id and raises `HemDeviceStateError` (409), which also covers a full
+   * user part of the key storage and a busy, uninitialised or failed (FLS)
+   * device (OAS 5273-5277). `HemOperationFailedError` (406) means the
+   * parent or the peer is unknown or unsuitable — not found, without
+   * `ECDH`, an `HPKE`-only key, another curve, a peer of the wrong length
+   * or not a valid point, or (without a peer) not an HMAC `SHA2-*` key —
+   * or an HKDF or storage failure (OAS 5264-5272). Both peer forms, an
+   * unknown or post-quantum target and `HPKE` with another target are
+   * refused before sending. A reply carrying the parent's own key id
+   * (firmware 1.2.2's answer to an unsupported target) raises
+   * `HemProtocolError`.
    *
    * Device call: `POST /api/keymgmt/derive`. HTTPS only.
    *
-   * @remarks Token scope: `keymgmt:gen`. Introduced in M2.
+   * @remarks Token scope: `keymgmt:gen` (the device also accepts
+   * `keymgmt:derive`, OAS 5174-5176). Introduced in M2; redesigned for
+   * firmware 1.3.1 in M4.
    */
   derive(params: DeriveKeyParams, options?: CallOptions): Promise<string>;
 
@@ -775,20 +831,47 @@ export class KeysApiImpl implements KeysApi {
     }
   }
 
-  // implements: REQ-KEY-009
+  // implements: REQ-KEY-009, REQ-KEY-014
   async derive(params: DeriveKeyParams, options?: CallOptions): Promise<string> {
+    // The checks follow the device's order: kid, label, type, peer, mode, descr, hkdf_salt (OAS 5178-5183).
     const kid = validateKid(params?.kid);
     const label = validateLabel(params.label);
     if (!(DERIVABLE_KEY_TYPES as readonly string[]).includes(params.type)) {
       throw new HemValidationError(`Invalid type: must be one of ${DERIVABLE_KEY_TYPES.join(', ')}`, { parameter: 'type' });
     }
-    const body: Record<string, unknown> = { kid, label, type: params.type, ...peerFields(params.peer) };
+    // No peer: an HMAC SHA2 parent (OAS 5142-5153); a peer pubkey is at most 70 bytes on the wire (OAS 11603-11611), capped at the largest valid one.
+    const peer = optionalPeerFields(params.peer, 'peer', { maxPubkeyBytes: MAX_DERIVE_PEER_PUBKEY_BYTES });
+    const body: Record<string, unknown> = { kid, label, type: params.type, ...peer };
     const mode = keyMode(params.type, params.mode, KEY_MODES);
     if (mode !== undefined) body['mode'] = mode;
     const descr = validateKeyDescription(params.descr);
     if (descr !== undefined) body['descr'] = bytesToBase64(descr);
-    const derived = readKid(KEY_DERIVE, await invoke(this.#context, KEY_DERIVE, { body }, options));
-    // Firmware 1.2.2 echoes the source key id for an unrecognised type without creating a key (ARCHITECTURE.md §6 quirk 4).
+    // implements: REQ-API-019 — a present but empty salt is 400 (OAS 11629-11636); omitted, HKDF runs without salt.
+    const salt = validateOptionalBytes(params.hkdfSalt, 'hkdfSalt', MAX_DERIVE_SALT_BYTES);
+    if (salt !== undefined) body['hkdf_salt'] = bytesToBase64(salt);
+    let derived: string;
+    try {
+      derived = readKid(KEY_DERIVE, await invoke(this.#context, KEY_DERIVE, { body }, options));
+    } catch (error) {
+      // Only the 409: a 503 remote lock (OAS 9118-9119) is a HemDeviceStateError too and keeps its own message.
+      if (error instanceof HemDeviceStateError && error.status === 409) {
+        throw copyError(
+          error,
+          {},
+          `${error.message}: the derived key is already stored (deriving the same key twice gives the same key id), the user part of the key storage is full, FLS is active, or the device is busy or not initialised`,
+        );
+      }
+      if (error instanceof HemOperationFailedError && error.status === 406) {
+        throw copyError(
+          error,
+          {},
+          `${error.message}: the parent or the peer is unknown or unsuitable (not found; no ECDH flag, an HPKE-only key or another curve; a peer of the wrong length or not a valid point; without a peer, not an HMAC SHA2-256/384/512 key), or an HKDF or key storage failure`,
+        );
+      }
+      throw error;
+    }
+    // Firmware 1.2.2 echoed the source key id for an unsupported target without creating a key (ARCHITECTURE.md §6 quirk 4);
+    // 1.3.1 answers 400 (OAS 5170, 5249-5253). Kept as a defence: such a reply names no new key.
     if (derived === kid) {
       throw new HemProtocolError(`${KEY_DERIVE.name}: the device returned the source key id; no key was derived`, { operation: KEY_DERIVE.name });
     }
