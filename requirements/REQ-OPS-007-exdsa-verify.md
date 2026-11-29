@@ -3,7 +3,7 @@ id: REQ-OPS-007
 title: Verify an ECDSA or EdDSA signature
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 436, 5864-5986, 5943-5967, 11955-12021); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-004", "REQ-OPS-006", "REQ-AUTH-005", "REQ-API-005", "REQ-API-002"]
 supersedes: null
@@ -39,20 +39,27 @@ user decision 2026-11-29 (standing approval).
       (2026-10-27).
 - [x] The result follows REQ-OPS-004 (split off 2026-11-29 from the box
       above, whose 1.2.2 result rule no longer holds) — STEP-M4A-030 (2026-11-29).
-- [ ] An empty signature or one longer than 148 bytes raises
+- [x] An empty signature or one longer than 148 bytes raises
       `HemValidationError`, and so does every key-independent rule of
       REQ-OPS-006 for `alg`, `msg` and `ctx`; `det` is not a parameter of
-      this call; all with zero `fetch` calls.
-- [ ] The TSDoc states that an ECDSA signature is raw `r || s` of exactly
+      this call; all with zero `fetch` calls. — STEP-M4A-140 (2026-11-29):
+      `tests/unit/crypto-sign-verify.test.ts` (`VerifyParams.det` is typed
+      `undefined`; a given `det` is refused).
+- [x] The TSDoc states that an ECDSA signature is raw `r || s` of exactly
       twice the curve size and that a DER signature is refused by the
-      device (400, `HemBadRequestError`).
+      device (400, `HemBadRequestError`). — STEP-M4A-140 (2026-11-29):
+      `CryptoApi.verify`, `VerifyParams.sign`.
 - [x] (M2B) on the test device a signature from REQ-OPS-006 verifies as
       `true`, and one over a different message as `false` — firmware 1.2.2
       record, kept as history. Live 2026-10-27 (STEP-M2B-020), for both the
       P-256 and the Ed25519 key.
-- [ ] Live on the local virtual HEM: signatures from REQ-OPS-006 with a
+- [x] Live on the local virtual HEM: signatures from REQ-OPS-006 with a
       P-256 and an Ed25519 key verify as `true` and over another message as
       `false`; a DER-encoded P-256 signature raises `HemBadRequestError`; a
       P-256 signature made locally with Web Crypto verifies as `true`
-      against the public key imported with mode `ExDSA`.
+      against the public key imported with mode `ExDSA`. — STEP-M4A-140 (2026-11-29):
+      `tests/integration/signatures.test.ts` (run 20261129T110808Z, hem-playground f475f49, both policy legs): P-256 and Ed25519 own
+      signatures true, other message false; the DER form (71-72 bytes) 400
+      `HemBadRequestError`; a Web Crypto P-256 signature true on the
+      imported `ExDSA` key, false over another message.
 - [ ] (M4B) the `true` / `false` cases on the physical 1.3.1 device.

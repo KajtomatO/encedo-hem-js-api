@@ -241,3 +241,34 @@ clean. The key-management extras against OAS 4331-4545, 4823-4838,
   public key `get` returns; without it no `pubkey`. A derived `AES256` key
   returns the record `AES256` without a public key, a derived `CURVE25519`
   key `PKEY,ECDH,CURVE25519` with the 32-byte public key `get` returns.
+
+### Run of STEP-M4A-140 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T110808Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 19 files, 103 tests
+passed (4 todo of later steps), disposable 5 files, 14 tests; leak check
+clean. ExDSA sign and verify against OAS 436, 5735-5987, 11888-12021, HMAC
+hash against OAS 5295-5435; no difference from the reference:
+
+- ECDSA signatures are raw `r || s` (OAS 436, 11943-11953): P-256 64 B,
+  P-384 96 B, P-521 132 B with `SHA*WithECDSA` and with the prehashed
+  `ECDSA` over a locally made digest, each verified by Web Crypto against
+  the key's compressed point without conversion and by the device;
+  secp256k1 64 B; Ed25519 64 B (Web Crypto true); Ed448 and `Ed448ph`
+  114 B; `Ed25519ctx` with a context 64 B, verified true with that context
+  and false with another.
+- `det: true` (OAS 11936-11941): two signatures of one message byte-equal,
+  also with the prehashed `ECDSA` over a 32-byte digest (and equal to the
+  hashed one); two without `det` differ.
+- Statuses (OAS 5816-5823, 5943-5951): a `SECP256R1` key of mode `ECDH`
+  (no `ExDSA`) signs with 400; a DER form of a P-256 signature (71 / 72 B)
+  is 400 on verify; an imported `SECP256R1` public key of mode `ExDSA`
+  verifies a Web Crypto signature (true, false over another message) and
+  cannot sign (400).
+- HMAC hash with a `SHA2-256` key: 32 B, equal for the same message, other
+  for another (`tests/integration/crypto.test.ts`); the hmac/verify row
+  D-10 is unchanged (404 for an asymmetric key in stored-key mode).
+- Not exercised: the simulator's verify does not refuse `Ed25519ctx`
+  without a context (found in its source by the C SDK analysis; OAS
+  5950-5951 says 400) — the library refuses it before sending.

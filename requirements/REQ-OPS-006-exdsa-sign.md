@@ -3,7 +3,7 @@ id: REQ-OPS-006
 title: ECDSA and EdDSA signature
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 436, 439, 5735-5862, 5816-5838, 11888-11953); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -52,20 +52,26 @@ in M2; revised in M4 for firmware 1.3.1 — re-approved: user decision
 - [x] The body is `{kid, msg, alg}` plus `ctx` when given; the scope used is
       `keymgmt:use:<kid>`; the result is the signature as bytes —
       `crypto.sign`, STEP-M2A-020 (2026-10-27).
-- [ ] `SIGNATURE_ALGORITHMS` lists the nine algorithms above; `det: true` is
-      in the body when the caller sets `det` and absent otherwise.
-- [ ] An algorithm outside the list; an empty context or one longer than
+- [x] `SIGNATURE_ALGORITHMS` lists the nine algorithms above; `det: true` is
+      in the body when the caller sets `det` and absent otherwise. —
+      STEP-M4A-140 (2026-11-29): `tests/unit/crypto-sign-verify.test.ts`
+      (`det: false` and `undefined` send no `det`).
+- [x] An algorithm outside the list; an empty context or one longer than
       255 bytes; a context with an algorithm that takes none (`Ed25519`,
       `ECDSA`, `*WithECDSA`); `Ed25519ctx` without a context; `det` with an
       EdDSA algorithm; or an `ECDSA` digest that is not 20..64 bytes (with
       `det`: not 32, 48 or 64 bytes) raises `HemValidationError` with zero
-      `fetch` calls (rewritten 2026-11-29 from the 0.2.1 list).
-- [ ] A 400 raises `HemBadRequestError`, a 404 the not-found class and a 406
-      `HemOperationFailedError` (unit test with a substituted `fetch`).
-- [ ] The TSDoc states the raw encoding and length per key family, that
+      `fetch` calls (rewritten 2026-11-29 from the 0.2.1 list). —
+      STEP-M4A-140 (2026-11-29): `tests/unit/crypto-sign-verify.test.ts`,
+      `tests/unit/conformance.test.ts` (empty context).
+- [x] A 400 raises `HemBadRequestError`, a 404 the not-found class and a 406
+      `HemOperationFailedError` (unit test with a substituted `fetch`). —
+      STEP-M4A-140 (2026-11-29), also 409 `HemDeviceStateError`.
+- [x] The TSDoc states the raw encoding and length per key family, that
       `ECDSA` takes the digest, and that a `SECP*` key needs the `ExDSA`
       mode to sign (400 otherwise) — rewritten 2026-11-29 from the DER
-      wording.
+      wording. — STEP-M4A-140 (2026-11-29): `CryptoApi.sign`,
+      `SignParams`.
 - [x] (M2B) signatures made on the test device with a P-256 key and an
       Ed25519 key verify locally with Web Crypto; the ECDSA encoding is
       recorded — firmware 1.2.2 record, kept as history. Live 2026-10-27
@@ -76,13 +82,19 @@ in M2; revised in M4 for firmware 1.3.1 — re-approved: user decision
       public key. `Ed25519ctx` with a context signed (64 bytes). A
       `SECP256R1` key created without the `ExDSA` mode cannot sign: 406
       (quirk 11 confirmed).
-- [ ] Live on the local virtual HEM: P-256, P-384 and P-521 signatures (with
+- [x] Live on the local virtual HEM: P-256, P-384 and P-521 signatures (with
       `SHA*WithECDSA` and with `ECDSA` over a locally made digest) are 64,
       96 and 132 bytes and verify with Web Crypto without conversion; a
       secp256k1 signature is 64 bytes; an Ed25519 signature is 64 bytes and
       verifies with Web Crypto; an Ed448 signature is 114 bytes; two
       `det: true` signatures of one message are byte-equal and two without
       `det` differ; a `SECP256R1` key without the `ExDSA` mode raises
+      `HemBadRequestError`. — STEP-M4A-140 (2026-11-29):
+      `tests/integration/signatures.test.ts` (run 20261129T110808Z, hem-playground f475f49, both policy legs): P-256 / P-384 / P-521
+      64 / 96 / 132 bytes, hashed and prehashed, all verified by Web Crypto
+      and the device; secp256k1 64, Ed25519 64 (Web Crypto true), Ed448 and
+      Ed448ph 114; `det: true` twice byte-equal (also prehashed), without
+      `det` different; the `ECDH`-mode `SECP256R1` key 400
       `HemBadRequestError`.
 - [ ] (M4B) on the physical 1.3.1 device a P-256 and an Ed25519 signature
       verify with Web Crypto without conversion, and two `det: true`
