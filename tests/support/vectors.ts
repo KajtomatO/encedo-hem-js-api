@@ -16,10 +16,15 @@ export const loginVector = {
   tag: 'oPm7pWzqB9VImg5OpTllCqbQAO-xkdgoRfdzyLj09qE',
 } as const;
 
-// Passphrase-change vector (REQ-SYS-013): computed on 2026-11-03 with Web Crypto
-// alone, following Encedo Manager's steps (PBKDF2 salted with eid → X25519
-// key pair; secret = X25519(new private key, spk); userkey_hmac = HMAC-SHA256
-// keyed with the secret over the decoded nonce). spk is the login vector's.
+// Passphrase-change vector (REQ-SYS-013). The master-role proof was computed on
+// 2026-11-03 with Web Crypto alone, following Encedo Manager's steps (PBKDF2
+// salted with eid → X25519 key pair; key = X25519(new private key, spk);
+// userkey_hmac = HMAC-SHA256 keyed with it over the decoded nonce) — the 1.2.2
+// form, kept by firmware 1.3.1 for a master token. The user-role proof (key =
+// X25519(new, spk) || X25519(current, spk), 64 bytes, OAS 2247-2255, 10619-10627;
+// current = the login vector's passphrase) was computed on 2026-11-29 with
+// node:crypto alone (pbkdf2Sync, diffieHellman, createHmac), not the library.
+// spk is the login vector's.
 // supports: REQ-SYS-013
 export const passphraseChangeVector = {
   passphrase: 'new horse battery staple',
@@ -27,5 +32,8 @@ export const passphraseChangeVector = {
   spk: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=',
   nonce: 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=',
   userkey: 'P4bS1R7wLTTpsAcPEso7q+9KmoI21p0BganVBHQ05kQ=',
-  userkey_hmac: 'QvsVXp4y9N6Axp+FFN2rwf15gZFMS/zBTeT2tZW9mkA=',
+  /** Master role: keyed with X25519(new, spk), 32 bytes. */
+  userkeyHmacMaster: 'QvsVXp4y9N6Axp+FFN2rwf15gZFMS/zBTeT2tZW9mkA=',
+  /** User role: keyed with X25519(new, spk) || X25519(current, spk), 64 bytes. */
+  userkeyHmacUser: '5prgLyTOwVL/B/cb/2LeFf2Ebt5d+3Vu6ukbCiMLTCw=',
 } as const;

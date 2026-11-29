@@ -73,12 +73,23 @@ export interface OperationSpec {
    * login is attempted.
    */
   readonly freshDevice?: boolean;
+  /**
+   * The request carries a single-use value (the configuration nonce of a
+   * user-key change, OAS 2057-2058, 10630-10639): after a 401 the dead
+   * token is dropped but the request is not repeated, so the value is
+   * never sent twice.
+   */
+  readonly singleUse?: boolean;
 }
 
 /** Runs a request with a bearer token for a scope (supplied by the session engine). */
 export interface TokenProvider {
-  /** Run `send` with a token whose scope set holds every value of `scope` (a value or a set). */
-  withToken<T>(scope: string | readonly string[], options: CallOptions, send: (bearer: string) => Promise<T>): Promise<T>;
+  /**
+   * Run `send` with a token whose scope set holds every value of `scope` (a
+   * value or a set); after a 401 `send` runs once more with a new token
+   * unless `repeat` is `false`.
+   */
+  withToken<T>(scope: string | readonly string[], options: CallOptions, send: (bearer: string) => Promise<T>, repeat?: boolean): Promise<T>;
   /** Run `send` with any valid token (REQ-AUTH-030). */
   withAnyToken<T>(options: CallOptions, send: (bearer: string) => Promise<T>): Promise<T>;
   /** Drop every cached token whose set contains `value`; the next call for it obtains a new one. */
@@ -288,7 +299,7 @@ export async function invokeRaw(context: BindingContext, spec: OperationSpec, in
     const scope = checkScope(typeof spec.scope === 'string' ? fillTemplate(spec.scope, params, false) : spec.scope.map((value) => fillTemplate(value, params, false)));
     // implements: REQ-SYS-017 — bare on an uninitialised device; a cached token skips the probe.
     if (spec.freshDevice && !context.tokens.has(scope) && (await deviceUninitialised(context, spec, options))) return await send(undefined);
-    return await context.tokens.withToken(scope.length === 1 ? (scope[0] as string) : scope, options, (bearer) => send(bearer));
+    return await context.tokens.withToken(scope.length === 1 ? (scope[0] as string) : scope, options, (bearer) => send(bearer), spec.singleUse !== true);
   } catch (error) {
     throw spec.sensitive ? redact(unsupportedOn404(spec, error)) : unsupportedOn404(spec, error);
   }

@@ -65,6 +65,8 @@ export interface TokenSource {
   discard(): void;
   /** Use another derived key from now on; only a passphrase source can. */
   replace?(key: LoginKey): void;
+  /** The derived key this source logs in with, for the device identity `eid`; only a passphrase source has one. */
+  current?(eid: string): Promise<LoginKey>;
 }
 
 interface CacheEntry {
@@ -216,6 +218,23 @@ export class Session implements TokenProvider {
     this.#inflight.clear();
   }
 
+  /** Whether the credential is a passphrase-derived key the session can use as a proof (not a mobile approval, not none). */
+  get holdsKey(): boolean {
+    return !this.#loggedOut && this.#source?.current !== undefined;
+  }
+
+  /**
+   * The derived key the session logs in with, for the device identity
+   * `eid` — the current user key of a user-role session, which a user-key
+   * change must prove (OAS 2247-2255).
+   */
+  // implements: REQ-SYS-013
+  currentKey(eid: string): Promise<LoginKey> {
+    this.#ensureLoggedIn();
+    if (!this.#source?.current) return Promise.reject(new HemUnsupportedError('Only a passphrase client can change the passphrase', { operation: 'auth.changePassphrase' }));
+    return this.#source.current(eid);
+  }
+
   /** Discard the credential and every cached token. Authenticated calls fail afterwards. */
   logout(): void {
     this.#loggedOut = true;
@@ -238,16 +257,22 @@ export class Session implements TokenProvider {
   /**
    * Run `send` with a token covering `scope`. After a 401 the entry whose
    * token was sent is discarded, its whole set obtained again in one
-   * acquisition, and `send` repeated exactly once.
+   * acquisition, and `send` repeated exactly once — unless `repeat` is
+   * `false`, when the 401 is raised after the entry is discarded.
    */
   // implements: REQ-AUTH-008, REQ-AUTH-028
-  async withToken<T>(scope: Scope, options: CallOptions, send: (bearer: string) => Promise<T>): Promise<T> {
+  // implements: REQ-SYS-013 — `repeat: false` for a request with a single-use value: the dead token is dropped, nothing is sent again.
+  async withToken<T>(scope: Scope, options: CallOptions, send: (bearer: string) => Promise<T>, repeat = true): Promise<T> {
     const values = checkScope(scope);
     let entry = await this.#token(values, options);
     try {
       return await this.#send(entry, send);
     } catch (error) {
       if (!is401(error)) throw error;
+      if (!repeat) {
+        this.#drop(entry);
+        throw error;
+      }
       // Tokens die when the device reboots; the 401 is how the client finds out. The set comes back with one login.
       this.#drop(entry);
       entry = await this.#renew(entry.scopes, options);

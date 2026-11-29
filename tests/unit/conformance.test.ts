@@ -13,12 +13,13 @@ const KID = '0123456789abcdef0123456789abcdef';
 const UPPER_KID = KID.toUpperCase();
 const NEW_KID = '00112233445566778899aabbccddeeff';
 const IV16 = 'AQEBAQEBAQEBAQEBAQEBAQ==';
+// The identity key is the login challenge's (a passphrase change proves the key derived for that eid).
 const CONFIG = {
-  iat: 1, uts: 2, eid: 'AQ==', eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true,
+  iat: 1, uts: 2, eid: v.eid, eid_sign: 'Ag==', user: 'u', email: 'e', hostname: 'h', dnsd: true, trusted_ts: true,
   trusted_backend: false, allow_keysearch: true, policy: [], origin: '*', ctx: 0, ip: '192.168.7.1/24', http_option_hsts: false, http_option_dosprot_mode: 0, spk: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=', nonce: 'BA==',
 };
 const CONFIG_RESULT = {
-  createdAt: 1, updatedAt: 2, eid: Uint8Array.from([1]), eidSign: Uint8Array.from([2]), user: 'u', email: 'e', hostname: 'h', dnsd: true,
+  createdAt: 1, updatedAt: 2, eid: strictBase64ToBytes(v.eid), eidSign: Uint8Array.from([2]), user: 'u', email: 'e', hostname: 'h', dnsd: true,
   trustedTime: true, trustedBackend: false, allowKeysearch: true, policy: [], origin: '*', ctx: 0, ip: '192.168.7.1/24', hsts: false, dosProtectionMode: 0,
   spk: new Uint8Array(32).fill(1), nonce: Uint8Array.from([4]),
 };

@@ -141,3 +141,32 @@ async function signEjwt(key: LoginKey, spk: string, payload: string): Promise<st
     secret.fill(0);
   }
 }
+
+/**
+ * The `userkey_hmac` of a user-key change: HMAC-SHA256 over the decoded
+ * configuration nonce, keyed with X25519(new private key, `spk`) followed
+ * by X25519(current private key, `spk`) — 64 bytes, the proof a user-role
+ * token needs — or, without a current key (a master-role token, the
+ * recovery of a forgotten passphrase), X25519(new private key, `spk`)
+ * alone, 32 bytes (OAS 2247-2255, 10619-10627). Every shared secret and the
+ * combined key are zeroed before this returns.
+ */
+// implements: REQ-SYS-013
+export async function buildUserKeyProof(newKey: LoginKey, currentKey: LoginKey | null, spk: Uint8Array, nonce: Uint8Array): Promise<Uint8Array> {
+  const secrets: Uint8Array[] = [];
+  let key: Uint8Array | undefined;
+  try {
+    secrets.push(await x25519(newKey.privateKey, spk));
+    if (currentKey !== null) secrets.push(await x25519(currentKey.privateKey, spk));
+    key = new Uint8Array(secrets.reduce((length, secret) => length + secret.length, 0));
+    let offset = 0;
+    for (const secret of secrets) {
+      key.set(secret, offset);
+      offset += secret.length;
+    }
+    return await hmacSha256(key, nonce);
+  } finally {
+    for (const secret of secrets) secret.fill(0);
+    key?.fill(0);
+  }
+}

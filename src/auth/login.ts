@@ -128,6 +128,24 @@ export class PassphraseLogin {
     this.#derivation = Promise.resolve(key);
   }
 
+  /**
+   * The derived key for the device identity `eid`: the one logins use
+   * (derived now if no login has run yet). A user-key change proves it as
+   * the current user key (REQ-SYS-013, OAS 2247-2255).
+   */
+  // implements: REQ-SYS-013
+  async current(eid: string): Promise<LoginKey> {
+    this.#ensureUsable();
+    const key = await this.#key(eid);
+    if (key.eid !== eid) {
+      throw new HemUnauthenticatedError(
+        'auth.changePassphrase: the device identity changed (the configuration eid differs from the one the credential was derived for); create a new client with the passphrase',
+        { operation: 'auth.changePassphrase' },
+      );
+    }
+    return key;
+  }
+
   /** Forget the passphrase and the derived key. */
   discard(): void {
     this.#discarded = true;

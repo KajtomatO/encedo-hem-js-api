@@ -15,11 +15,10 @@ import type { Role, Session, SessionInfo } from '../auth/session.js';
 import { type Scope, asRequested, checkScope, describeScope, scopeClaim } from '../auth/scope.js';
 import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
 import { validateBase64, validateText } from '../codec/validate.js';
-import { HemBadRequestError, HemDeviceError, HemDeviceStateError, HemError, HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
+import { HemBadRequestError, HemDeviceError, HemDeviceStateError, HemError, HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnauthenticatedError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { AUTH_EXT_INIT, AUTH_EXT_MAC, AUTH_EXT_REQUEST, AUTH_EXT_VALIDATE, AUTH_INIT, AUTH_INIT_CHALLENGE, AUTH_USERKEY_ROTATE, redeemReply } from './auth.js';
-import { buildInitProof, deriveLoginKey } from '../auth/ejwt.js';
-import { hmacSha256, x25519 } from '../crypto/webcrypto.js';
+import { buildInitProof, buildUserKeyProof, deriveLoginKey } from '../auth/ejwt.js';
 import { type BindingContext, type OperationSpec, invoke, optional, readBase64, readBoolean, readInteger, readString } from './core.js';
 import { readKid } from './keymgmt.js';
 
@@ -273,6 +272,37 @@ function initError(operation: string, error: unknown): unknown {
   return error;
 }
 
+/**
+ * The meaning of a refused user-key change (OAS 2232-2263, 10605-10639). The
+ * class stays the status class; the body (`{"updated":false}`) is kept. No
+ * request is repeated: the nonce of the attempt is spent (or, after a 401,
+ * never re-sent), so a retry is a new call.
+ */
+// implements: REQ-SYS-013
+function userKeyError(spec: OperationSpec, error: unknown, userRole: boolean): unknown {
+  if (!(error instanceof HemError)) return error;
+  const retry = 'call again to retry: it reads a new nonce';
+  if (error instanceof HemBadRequestError && error.status === 400) {
+    const why = userRole
+      ? 'the proof did not check out (the current passphrase is not the one the device holds for the user, or the nonce expired or was already used)'
+      : 'the proof did not check out (the nonce expired or was already used)';
+    return copyError(error, {}, `${spec.name}: HTTP 400 — the device refused the user-key change: ${why}; the user key is unchanged and the nonce is spent; ${retry}`);
+  }
+  if (error instanceof HemForbiddenError && error.status === 403) {
+    return copyError(error, {}, `${spec.name}: HTTP 403 — the token may not change the user key (it needs the exact scope system:config and the user or master role; an external-authenticator token is refused)`);
+  }
+  if (error instanceof HemUnauthenticatedError && error.status === 401) {
+    return copyError(error, {}, `${spec.name}: HTTP 401 — the token was refused; the request carried a single-use nonce and is not repeated; ${retry}`);
+  }
+  if (error instanceof HemDeviceStateError && error.status === 409) {
+    return copyError(error, {}, `${spec.name}: HTTP 409 — the device is busy, or another configuration write was saved after the read; nothing was written; ${retry}`);
+  }
+  if (error instanceof HemOperationFailedError && error.status === 406) {
+    return copyError(error, {}, `${spec.name}: HTTP 406 — the device could not write the configuration; the running user key is the old one, but the next boot may restore the new one from the configuration copy (OAS 2264-2278)`);
+  }
+  return error;
+}
+
 function validate32(value: unknown, parameter: string): string {
   if (!(value instanceof Uint8Array) || value.length !== 32) {
     throw new HemValidationError(`Invalid ${parameter}: must be a Uint8Array of exactly 32 bytes`, { parameter });
@@ -498,20 +528,41 @@ export interface AuthApi {
 
   /**
    * Change the user passphrase: rotate the device's user key to the one
-   * derived from `newPassphrase`. The configuration is read for the
-   * device's identity key, session key and nonce; the new key is derived as
-   * for login (PBKDF2-HMAC-SHA256, salted with the identity key); the proof
-   * is HMAC-SHA256 over the nonce keyed with X25519(new private key, session
-   * key); `userkey`, `userkey_hmac` and `userkey_nonce` go together in one
-   * configuration write — the way Encedo Manager changes the passphrase.
-   * After success this client's credential is the new key and every cached
-   * token is dropped; the next call logs in with it. Only a passphrase
-   * client can do this; the device demands the user role.
+   * derived from `newPassphrase`. The configuration is read for this
+   * attempt — the device's identity key, session key (`spk`) and a nonce —
+   * the new key is derived as for login (PBKDF2-HMAC-SHA256, salted with
+   * the identity key), and `userkey`, `userkey_hmac` and `userkey_nonce` go
+   * together in one configuration write. The proof `userkey_hmac` is
+   * HMAC-SHA256 over the nonce, keyed by the role of the session's
+   * `system:config` token (OAS 2247-2255):
+   *
+   * - **user role** (`sub` `U`): X25519(new private key, `spk`) followed by
+   *   X25519(current private key, `spk`), 64 bytes — the current user
+   *   passphrase is proven too, with the key this client derived for its
+   *   login. Afterwards this client's credential is the new key and every
+   *   cached token is dropped; the next call logs in with it.
+   * - **master role** (`sub` `M`, a client constructed with the master
+   *   passphrase: recovery of a forgotten user passphrase):
+   *   X25519(new private key, `spk`) alone, 32 bytes. The client keeps its
+   *   master credential and its tokens.
+   *
+   * The nonce is accepted once, within 15 minutes, and is spent even by a
+   * refused proof (OAS 2057-2058, 10630-10639): the call never repeats a
+   * request — not even after a 401 — and a retry is a new call, which reads
+   * a new nonce. Neither passphrase appears in a request, an error or a log.
+   * A client in mobile login mode cannot change the passphrase; it fails
+   * before any request.
    *
    * Device calls: `GET /api/system/config`, `POST /api/system/config`.
    *
-   * @throws HemOperationFailedError (406) when the device refused the rotation (wrong role).
-   * @remarks Token scope: `system:config`. Introduced in M3.
+   * @throws HemValidationError when `newPassphrase` is not a non-empty string; nothing is sent.
+   * @throws HemUnsupportedError on a mobile-mode client, or for a token of an external authenticator; nothing is sent.
+   * @throws HemBadRequestError (400) when the device refused the proof — for the user role the current passphrase is not the device's, or the nonce expired or was used; the user key is unchanged and the nonce spent (OAS 2249-2255).
+   * @throws HemForbiddenError (403) when the token's scope or role may not change the user key: an external-authenticator token is refused (OAS 2232-2233).
+   * @throws HemUnauthenticatedError (401) when the device refused the token of the write; the request is not repeated.
+   * @throws HemDeviceStateError (409) when the device is busy or another configuration write was saved after the read; nothing was written.
+   * @throws HemOperationFailedError (406) when the device could not write its configuration.
+   * @remarks Token scope: `system:config`. Introduced in M3. Reworked in M4 for firmware 1.3.1 (the user-role proof covers the current key, the master-role recovery form, 400 for a refused proof, no repeat after a 401).
    */
   changePassphrase(newPassphrase: string, options?: CallOptions): Promise<void>;
 
@@ -793,30 +844,42 @@ export class AuthApiImpl implements AuthApi {
     };
   }
 
-  // implements: REQ-SYS-013
+  // implements: REQ-SYS-013, REQ-API-009 — neither passphrase reaches a request, an error or a log: only derived public keys and the proof go out.
   async changePassphrase(newPassphrase: string, options?: CallOptions): Promise<void> {
     const passphrase = requireText(newPassphrase, 'newPassphrase');
     const spec = AUTH_USERKEY_ROTATE;
     if (this.#mobileMode) {
-      throw new HemUnsupportedError(`${spec.name}: only a passphrase client can change the passphrase — the device demands the user role`, { operation: spec.name });
+      throw new HemUnsupportedError(`${spec.name}: only a passphrase client can change the passphrase — the device demands the user or master role`, { operation: spec.name });
     }
+    // The proof form follows the role of the token the write goes with (OAS 2247-2255): logged in first, so the role is known before the read.
+    const { role } = await this.#session.login('system:config', options);
+    if (role === undefined) throw new HemProtocolError(`${spec.name}: the system:config token names no role (sub), so the proof form cannot be chosen`, { operation: spec.name });
+    if (role.kind === 'app') {
+      throw new HemUnsupportedError(`${spec.name}: an external-authenticator token cannot change the user key (the device answers 403, OAS 2232-2233)`, { operation: spec.name });
+    }
+    const userRole = role.kind === 'user';
+    if (userRole && !this.#session.holdsKey) {
+      throw new HemUnsupportedError(`${spec.name}: a user-role change proves the current passphrase, and this client holds no passphrase-derived key`, { operation: spec.name });
+    }
+    // A fresh read for every attempt: its nonce is accepted once, within 15 minutes (OAS 2057-2058).
     const read: OperationSpec = { ...SYSTEM_CONFIG, name: spec.name, required: ['eid', 'spk', 'nonce'] };
     const config = await invoke(this.#authenticated, read, {}, options);
     const eid = readString(read, config, 'eid');
     const spk = readBase64(read, config, 'spk');
     const nonce = readString(read, config, 'nonce');
+    const nonceBytes = readBase64(read, config, 'nonce');
     if (spk.length !== 32) throw new HemProtocolError(`${spec.name}: response field "spk" is not a 32-byte key`, { operation: spec.name });
-    const key = await deriveLoginKey(passphrase, eid);
-    const secret = await x25519(key.privateKey, spk);
-    let mac: Uint8Array;
-    try {
-      mac = await hmacSha256(secret, readBase64(read, config, 'nonce'));
-    } finally {
-      secret.fill(0);
-    }
+    const [key, current] = await Promise.all([deriveLoginKey(passphrase, eid), userRole ? this.#session.currentKey(eid) : Promise.resolve(null)]);
+    const mac = await buildUserKeyProof(key, current, spk, nonceBytes);
+    // `userkey_nonce` is the read's nonce text unchanged (OAS 10630-10639).
     const body = { userkey: bytesToBase64(key.publicKey), userkey_hmac: bytesToBase64(mac), userkey_nonce: nonce };
-    await invoke(this.#authenticated, spec, { body }, options);
-    this.#session.replaceCredential(key);
+    try {
+      await invoke(this.#authenticated, spec, { body }, options);
+    } catch (error) {
+      throw userKeyError(spec, error, userRole);
+    }
+    // A master-role session keeps its own (master) credential and tokens; a user-role one continues with the new key.
+    if (userRole) this.#session.replaceCredential(key);
   }
 
   /** The device demands the user role for pairing: a mobile-mode client would only send a push that cannot succeed. */

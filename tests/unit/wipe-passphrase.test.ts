@@ -58,12 +58,12 @@ describe('auth.changePassphrase', () => {
     loginDevice().always('GET', '/api/system/config', { body: CONFIG }).on('POST', '/api/system/config', { body: { updated: true } });
 
   // verifies: REQ-SYS-013, REQ-AUTH-003
-  it('reads the configuration, then posts userkey, userkey_hmac and userkey_nonce together — the recorded vector', async () => {
+  it('reads the configuration, then posts userkey, userkey_hmac and userkey_nonce together — the recorded user-role vector', async () => {
     const fake = device();
     await expect(loggedInClient(fake).auth.changePassphrase(pc.passphrase)).resolves.toBeUndefined();
     expect(operationRequests(fake).map((r) => `${r.method} ${r.path}`)).toEqual(['GET /api/system/config', 'POST /api/system/config']);
     expect(loginScopes(fake)).toEqual(['system:config']);
-    expect(operationRequests(fake)[1]?.json()).toEqual({ userkey: pc.userkey, userkey_hmac: pc.userkey_hmac, userkey_nonce: pc.nonce });
+    expect(operationRequests(fake)[1]?.json()).toEqual({ userkey: pc.userkey, userkey_hmac: pc.userkeyHmacUser, userkey_nonce: pc.nonce });
   });
 
   // verifies: REQ-SYS-013, REQ-AUTH-011
@@ -78,7 +78,7 @@ describe('auth.changePassphrase', () => {
   });
 
   // verifies: REQ-SYS-013
-  it('maps a 406 (wrong role) to HemOperationFailedError and keeps the old credential', async () => {
+  it('maps a 406 (configuration not written) to HemOperationFailedError and keeps the old credential', async () => {
     const fake = loginDevice().always('GET', '/api/system/config', { body: CONFIG }).on('POST', '/api/system/config', { status: 406 }).always('GET', '/api/keymgmt/list', { body: KEYS });
     const client = loggedInClient(fake);
     await expect(client.auth.changePassphrase(pc.passphrase)).rejects.toThrow(HemOperationFailedError);

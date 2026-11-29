@@ -42,9 +42,16 @@ export async function sha256(data: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await subtle().digest('SHA-256', bytes(data)));
 }
 
-/** HMAC-SHA256 of `data` under the raw `key`. */
+/** HMAC-SHA256 of `data` under the raw `key`; the copy of the key handed to Web Crypto is zeroed after import. */
+// implements: REQ-SYS-013 — the proof key of a passphrase change (shared secrets) is not left in a stray copy.
 export async function hmacSha256(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
-  const hmacKey = await subtle().importKey('raw', bytes(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const raw = bytes(key);
+  let hmacKey: CryptoKey;
+  try {
+    hmacKey = await subtle().importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  } finally {
+    raw.fill(0);
+  }
   return new Uint8Array(await subtle().sign('HMAC', hmacKey, bytes(data)));
 }
 

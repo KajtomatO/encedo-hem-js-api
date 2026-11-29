@@ -135,7 +135,11 @@ export const AUTH_INIT: OperationSpec = {
   sensitive: true,
 };
 
-/** User-key rotation (M3): the three fields on the configuration write, always together (OAS 10605-10616). */
+/**
+ * User-key rotation (M3): the three fields on the configuration write,
+ * always together (OAS 10605-10639). The nonce is single use, so a 401 does
+ * not repeat the request (OAS 10630-10639).
+ */
 export const AUTH_USERKEY_ROTATE: OperationSpec = {
   name: 'auth.changePassphrase',
   group: 'system',
@@ -144,6 +148,7 @@ export const AUTH_USERKEY_ROTATE: OperationSpec = {
   scope: 'system:config',
   tlsOnly: false,
   required: ['updated'],
+  singleUse: true,
 };
 
 /** Mobile-app pairing (M3): the device demands the user role for all three. */
