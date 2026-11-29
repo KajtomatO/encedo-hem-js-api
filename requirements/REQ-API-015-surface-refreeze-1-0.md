@@ -47,18 +47,22 @@ back for the whole 1.x line. The C SDK made the same move for its 2.0.0
       `git show v0.2.1:tests/surface/public-api.txt` (STEP-M4A-010). — STEP-M4A-010 (2026-11-29):
       `cmp` equal; SHA-256 `06c0e9dd…acd6f` held by
       `tests/unit/migration-notes.node.test.ts`.
-- [x] The surface test reads the working snapshot and stays green on every
-      M4A commit; its failure message names this requirement. — STEP-M4A-010 (2026-11-29),
-      `tests/unit/surface.node.test.ts` (green from this step on).
+- [ ] The surface test reads the working snapshot and stays green on every
+      M4A commit; its failure message names this requirement. — partial,
+      STEP-M4A-010 (2026-11-29): `tests/unit/surface.node.test.ts` reads the
+      working snapshot and is green from this step on; the box closes at the
+      M4A gate (STEP-M4A-290).
 - [ ] At the RC gate the working snapshot equals the surface of the
       `1.0.0-rc.1` build; the freezing commit is recorded in the gate
       step's evidence (STEP-M4A-290).
-- [x] After the freeze, a unit test shows that a changed or removed snapshot
+- [ ] After the freeze, a unit test shows that a changed or removed snapshot
       entry fails the surface test and an added entry passes (negative test
-      recorded). — STEP-M4A-010 (2026-11-29), `tests/unit/surface.test.ts` "surface freeze switch":
+      recorded). — partial, STEP-M4A-010 (2026-11-29): the logic is tested on
+      the helper only (`tests/unit/surface.test.ts` "surface freeze switch":
       with a frozen snapshot a removal fails even after the working snapshot
-      was edited, an addition passes; the switch itself is `FROZEN_SNAPSHOT`
-      in `tests/unit/surface.node.test.ts`, required from version 1.0.0-rc.1.
+      was edited, an addition passes); the switch `FROZEN_SNAPSHOT` in
+      `tests/unit/surface.node.test.ts` stays null until 1.0.0-rc.1. The box
+      closes at STEP-M4A-290 with a negative run against the real frozen file.
 - [x] The README versioning section states the 1.x promise: the public
       surface only grows within 1.x, 1.x targets firmware 1.3.x only, and
       0.2.1 is the last release for firmware 1.2.2. — STEP-M4A-010 (2026-11-29),

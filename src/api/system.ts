@@ -413,7 +413,8 @@ export interface AttestationCertificate {
 /**
  * Largest firmware image the device accepts, in bytes: 3 145 727, one byte
  * under 3 MiB. The device refuses an image of 3 MiB or more with 413
- * (OAS 108, 3541-3552); 0.2.1 allowed exactly 3 MiB (see docs/MIGRATION-1.0.md).
+ * (OAS 108, 3541-3552); the M3 development builds allowed exactly 3 MiB
+ * (see docs/MIGRATION-1.0.md).
  */
 // implements: REQ-SYS-020
 export const MAX_FIRMWARE_BYTES = 3 * 1024 * 1024 - 1;

@@ -15,8 +15,9 @@ dependencies and uses only `fetch` and Web Crypto.
 > specification: provisioning, configuration write, pairing, attestation,
 > upgrades, power control, storage) is implemented and unit-tested there;
 > its 1.2.2 hardware verification was cancelled in favour of M4.
-> `docs/COVERAGE.md` maps every one of the 94 operations of the 1.3.1
-> contract to the call that covers it, or to the step that binds it. Device
+> `docs/COVERAGE.md` maps the 94 operations of the 1.3.1 contract: each to
+> the call that covers it or to the step that binds it, apart from the 21
+> DIAG-only ones, which are out of scope. Device
 > behaviour that the library relies on comes from the vendored API contract
 > (`ref/api/hem-api-1.3.1.yaml`), from the device-verified C client,
 > https://github.com/KajtomatO/encedo-hem-c-api, and from this library's own

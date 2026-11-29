@@ -5,7 +5,11 @@
  * @packageDocumentation
  */
 
-/** Key types that `keys.create` accepts (`KeymgmtTypeName`, OAS 11417-11420). `SHA*` types are HMAC keys. */
+/**
+ * Key types that `keys.create` accepts (from `KeymgmtTypeName`, OAS 11417-11420).
+ * `SHA2-*` and `SHA3-*` types are HMAC keys. The 1.3.1 type `SHA1` (OTP seed)
+ * is not in this list yet; it is added in 1.0.0.
+ */
 export const KEY_TYPES = Object.freeze([
   'SECP256R1',
   'SECP384R1',

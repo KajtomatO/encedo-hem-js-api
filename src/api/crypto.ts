@@ -315,7 +315,12 @@ function addPqcContext(body: Record<string, unknown>, ctx: unknown): void {
 /** AES block size; also the IV, nonce and GCM tag size the device uses. */
 export const AES_BLOCK_BYTES = 16;
 
-/** Cipher algorithms of {@link CryptoApi.encrypt} and {@link CryptoApi.decrypt}: key size and mode (`CryptoCipherAlg`, OAS 11694-11709). */
+/**
+ * Cipher algorithms of {@link CryptoApi.encrypt} and {@link CryptoApi.decrypt}:
+ * key size and mode. The CBC and GCM entries are in `CryptoCipherAlg`
+ * (OAS 11694-11709). The `AES*-ECB` entries are refused by firmware 1.3.1
+ * (400, OAS 11708-11709) and are removed in 1.0.0, see docs/MIGRATION-1.0.md.
+ */
 export const CIPHER_ALGORITHMS = Object.freeze([
   'AES128-ECB',
   'AES128-CBC',

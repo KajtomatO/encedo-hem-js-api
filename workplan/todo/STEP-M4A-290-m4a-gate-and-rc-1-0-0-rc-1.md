@@ -26,7 +26,11 @@ cancelled: null
   (REQ-BUILD-008).
 - Surface (REQ-API-015): the working snapshot equals the `1.0.0-rc.1`
   build and is frozen from here; the migration notes are re-checked
-  against this build (REQ-API-016).
+  against this build (REQ-API-016). Close the two REQ-API-015 boxes left
+  partial at STEP-M4A-010: "stays green on every M4A commit", and the
+  freeze negative test, run against the real frozen file with
+  `FROZEN_SNAPSHOT` set (edit or remove a frozen entry, see the surface
+  test fail, restore).
 - Release (REQ-BUILD-006/007, D17): `package.json` `1.0.0-rc.1`; CHANGELOG
   section `1.0.0-rc.1` (the `Unreleased` items, a link to the migration
   notes); the annotated tag message — the release page text — drafted
