@@ -1,7 +1,9 @@
-// Live: 401, 403 and 406 provoked on the device, their error classes, and the
-// raw bodies of the error responses. Findings go to the run log (prefix `[errors]`).
+// Live: 401, 403 and 404 provoked on the device (firmware 1.3.1: a missing key
+// is 404, OAS 346, 4627-4630), their error classes, the raw bodies of the error
+// responses, and the plain-HTTP refusal that never reaches the device (the 418
+// path, OAS 289-296). Findings go to the run log (prefix `[errors]`).
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { HemClient, HemForbiddenError, HemOperationFailedError, HemUnauthenticatedError, createNodeFetch } from '../../src/index.js';
+import { HemClient, HemDeviceError, HemForbiddenError, HemNotFoundError, HemTlsRequiredError, HemUnauthenticatedError, createNodeFetch } from '../../src/index.js';
 import { contextOf } from '../../src/client.js';
 import type { FetchFunction, TransportRequest } from '../../src/transport/transport.js';
 import { describeDevice, deviceClient, requireDevice } from '../support/integration-env.js';
@@ -88,12 +90,31 @@ describeDevice('error mapping on the device', () => {
   });
 
   // verifies: REQ-API-002, REQ-API-003
-  it('maps 406 to HemOperationFailedError: get and delete of a key that does not exist', async () => {
+  it('maps 404 to HemNotFoundError: get and delete of a key that does not exist', async () => {
     const missing = 'ffffffffffffffffffffffffffffffff';
     const get = await client.keys.get(missing).catch((e: unknown) => e);
     const del = await client.keys.delete(missing).catch((e: unknown) => e);
     log('missing key', { get: describeError(get), delete: describeError(del) });
-    expect(get).toBeInstanceOf(HemOperationFailedError);
-    expect(del).toBeInstanceOf(HemOperationFailedError);
+    for (const error of [get, del]) {
+      expect(error).toBeInstanceOf(HemNotFoundError);
+      expect(error).toBeInstanceOf(HemDeviceError);
+      expect((error as HemNotFoundError).code).toBe('NOT_FOUND');
+      expect((error as HemNotFoundError).status).toBe(404);
+    }
+  });
+
+  // verifies: REQ-API-002
+  it('refuses a key call on an http: client with HemTlsRequiredError before anything is sent', async () => {
+    const env = requireDevice();
+    let sent = 0;
+    const counting: FetchFunction = (input, init) => {
+      sent += 1;
+      return bodies.fetch(input, init);
+    };
+    const plain = new HemClient({ url: env.url.replace(/^https:/, 'http:'), passphrase: env.passphrase, fetch: counting, minIntervalMs: env.paceMs, clockRecovery: false });
+    const error = await plain.keys.get(kid).catch((e: unknown) => e);
+    log('key call over http:', describeError(error));
+    expect(error).toBeInstanceOf(HemTlsRequiredError);
+    expect(sent).toBe(0);
   });
 });
