@@ -130,7 +130,9 @@ const { ciphertext, iv, tag: gcmTag } = await hem.crypto.encrypt({ kid, msg, alg
 const plaintext = await hem.crypto.decrypt({ kid, msg: ciphertext, alg: 'AES256-GCM', iv, tag: gcmTag, aad });
 
 // Key exchange: ECDH, and post-quantum ML-KEM / ML-DSA.
-const secret = await hem.crypto.ecdh({ kid: myX25519Kid, peer: { pubkey: peerPublicKey } });
+const digest = await hem.crypto.ecdh({ kid: myX25519Kid, peer: { pubkey: peerPublicKey }, alg: 'SHA2-256' });
+const secret = await hem.crypto.ecdh({ kid: rawModeKid, peer: { pubkey: peerPublicKey } }); // raw: mode ECDH_RAW or the raw_ecdh_enabled policy
+const [encKey, macKey] = await hem.crypto.ecdhHkdf({ kid: myX25519Kid, peer: { pubkey: peerPublicKey }, alg: 'HKDF-SHA2-256', derivations: [{ info: encInfo }, { info: macInfo, length: 64 }] });
 const { sharedSecret, ciphertext: kemCt } = await hem.crypto.mlkemEncaps({ kid: kemKid });
 const sameSecret = await hem.crypto.mlkemDecaps({ kid: kemKid, ct: kemCt });
 const { signature: pq } = await hem.crypto.mldsaSign({ kid: dsaKid, msg });

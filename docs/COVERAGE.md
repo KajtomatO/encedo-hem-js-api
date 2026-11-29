@@ -93,7 +93,7 @@ builds are out of scope (see the end).
 | `postCryptoCipherDecrypt` | `POST /api/crypto/cipher/decrypt` | `crypto.decrypt` | M2 |  |
 | `postCryptoCipherWrap` | `POST /api/crypto/cipher/wrap` | `crypto.wrap` | M1 |  |
 | `postCryptoCipherUnwrap` | `POST /api/crypto/cipher/unwrap` | `crypto.unwrap` | M1 |  |
-| `postCryptoEcdh` | `POST /api/crypto/ecdh` | `crypto.ecdh` | M2 |  |
+| `postCryptoEcdh` | `POST /api/crypto/ecdh` | `crypto.ecdh`, `crypto.ecdhHkdf` | M2 | `crypto.ecdh` the raw secret or its digest; `crypto.ecdhHkdf` (M4) the HKDF outputs through `hkdf_args`. |
 | `postCryptoKdf` | `POST /api/crypto/kdf` | pending (STEP-M4A-170) | M4 | Key derivation output. |
 | `getCryptoRandom` | `GET /api/crypto/random` | pending (STEP-M4A-170) | M4 | Random bytes; one call with `getCryptoRandomN`. |
 | `getCryptoRandomN` | `GET /api/crypto/random/{n}` | pending (STEP-M4A-170) | M4 | Random bytes of a given length; one call with `getCryptoRandom`. |

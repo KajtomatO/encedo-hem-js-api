@@ -308,6 +308,33 @@ cancelled: null
   again: the ECB one became the ChaCha20-Poly1305 round trip (plus a
   local refusal of `AES256-ECB`), the agreed-key one is split into the
   GCM, ChaCha20-Poly1305 and wrap tests that REQ-OPS-015 names.
+- STEP-M4A-160: the HKDF call is a separate `crypto.ecdhHkdf(params):
+  Promise<Uint8Array[]>` (not an option of `crypto.ecdh`), as REQ-OPS-016
+  and the C SDK have it; it always sends `hkdf_args` (one derivation = one
+  item) and never the single `hkdf_salt` / `hkdf_ctx` / `hkdf_len`
+  fields. The derivation members are named `salt`, `info` and `length`
+  (`HkdfDerivation`, RFC 5869 names, as the C SDK's item) rather than the
+  agreed-key mode's `hkdfSalt` / `hkdfCtx`, because the info is used as it
+  is (no label) — a naming choice for the user before the surface freeze.
+- STEP-M4A-160: new exports `ECDH_HKDF_ALGORITHMS`, `EcdhHkdfAlgorithm`,
+  `MAX_ECDH_HKDF_DERIVATIONS` (8), `MIN_HKDF_OUTPUT_BYTES` (16),
+  `MAX_HKDF_OUTPUT_BYTES` (128); the salt and info caps reuse
+  `MAX_HKDF_SALT_BYTES` / `MAX_HKDF_CONTEXT_BYTES` (128). `crypto.ecdh`
+  refuses an `HKDF-*` `alg` with a message pointing to `crypto.ecdhHkdf`
+  (its type was already `HashAlgorithm`); the `encedo-` prefix is checked
+  on the info only (a salt may start with it, OAS 385-387).
+- STEP-M4A-160: the 403 of a raw `crypto.ecdh` (no `alg`) keeps
+  `HemForbiddenError` (status 403), its message extended with both remedies
+  (policy `raw_ecdh_enabled`, key mode `ECDH_RAW`) and the other reading (a
+  token without the scope); no new error class. A 403 with `alg`, and every
+  403 of `crypto.ecdhHkdf`, is left as the plain forbidden error.
+- STEP-M4A-160: the `ecdhHkdf` reply is read tolerantly as other device
+  output (either base64 alphabet), but must be an array of exactly one
+  output per derivation, each of the requested or default length, with no
+  `ecdh` beside it; else `HemProtocolError` naming only the position. The
+  raw / digest reply of `crypto.ecdh` is not length-checked (the raw length
+  depends on the curve of `kid`, which the call does not know). Both specs
+  are `sensitive`.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

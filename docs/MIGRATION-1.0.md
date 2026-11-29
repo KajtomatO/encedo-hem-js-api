@@ -620,6 +620,41 @@ a compressed P-521 point, is 67 bytes).
 
 *What to change:* nothing for a valid key.
 
+### ECDH: the raw secret needs the policy or an `ECDH_RAW` key, and comes at full length
+
+**Done (STEP-M4A-160).** Firmware 1.3.1 changes `POST /api/crypto/ecdh`
+under the unchanged signature of `crypto.ecdh`:
+
+- Without `alg` the device returns the raw secret only when it was
+  provisioned with the policy `raw_ecdh_enabled` or the key has the
+  `ECDH_RAW` flag (mode `ECDH_RAW` or `ECDH_RAW,ExDSA` at creation);
+  otherwise it answers 403 after the agreement, the secret wiped
+  (OAS 474-477, 6590-6599). `crypto.ecdh` raises `HemForbiddenError`; for
+  a request without `alg` its message names both remedies. Under 0.2.1 on
+  firmware 1.2.2 every raw request returned the secret.
+- The raw secret is no longer truncated to 32 bytes: P-384 gives 48 bytes,
+  P-521 66 and X448 56; P-256, secp256k1 and X25519 stay 32
+  (OAS 12352-12356). A digest (`alg`) is the digest of the full secret.
+- Statuses (OAS 6685-6715): a `kid` that is not an ECDH private key, a
+  stored peer without `ECDH` or of another curve, and a raw peer that is
+  not a valid point of the curve are 400 `HemBadRequestError`; an unknown
+  `kid` and every failed lookup of a stored peer are 404
+  `HemNotFoundError`; 406 `HemOperationFailedError` is left for a failed
+  computation (0.2.1 on 1.2.2: 406 for all of them).
+- A raw `peer.pubkey` over 70 bytes is refused with `HemValidationError`
+  before any request (OAS 11650-11660), as in the agreed-key modes.
+- An `alg` of the device's new `HKDF-SHA2-*` family is refused by
+  `crypto.ecdh` (`EcdhParams.alg` stays `HashAlgorithm`); the HKDF output
+  is the new `crypto.ecdhHkdf`.
+
+*What to change:* for the raw secret, create the key with mode `ECDH_RAW`
+(or provision the device with `raw_ecdh_enabled`); better, keep the secret
+on the device and take a digest (`alg`) or HKDF outputs
+(`crypto.ecdhHkdf`), which work on every key of mode `ECDH`. Code that
+assumed a 32-byte raw secret for P-384, P-521 or X448 must take the full
+length. Catch `HemBadRequestError` and `HemNotFoundError` where you caught
+`HemOperationFailedError` for a wrong or missing key.
+
 ### HMAC with a stored key: a missing key stays 406
 
 **Done (STEP-M4A-140; no change in the library).** Unlike the other crypto

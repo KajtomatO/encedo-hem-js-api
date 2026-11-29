@@ -244,6 +244,27 @@ surface is frozen again and only grows within 1.x.
   have the size of `alg` (an `AES128` / `AES192` key needs `alg`; 400
   otherwise); unwrap refuses input under 24 or over 2064 bytes before
   sending; an unknown key is 404 `HemNotFoundError`.
+- **Breaking — ECDH on firmware 1.3.1** (OAS 474-477, 6575-6737,
+  12276-12362): without `alg`, `crypto.ecdh` returns the raw secret at full
+  length (P-384 48, P-521 66, X448 56 bytes; 1.2.2 truncated it to 32), and
+  only when the device has the policy `raw_ecdh_enabled` or the key was
+  created with mode `ECDH_RAW`; otherwise the device answers 403 after the
+  agreement, raised as `HemForbiddenError` whose message names both
+  remedies. A digest (`alg`) needs neither. `crypto.ecdh` refuses an
+  `HKDF-*` `alg` and a raw `peer.pubkey` over 70 bytes before sending; a
+  key that is not an ECDH private key or a peer of another curve is 400
+  `HemBadRequestError`, an unknown key or stored peer 404
+  `HemNotFoundError`, 406 a failed computation only. ECDH errors never
+  carry the reply body.
+- **Added — `crypto.ecdhHkdf`** (OAS 385-387, 12250-12362): one ECDH, then
+  1 to `MAX_ECDH_HKDF_DERIVATIONS` (8) HKDF outputs computed on the device
+  (`ECDH_HKDF_ALGORITHMS`: `HKDF-SHA2-256` / `-384` / `-512`; each
+  `HkdfDerivation` with an optional `salt`, `info` used as it is, and
+  `length` from `MIN_HKDF_OUTPUT_BYTES` to `MAX_HKDF_OUTPUT_BYTES`, 16 to
+  128, default the hash length), sent as `hkdf_args` and returned in
+  order; the secret never leaves the device, so no policy is needed. The
+  inputs are checked before sending and the reply after (one output per
+  derivation, each of its length).
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface
