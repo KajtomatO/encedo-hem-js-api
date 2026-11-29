@@ -127,6 +127,8 @@ describe('keys.update', () => {
     expect((error as HemDeviceStateError).message).toMatch(/read-only system record \(GENERIC_DER\)/);
     expect((error as HemDeviceStateError).message).toMatch(/paired authenticator record/);
     expect((error as HemDeviceStateError).message).toMatch(/keys\.delete/);
+    expect((error as HemDeviceStateError).message).toMatch(/FLS is active/);
+    expect((error as HemDeviceStateError).message).toMatch(/key repository is not ready/);
   });
 
   // verifies: REQ-KEY-006

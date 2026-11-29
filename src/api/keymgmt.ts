@@ -520,9 +520,10 @@ export interface KeysApi {
    * certificate; they can only be deleted, OAS 4906-4909), the record is a
    * paired authenticator (`EXTAID` description) and the request carries
    * `descr` — such a record takes a new label only, and unpairing is
-   * {@link KeysApi.delete} (OAS 4911-4915) — the user part of the key
-   * storage has no room for the rewritten record, or the device is busy or
-   * not initialised (OAS 4989-4995). A 406 raises `HemOperationFailedError`
+   * {@link KeysApi.delete} (OAS 4911-4915) — the key repository is not
+   * ready, the user part of the key storage has no room for the rewritten
+   * record, FLS is active, or the device is busy or not initialised
+   * (OAS 4920, 4989-4995). A 406 raises `HemOperationFailedError`
    * and means a storage error: the old attributes are kept, except when the
    * cleanup of a leftover copy failed after the new attributes were
    * already stored (OAS 4900-4904, 4981-4988). When the record cannot be
@@ -739,7 +740,7 @@ export class KeysApiImpl implements KeysApi {
         throw copyError(
           error,
           {},
-          `${error.message}: the record is a read-only system record (GENERIC_DER), a paired authenticator record was sent a descr (unpair with keys.delete), the user part of the key storage has no room for the rewritten record, or the device is busy or not initialised`,
+          `${error.message}: the record is a read-only system record (GENERIC_DER), a paired authenticator record was sent a descr (unpair with keys.delete), the key repository is not ready, the user part of the key storage has no room for the rewritten record, FLS is active, or the device is busy or not initialised`,
         );
       }
       throw error;
