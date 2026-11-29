@@ -170,10 +170,12 @@ export type {
   HotpParams,
   KdfAlgorithm,
   KdfParams,
+  MldsaMode,
   MldsaSignature,
   MldsaSignParams,
   MldsaVerifyParams,
   MlkemDecapsParams,
+  MlkemDecapsulation,
   MlkemEncapsParams,
   MlkemEncapsulation,
   OtpCode,
@@ -187,6 +189,8 @@ export type {
   VerifyParams,
   WrapAlgorithm,
   WrapParams,
+  XwingDecapsParams,
+  XwingEncapsParams,
 } from './api/crypto.js';
 export {
   AES_BLOCK_BYTES,
@@ -207,6 +211,7 @@ export {
   MAX_OTP_PERIOD_SECONDS,
   MAX_OTP_WINDOW,
   MAX_RANDOM_BYTES,
+  MLDSA_MODES,
   MLDSA_SIGNATURE_BYTES,
   MLKEM_CIPHERTEXT_BYTES,
   MIN_HKDF_OUTPUT_BYTES,
@@ -215,4 +220,6 @@ export {
   MLKEM_SHARED_SECRET_BYTES,
   OTP_MODES,
   SIGNATURE_ALGORITHMS,
+  XWING_CIPHERTEXT_BYTES,
+  XWING_PUBLIC_KEY_BYTES,
 } from './api/crypto.js';

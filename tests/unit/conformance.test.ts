@@ -61,6 +61,18 @@ function ecdhReply(request: RecordedRequest): { body: Record<string, unknown> } 
 
 const b64Of = (data: Uint8Array): string => btoa(String.fromCharCode(...data));
 
+/** PQC replies of the right sizes (OAS 12439-12539, 12735-12745): a 32-byte secret, an ML-KEM-768 and an X-Wing ciphertext, an ML-DSA-65 signature. */
+const SS = new Uint8Array(32).fill(19);
+const MLKEM768_CT = new Uint8Array(1088).fill(20);
+const XWING_CT = new Uint8Array(1120).fill(22);
+const MLDSA65_SIGNATURE = new Uint8Array(3309).fill(21);
+
+/** `POST /api/crypto/pqc/mlkem/decaps`: the parameter set of the ciphertext's size (OAS 12486-12491). */
+function mlkemDecapsReply(request: RecordedRequest): { body: Record<string, unknown> } {
+  const size = strictBase64ToBytes((request.json() as { ct: string }).ct)?.length;
+  return { body: { alg: ({ 768: 'MLKEM512', 1088: 'MLKEM768', 1568: 'MLKEM1024' } as Record<number, string>)[size ?? 0], ss: b64Of(SS) } };
+}
+
 /** `GET /api/crypto/random[/<n>]`: `n` bytes (32 without a length) of 0x2a (OAS 6872-7005). */
 function randomReply(request: RecordedRequest): { body: Record<string, unknown> } {
   const n = request.path === '/api/crypto/random' ? 32 : Number(request.path.slice('/api/crypto/random/'.length));
@@ -127,9 +139,11 @@ function device(): FakeFetch {
     .always('GET', /^\/api\/crypto\/random/, randomReply)
     .always('POST', '/api/crypto/kdf', kdfReply)
     .always('POST', '/api/crypto/hmac/otp', otpReply)
-    .always('POST', '/api/crypto/pqc/mlkem/encaps', { body: { alg: 'MLKEM768', ss: 'Ew==', ct: 'FA==' } })
-    .always('POST', '/api/crypto/pqc/mlkem/decaps', { body: { alg: 'garbage', ss: 'Ew==' } })
-    .always('POST', '/api/crypto/pqc/mldsa/sign', { body: { alg: 'MLDSA65', sign: 'FQ==' } })
+    .always('POST', '/api/crypto/pqc/mlkem/encaps', { body: { alg: 'MLKEM768', ss: b64Of(SS), ct: b64Of(MLKEM768_CT) } })
+    .always('POST', '/api/crypto/pqc/mlkem/decaps', mlkemDecapsReply)
+    .always('POST', '/api/crypto/pqc/xwing/encaps', { body: { alg: 'X-Wing', ss: b64Of(SS), ct: b64Of(XWING_CT) } })
+    .always('POST', '/api/crypto/pqc/xwing/decaps', { body: { alg: 'X-Wing', ss: b64Of(SS) } })
+    .always('POST', '/api/crypto/pqc/mldsa/sign', { body: { alg: 'MLDSA65', sign: b64Of(MLDSA65_SIGNATURE) } })
     .always('POST', '/api/crypto/pqc/mldsa/verify', { body: { verified: true } })
     .always('GET', '/api/logger/key', { body: { key: 'AQ==', nonce: 'Ag==', nonce_signed: 'Aw==' } })
     .always('GET', /^\/api\/logger\/list/, { body: { total: 2, id: ['0000a1b2'] } })
@@ -400,19 +414,31 @@ const samples: Record<string, Sample> = {
     run: (c) => c.crypto.mlkemEncaps({ kid: UPPER_KID }),
     path: '/api/crypto/pqc/mlkem/encaps',
     body: { kid: KID },
-    result: { alg: 'MLKEM768', sharedSecret: Uint8Array.from([19]), ciphertext: Uint8Array.from([20]) },
+    result: { alg: 'MLKEM768', sharedSecret: SS, ciphertext: MLKEM768_CT },
   },
   'crypto.mlkemDecaps /api/crypto/pqc/mlkem/decaps': {
     run: (c) => c.crypto.mlkemDecaps({ kid: UPPER_KID, ct: new Uint8Array(768) }),
     path: '/api/crypto/pqc/mlkem/decaps',
     body: { kid: KID, ct: btoa(String.fromCharCode(...new Uint8Array(768))) },
-    result: Uint8Array.from([19]),
+    result: { alg: 'MLKEM512', sharedSecret: SS },
+  },
+  'crypto.xwingEncaps /api/crypto/pqc/xwing/encaps': {
+    run: (c) => c.crypto.xwingEncaps({ kid: UPPER_KID, extKid: NEW_KID.toUpperCase() }),
+    path: '/api/crypto/pqc/xwing/encaps',
+    body: { kid: KID, ext_kid: NEW_KID },
+    result: { alg: 'X-Wing', sharedSecret: SS, ciphertext: XWING_CT },
+  },
+  'crypto.xwingDecaps /api/crypto/pqc/xwing/decaps': {
+    run: (c) => c.crypto.xwingDecaps({ kid: UPPER_KID, extKid: NEW_KID.toUpperCase(), ct: XWING_CT }),
+    path: '/api/crypto/pqc/xwing/decaps',
+    body: { kid: KID, ext_kid: NEW_KID, ct: b64Of(XWING_CT) },
+    result: { alg: 'X-Wing', sharedSecret: SS },
   },
   'crypto.mldsaSign /api/crypto/pqc/mldsa/sign': {
     run: (c) => c.crypto.mldsaSign({ kid: UPPER_KID, msg: Uint8Array.from([1]) }),
     path: '/api/crypto/pqc/mldsa/sign',
     body: { kid: KID, msg: 'AQ==' },
-    result: { alg: 'MLDSA65', signature: Uint8Array.from([21]) },
+    result: { alg: 'MLDSA65', signature: MLDSA65_SIGNATURE },
   },
   'crypto.mldsaVerify /api/crypto/pqc/mldsa/verify': {
     run: (c) => c.crypto.mldsaVerify({ kid: UPPER_KID, msg: Uint8Array.from([1]), sign: Uint8Array.from([21]) }),
@@ -449,7 +475,7 @@ const samples: Record<string, Sample> = {
 };
 
 // Token scope per operation, as listed in ARCHITECTURE.md §6 ("Protocol bindings" table).
-const ARCHITECTURE_SCOPES: Record<string, string | null> = {
+const ARCHITECTURE_SCOPES: Record<string, string | readonly string[] | null> = {
   'auth.challenge': null,
   'auth.login': null,
   'auth.requestApproval': null,
@@ -502,6 +528,9 @@ const ARCHITECTURE_SCOPES: Record<string, string | null> = {
   'crypto.ecdhHkdf': `keymgmt:use:${KID}`,
   'crypto.mlkemEncaps': `keymgmt:use:${KID}`,
   'crypto.mlkemDecaps': `keymgmt:use:${KID}`,
+  // One token holding both key scopes, kid first (OAS 7197-7199, 7275-7276).
+  'crypto.xwingEncaps': [`keymgmt:use:${KID}`, `keymgmt:use:${NEW_KID}`],
+  'crypto.xwingDecaps': [`keymgmt:use:${KID}`, `keymgmt:use:${NEW_KID}`],
   'crypto.mldsaSign': `keymgmt:use:${KID}`,
   'crypto.mldsaVerify': `keymgmt:use:${KID}`,
   // Any valid token (REQ-AUTH-030): with an empty cache the session logs in for keymgmt:list.
@@ -597,7 +626,7 @@ describe('scopes', () => {
     const expected = key === 'storage.unlock /api/storage/unlock/rw' ? 'storage:disk1:rw' : ARCHITECTURE_SCOPES[spec.name];
     expect(loginScopes(fake)).toEqual([expected]);
     const request = requestOf(fake, spec.method, (samples[key] as Sample).path, spec.name);
-    expect(claimsOf((request.headers['authorization'] as string).replace('Bearer ', ''))['scope']).toBe(expected);
+    expect(claimsOf((request.headers['authorization'] as string).replace('Bearer ', ''))['scope']).toEqual(expected);
   });
 
   // verifies: REQ-AUTH-030
@@ -746,6 +775,7 @@ const OPTIONAL_FIELD_RUNS: ((client: HemClient) => Promise<unknown>)[] = [
   (c) => c.crypto.kdf({ kid: KID, alg: 'HKDF', length: 32, salt: Uint8Array.from([0xfb, 0xff]), info: Uint8Array.from([0xff, 0xfe]) }),
   (c) => c.crypto.sign({ kid: KID, msg: Uint8Array.from([1, 2]), alg: 'Ed448', ctx: Uint8Array.from([0xff, 0xfe]) }),
   (c) => c.crypto.mldsaSign({ kid: KID, msg: Uint8Array.from([1]), ctx: Uint8Array.from([3]) }),
+  (c) => c.crypto.mldsaSign({ kid: KID, msg: new Uint8Array(32).fill(0xfb), ctx: Uint8Array.from([0xff]), mode: 'HashML-DSA-SHA256' }),
   (c) => c.crypto.wrap({ kid: KID, msg: new Uint8Array(16).fill(0xff), iv: new Uint8Array(8).fill(0xfb) }),
   (c) => c.system.importTls({ emp: Uint8Array.from([1]), key: TLS_KEY, crt: Uint8Array.from([0xfb]) }),
   (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: 'c', note: 'n' }),
@@ -932,6 +962,16 @@ const LIMITS: Limit[] = [
   { name: 'ecdh peer: one form, not both', parameter: 'peer', atLimit: (c) => c.crypto.ecdh({ kid: KID, peer: { pubkey: bytes(1) } }), pastLimit: (c) => c.crypto.ecdh({ kid: KID, peer: { extKid: NEW_KID, pubkey: bytes(1) } as never }) },
   { name: 'decaps ct: 768 bytes, not 767', parameter: 'ct', atLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(768) }), pastLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(767) }) },
   { name: 'decaps ct: 1568 bytes, not 1569', parameter: 'ct', atLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(1568) }), pastLimit: (c) => c.crypto.mlkemDecaps({ kid: KID, ct: bytes(1569) }) },
+  { name: 'xwingDecaps ct: 1120 bytes, not 1119', parameter: 'ct', atLimit: (c) => c.crypto.xwingDecaps({ kid: KID, extKid: NEW_KID, ct: bytes(1120) }), pastLimit: (c) => c.crypto.xwingDecaps({ kid: KID, extKid: NEW_KID, ct: bytes(1119) }) },
+  { name: 'xwingDecaps ct: 1120 bytes, not 1121', parameter: 'ct', atLimit: (c) => c.crypto.xwingDecaps({ kid: KID, extKid: NEW_KID, ct: bytes(1120) }), pastLimit: (c) => c.crypto.xwingDecaps({ kid: KID, extKid: NEW_KID, ct: bytes(1121) }) },
+  { name: 'xwingEncaps extKid: another key, not kid', parameter: 'extKid', atLimit: (c) => c.crypto.xwingEncaps({ kid: KID, extKid: NEW_KID }), pastLimit: (c) => c.crypto.xwingEncaps({ kid: KID, extKid: UPPER_KID }) },
+  { name: 'xwingEncaps extKid: 32 hex characters, not 33', parameter: 'extKid', atLimit: (c) => c.crypto.xwingEncaps({ kid: KID, extKid: NEW_KID }), pastLimit: (c) => c.crypto.xwingEncaps({ kid: KID, extKid: `${NEW_KID}0` }) },
+  { name: 'mldsaSign HashML-DSA-SHA256 msg: 32 bytes, not 33', parameter: 'msg', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(32), mode: 'HashML-DSA-SHA256' }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(33), mode: 'HashML-DSA-SHA256' }) },
+  { name: 'mldsaSign HashML-DSA-SHA384 msg: 48 bytes, not 47', parameter: 'msg', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(48), mode: 'HashML-DSA-SHA384' }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(47), mode: 'HashML-DSA-SHA384' }) },
+  { name: 'mldsaSign HashML-DSA-SHA512 msg: 64 bytes, not 65', parameter: 'msg', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(64), mode: 'HashML-DSA-SHA512' }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(65), mode: 'HashML-DSA-SHA512' }) },
+  { name: 'mldsaSign ML-DSA-mu msg: 64 bytes, not 63', parameter: 'msg', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(64), mode: 'ML-DSA-mu' }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(63), mode: 'ML-DSA-mu' }) },
+  { name: 'mldsaSign ML-DSA-mu: no ctx', parameter: 'ctx', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(64), mode: 'ML-DSA-mu' }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(64), mode: 'ML-DSA-mu', ctx: bytes(1) }) },
+  { name: 'mldsaVerify mode: one of the five', parameter: 'mode', atLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(64), sign: bytes(1), mode: 'ML-DSA-mu' }), pastLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(64), sign: bytes(1), mode: 'ML-DSA-MU' as never }) },
   { name: 'mldsaSign ctx: 255 bytes, not 256', parameter: 'ctx', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(1), ctx: bytes(255) }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(1), ctx: bytes(256) }) },
   { name: 'mldsaSign ctx: 1 byte, not 0', parameter: 'ctx', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(1), ctx: bytes(1) }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(1), ctx: bytes(0) }) },
   { name: 'mldsaVerify ctx: 1 byte, not 0', parameter: 'ctx', atLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(1), sign: bytes(1), ctx: bytes(1) }), pastLimit: (c) => c.crypto.mldsaVerify({ kid: KID, msg: bytes(1), sign: bytes(1), ctx: bytes(0) }) },
@@ -1021,6 +1061,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'authreply', 'body', 'code', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'counter', 'crt', 'ct', 'ctx', 'derivations', 'derivations[0].info', 'derivations[0].length', 'derivations[0].salt', 'descr', 'dosProtectionMode', 'email', 'epk', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'info', 'iv', 'key', 'kid', 'label', 'length', 'limit', 'mac', 'masterPassphrase', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'period', 'pid', 'pubkey', 'reply', 'salt', 'scope', 'settings', 'sign', 'slot', 'tag', 'time', 'user', 'userPassphrase', 'window', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'authreply', 'body', 'code', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'counter', 'crt', 'ct', 'ctx', 'derivations', 'derivations[0].info', 'derivations[0].length', 'derivations[0].salt', 'descr', 'dosProtectionMode', 'email', 'epk', 'extKid', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'info', 'iv', 'key', 'kid', 'label', 'length', 'limit', 'mac', 'masterPassphrase', 'mode', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'period', 'pid', 'pubkey', 'reply', 'salt', 'scope', 'settings', 'sign', 'slot', 'tag', 'time', 'user', 'userPassphrase', 'window', 'wipeout']);
   });
 });

@@ -4,15 +4,17 @@
  * ECDH, the ECDH-agreed key mode of the symmetric operations, ML-KEM
  * encapsulation and decapsulation, ML-DSA sign and verify (M2);
  * ChaCha20-Poly1305, the HKDF-SHA512 agreed-key derivation, ECDH
- * followed by HKDF on the device, random bytes, KDF output and HOTP / TOTP
- * codes, of firmware 1.3.1 (M4). Every operation needs an `https:` device
- * URL and, except random bytes (any valid token, none on a device that is
- * not initialised), uses the exact per-key scope `keymgmt:use:<kid>`.
+ * followed by HKDF on the device, random bytes, KDF output, HOTP / TOTP
+ * codes, the ML-DSA modes and X-Wing encapsulation and decapsulation, of
+ * firmware 1.3.1 (M4). Every operation needs an `https:` device URL and,
+ * except random bytes (any valid token, none on a device that is not
+ * initialised), uses the exact per-key scope `keymgmt:use:<kid>`; X-Wing
+ * needs the scopes of both its keys in one token.
  *
  * @packageDocumentation
  */
 import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
-import { MAX_CIPHERTEXT_BYTES, validateKid, validateMessage, validateOptionalBytes } from '../codec/validate.js';
+import { MAX_CIPHERTEXT_BYTES, MAX_JSON_BODY_BYTES, validateKid, validateMessage, validateOptionalBytes } from '../codec/validate.js';
 import { HemDeviceStateError, HemForbiddenError, HemProtocolError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { ANY_TOKEN, type BindingContext, type OperationSpec, type ResponseObject, invoke, readBase64, readInteger, readString } from './core.js';
@@ -138,6 +140,8 @@ export const CRYPTO_MLKEM_ENCAPS: OperationSpec = {
   scope: 'keymgmt:use:{kid}',
   tlsOnly: true,
   required: ['alg', 'ss', 'ct'],
+  // The reply carries the shared secret (REQ-API-009): errors never carry the body.
+  sensitive: true,
 };
 
 export const CRYPTO_MLKEM_DECAPS: OperationSpec = {
@@ -147,8 +151,41 @@ export const CRYPTO_MLKEM_DECAPS: OperationSpec = {
   path: '/api/crypto/pqc/mlkem/decaps',
   scope: 'keymgmt:use:{kid}',
   tlsOnly: true,
-  // `alg` is documented as required but holds an unrelated string on firmware 1.2.2 (quirk 2); it is neither required nor read.
-  required: ['ss'],
+  // `alg` is required and names the key's parameter set on firmware 1.3.1 (OAS 12486-12491; 1.2.2 quirk 2 fixed).
+  required: ['alg', 'ss'],
+  // The reply is the shared secret (REQ-API-009): errors never carry the body.
+  sensitive: true,
+};
+
+/**
+ * `POST /api/crypto/pqc/xwing/encaps`: one token holding both key scopes,
+ * `kid` first (OAS 7197-7199, 265-268).
+ */
+// implements: REQ-OPS-021, REQ-AUTH-005
+export const CRYPTO_XWING_ENCAPS: OperationSpec = {
+  name: 'crypto.xwingEncaps',
+  group: 'crypto',
+  method: 'POST',
+  path: '/api/crypto/pqc/xwing/encaps',
+  scope: ['keymgmt:use:{kid}', 'keymgmt:use:{ext_kid}'],
+  tlsOnly: true,
+  required: ['alg', 'ss', 'ct'],
+  // The reply carries the shared secret (REQ-API-009): errors never carry the body.
+  sensitive: true,
+};
+
+/** `POST /api/crypto/pqc/xwing/decaps`: the scopes of {@link CRYPTO_XWING_ENCAPS} (OAS 7275-7276). */
+// implements: REQ-OPS-022, REQ-AUTH-005
+export const CRYPTO_XWING_DECAPS: OperationSpec = {
+  name: 'crypto.xwingDecaps',
+  group: 'crypto',
+  method: 'POST',
+  path: '/api/crypto/pqc/xwing/decaps',
+  scope: ['keymgmt:use:{kid}', 'keymgmt:use:{ext_kid}'],
+  tlsOnly: true,
+  required: ['alg', 'ss'],
+  // The reply is the shared secret (REQ-API-009): errors never carry the body.
+  sensitive: true,
 };
 
 export const CRYPTO_MLDSA_SIGN: OperationSpec = {
@@ -243,6 +280,8 @@ export const CRYPTO_OPERATIONS: readonly OperationSpec[] = [
   CRYPTO_OTP_VERIFY,
   CRYPTO_MLKEM_ENCAPS,
   CRYPTO_MLKEM_DECAPS,
+  CRYPTO_XWING_ENCAPS,
+  CRYPTO_XWING_DECAPS,
   CRYPTO_MLDSA_SIGN,
   CRYPTO_MLDSA_VERIFY,
   CRYPTO_ECDH,
@@ -718,30 +757,102 @@ function checkOtpStep(spec: OperationSpec, step: number, expected: OtpExpectatio
 export const MLKEM_CIPHERTEXT_BYTES = Object.freeze({ MLKEM512: 768, MLKEM768: 1088, MLKEM1024: 1568 } as const);
 /** ML-DSA signature sizes in bytes, by parameter set (FIPS 204; OAS 12742-12745). */
 export const MLDSA_SIGNATURE_BYTES = Object.freeze({ MLDSA44: 2420, MLDSA65: 3309, MLDSA87: 4627 } as const);
-/** The shared secret of ML-KEM, in bytes. */
+/** The shared secret of ML-KEM and of X-Wing, in bytes (OAS 12439-12444). */
 export const MLKEM_SHARED_SECRET_BYTES = 32;
+/** The X-Wing ciphertext `ct_M || ct_X`, in bytes: 1088 + 32 (OAS 7180-7182, 12504-12515). */
+export const XWING_CIPHERTEXT_BYTES = 1120;
+/**
+ * The X-Wing public key `pk_M || pk_X`, in bytes: the 1184-byte ML-KEM-768
+ * public key followed by the 32-byte X25519 public key, assembled by the
+ * caller from `keys.get` of the two keys (OAS 7176-7178).
+ */
+export const XWING_PUBLIC_KEY_BYTES = 1216;
+
+/**
+ * Modes of {@link CryptoApi.mldsaSign} and {@link CryptoApi.mldsaVerify}
+ * (OAS 7600-7610, 12703-12711): `ML-DSA`, pure ML-DSA (the default; `msg`
+ * is the message, 1 to 2048 bytes); `HashML-DSA-SHA256`, `-SHA384` and
+ * `-SHA512`, HashML-DSA (FIPS 204 §5.4; `msg` is the caller's digest of
+ * exactly 32, 48 or 64 bytes, and the signature verifies only in the same
+ * mode); `ML-DSA-mu`, external mu (`msg` is the caller's
+ * mu = SHAKE256(SHAKE256(pk, 64) || 0x00 || len(ctx) || ctx || message, 64),
+ * exactly 64 bytes, and no `ctx`; the result is an ordinary pure ML-DSA
+ * signature of the message, the way to sign a message longer than 2048
+ * bytes).
+ */
+export const MLDSA_MODES = Object.freeze(['ML-DSA', 'HashML-DSA-SHA256', 'HashML-DSA-SHA384', 'HashML-DSA-SHA512', 'ML-DSA-mu'] as const);
+
+/** An ML-DSA mode. */
+export type MldsaMode = (typeof MLDSA_MODES)[number];
+
+/** The exact `msg` length of a mode; the pure mode takes 1..2048 bytes (OAS 12703-12711). */
+const MLDSA_MODE_MESSAGE_BYTES: Readonly<Record<MldsaMode, number | undefined>> = {
+  'ML-DSA': undefined,
+  'HashML-DSA-SHA256': 32,
+  'HashML-DSA-SHA384': 48,
+  'HashML-DSA-SHA512': 64,
+  'ML-DSA-mu': 64,
+};
 
 /** Parameters of {@link CryptoApi.mlkemEncaps}. */
 export interface MlkemEncapsParams {
-  /** Stored ML-KEM key (device-generated). */
+  /** Stored ML-KEM key with a public part: a key pair, an imported public key, or a key of mode `HPKE`. */
   kid: string;
 }
 
-/** Result of {@link CryptoApi.mlkemEncaps}. */
+/** Result of {@link CryptoApi.mlkemEncaps} and {@link CryptoApi.xwingEncaps}. */
 export interface MlkemEncapsulation {
-  /** Parameter-set name as the device reports it: `MLKEM512`, `MLKEM768` or `MLKEM1024`. */
+  /**
+   * Parameter-set name as the device reports it: `MLKEM512`, `MLKEM768` or
+   * `MLKEM1024` from {@link CryptoApi.mlkemEncaps}; `X-Wing` from
+   * {@link CryptoApi.xwingEncaps}.
+   */
   readonly alg: string;
   /** The 32-byte shared secret. */
   readonly sharedSecret: Uint8Array;
-  /** The ciphertext to hand to the key's holder: 768, 1088 or 1568 bytes. */
+  /** The ciphertext to hand to the key's holder: 768, 1088 or 1568 bytes for ML-KEM, 1120 for X-Wing. */
   readonly ciphertext: Uint8Array;
 }
 
 /** Parameters of {@link CryptoApi.mlkemDecaps}. */
 export interface MlkemDecapsParams {
-  /** Stored ML-KEM private key. */
+  /** Stored ML-KEM private key, made in the device, not of mode `HPKE`. */
   kid: string;
-  /** Ciphertext from encapsulation; exactly 768, 1088 or 1568 bytes. */
+  /** Ciphertext from encapsulation; exactly the size of the key's parameter set: 768, 1088 or 1568 bytes. */
+  ct: Uint8Array;
+}
+
+/** Result of {@link CryptoApi.mlkemDecaps} and {@link CryptoApi.xwingDecaps}. */
+export interface MlkemDecapsulation {
+  /**
+   * Parameter-set name as the device reports it: `MLKEM512`, `MLKEM768` or
+   * `MLKEM1024` (the set of the ciphertext's size) from
+   * {@link CryptoApi.mlkemDecaps}; `X-Wing` from {@link CryptoApi.xwingDecaps}.
+   */
+  readonly alg: string;
+  /** The 32-byte shared secret. */
+  readonly sharedSecret: Uint8Array;
+}
+
+/** Parameters of {@link CryptoApi.xwingEncaps}. */
+export interface XwingEncapsParams {
+  /** Stored `MLKEM768` key with a public part (created or imported). */
+  kid: string;
+  /**
+   * Stored `CURVE25519` key with the `ECDH` flag (created, derived or
+   * imported; mode `ECDH` or `ECDH_RAW`), sent as `ext_kid`; it must differ
+   * from `kid`.
+   */
+  extKid: string;
+}
+
+/** Parameters of {@link CryptoApi.xwingDecaps}. */
+export interface XwingDecapsParams {
+  /** Stored `MLKEM768` private key, made in the device, not of mode `HPKE`. */
+  kid: string;
+  /** Stored `CURVE25519` private key with the `ECDH` flag, sent as `ext_kid`; it must differ from `kid`. */
+  extKid: string;
+  /** The X-Wing ciphertext `ct_M || ct_X`, exactly 1120 bytes ({@link XWING_CIPHERTEXT_BYTES}). */
   ct: Uint8Array;
 }
 
@@ -749,32 +860,104 @@ export interface MlkemDecapsParams {
 export interface MldsaSignParams {
   /** Stored ML-DSA private key. */
   kid: string;
-  /** Message, 1 to 2048 bytes. */
+  /**
+   * The input of the mode: the message, 1 to 2048 bytes (`ML-DSA`); the
+   * message's digest, exactly 32, 48 or 64 bytes (`HashML-DSA-SHA256`,
+   * `-SHA384`, `-SHA512`); or mu, exactly 64 bytes (`ML-DSA-mu`).
+   */
   msg: Uint8Array;
-  /** Context, 1 to 255 bytes; the same context must be given at verification. Omit for none; an empty value is refused. */
+  /**
+   * Context, 1 to 255 bytes; the same context must be given at
+   * verification. Not allowed with `ML-DSA-mu` (it is inside mu). Omit for
+   * none; an empty value is refused.
+   */
   ctx?: Uint8Array | undefined;
+  /** One of {@link MLDSA_MODES}; sent only when given. Omitted, the device signs pure ML-DSA. */
+  mode?: MldsaMode | undefined;
 }
 
 /** Result of {@link CryptoApi.mldsaSign}. */
 export interface MldsaSignature {
   /** Parameter-set name as the device reports it: `MLDSA44`, `MLDSA65` or `MLDSA87`. */
   readonly alg: string;
-  /** The signature: 2420, 3309 or 4627 bytes. */
+  /** The signature: 2420, 3309 or 4627 bytes, the size of `alg`. */
   readonly signature: Uint8Array;
 }
 
 /** Parameters of {@link CryptoApi.mldsaVerify}. */
 export interface MldsaVerifyParams extends MldsaSignParams {
-  /** The signature to check, at most 4627 bytes. */
+  /** The signature to check, 1 to 4627 bytes. */
   sign: Uint8Array;
 }
 
 const MLKEM_CIPHERTEXT_SIZES: readonly number[] = Object.values(MLKEM_CIPHERTEXT_BYTES);
+/** The X-Wing parameter-set name of the replies (OAS 12504-12539). */
+const XWING_ALG = 'X-Wing';
 
-// implements: REQ-API-019 — a present but empty ML-DSA context is 400 (OAS 12726-12732).
-function addPqcContext(body: Record<string, unknown>, ctx: unknown): void {
-  const bytes = validateOptionalBytes(ctx, 'ctx', MAX_CONTEXT_BYTES);
-  if (bytes !== undefined) body['ctx'] = bytesToBase64(bytes);
+/** A field of a KEM or signature reply as bytes of exactly `length`; the error names neither the value nor its text. */
+function readExactBytes(spec: OperationSpec, r: ResponseObject, field: string, length: number): Uint8Array {
+  const fail = (what: string): HemProtocolError => new HemProtocolError(`${spec.name}: response field "${field}" ${what}`, { operation: spec.name });
+  const value = r[field];
+  let bytes: Uint8Array | undefined;
+  try {
+    bytes = typeof value === 'string' ? base64ToBytes(value) : undefined;
+  } catch {
+    bytes = undefined;
+  }
+  if (bytes === undefined) throw fail('is not a base64 string');
+  if (bytes.length !== length) throw fail(`is ${bytes.length} bytes, not ${length}`);
+  return bytes;
+}
+
+/** The reply's `alg`, which must be one of `names`; the error lists the names, not the value. */
+function readAlg<T extends string>(spec: OperationSpec, r: ResponseObject, names: readonly T[]): T {
+  const alg = r['alg'];
+  if (typeof alg !== 'string' || !(names as readonly string[]).includes(alg)) {
+    throw new HemProtocolError(`${spec.name}: response field "alg" is not ${names.join(', ')}`, { operation: spec.name });
+  }
+  return alg as T;
+}
+
+/** The parameter-set name of an ML-KEM ciphertext size. */
+function mlkemSetOf(ctLength: number): keyof typeof MLKEM_CIPHERTEXT_BYTES {
+  return (Object.keys(MLKEM_CIPHERTEXT_BYTES) as (keyof typeof MLKEM_CIPHERTEXT_BYTES)[]).find((name) => MLKEM_CIPHERTEXT_BYTES[name] === ctLength) as keyof typeof MLKEM_CIPHERTEXT_BYTES;
+}
+
+/** The two key ids of an X-Wing call: both 32 hex characters, and not the same key (a duplicate scope value is refused, OAS 264-268). */
+// implements: REQ-OPS-021, REQ-OPS-022
+function xwingKids(params: XwingEncapsParams | undefined): { kid: string; extKid: string } {
+  const kid = validateKid(params?.kid);
+  const extKid = validateKid(params?.extKid, 'extKid');
+  if (extKid === kid) throw new HemValidationError('Invalid extKid: must be another key than kid (an X-Wing pair is an ML-KEM-768 key and an X25519 key)', { parameter: 'extKid' });
+  return { kid, extKid };
+}
+
+/**
+ * The ML-DSA request fields of the mode: `msg` checked against the mode,
+ * `ctx` 1..255 bytes and not with `ML-DSA-mu`, `mode` only when given
+ * (OAS 7600-7612, 12703-12732).
+ */
+// implements: REQ-OPS-013, REQ-OPS-014, REQ-API-019
+function mldsaBody(params: MldsaSignParams): { kid: string; body: Record<string, unknown> } {
+  const kid = validateKid(params?.kid);
+  const mode = params.mode;
+  if (mode !== undefined && !(MLDSA_MODES as readonly string[]).includes(mode as string)) {
+    throw new HemValidationError(`Invalid mode: must be one of ${MLDSA_MODES.join(', ')}`, { parameter: 'mode' });
+  }
+  const exact = mode === undefined ? undefined : MLDSA_MODE_MESSAGE_BYTES[mode];
+  const msg = validateMessage(params.msg);
+  if (exact !== undefined && msg.length !== exact) {
+    throw new HemValidationError(`Invalid msg: mode ${mode as string} takes exactly ${exact} bytes (${mode === 'ML-DSA-mu' ? 'mu' : 'the digest'})`, { parameter: 'msg' });
+  }
+  const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg) };
+  // implements: REQ-API-019 — a present but empty ML-DSA context is 400 (OAS 12726-12732).
+  const ctx = validateOptionalBytes(params.ctx, 'ctx', MAX_CONTEXT_BYTES);
+  if (ctx !== undefined) {
+    if (mode === 'ML-DSA-mu') throw new HemValidationError('Invalid ctx: not allowed with mode ML-DSA-mu, where the context is inside mu', { parameter: 'ctx' });
+    body['ctx'] = bytesToBase64(ctx);
+  }
+  if (mode !== undefined) body['mode'] = mode;
+  return { kid, body };
 }
 
 /** AES block size, in bytes: the CBC IV and the CBC ciphertext granularity; also the tag size of GCM and ChaCha20-Poly1305. */
@@ -1552,11 +1735,23 @@ export interface CryptoApi {
   otpVerify(params: OtpVerifyParams, options?: CallOptions): Promise<OtpVerification>;
 
   /**
-   * ML-KEM encapsulation against a stored ML-KEM key: returns a fresh
+   * ML-KEM encapsulation (FIPS 203) to a stored ML-KEM key: returns a fresh
    * 32-byte shared secret and the ciphertext (768, 1088 or 1568 bytes for
    * ML-KEM-512, -768 and -1024) that lets the key's holder recover it with
-   * {@link CryptoApi.mlkemDecaps}. A missing key or a key that is not an
-   * ML-KEM key raises `HemOperationFailedError` (406).
+   * {@link CryptoApi.mlkemDecaps}. Any ML-KEM key with a public part is
+   * accepted: a key pair made by `keys.create`, a public key stored by
+   * `keys.import` (encapsulating to someone else's key), and a key of mode
+   * `HPKE` (OAS 7021-7025).
+   *
+   * The reply is checked before it is returned: a parameter-set name other
+   * than `MLKEM512`, `MLKEM768` or `MLKEM1024`, a secret that is not 32
+   * bytes or a ciphertext of the wrong size for the name raises
+   * `HemProtocolError`, which never carries the secret. A key that is not
+   * an ML-KEM key with a public part raises `HemBadRequestError` (400), an
+   * unknown key `HemNotFoundError` (404), a failure of the encapsulation
+   * itself `HemOperationFailedError` (406), and a busy or uninitialised
+   * device or a key repository that is not ready `HemDeviceStateError`
+   * (409) (OAS 7069-7082).
    *
    * Device call: `POST /api/crypto/pqc/mlkem/encaps`. HTTPS only.
    *
@@ -1565,25 +1760,112 @@ export interface CryptoApi {
   mlkemEncaps(params: MlkemEncapsParams, options?: CallOptions): Promise<MlkemEncapsulation>;
 
   /**
-   * ML-KEM decapsulation: the 32-byte shared secret for a ciphertext and a
-   * stored ML-KEM private key. The ciphertext must be exactly the size of
-   * the key's parameter set. The device's reply also carries an `alg`
-   * field, which on firmware 1.2.2 holds an unrelated internal string; it
-   * is not exposed. A missing key, a key of another type or a size mismatch
-   * raises `HemOperationFailedError` (406).
+   * ML-KEM decapsulation: the parameter-set name and the 32-byte shared
+   * secret for a ciphertext and a stored ML-KEM private key. Changed in
+   * 1.0.0: 0.2.1 returned the bare secret (see docs/MIGRATION-1.0.md).
+   *
+   * The key must be an ML-KEM private key made in the device; an imported
+   * public key, a key of another family and a key of mode `HPKE` (whose
+   * secret is reserved to HPKE open) raise `HemBadRequestError` (400). The
+   * ciphertext must be exactly the size of the key's parameter set: a length
+   * that is none of 768, 1088 or 1568 bytes is refused before sending, and a
+   * valid length that is not the key's raises `HemBadRequestError` (400)
+   * (OAS 7103-7111, 7145-7151). **Implicit rejection** (FIPS 203): a
+   * correctly sized but tampered or wrong ciphertext still succeeds, with
+   * an unrelated pseudorandom secret, so authenticate what you derive from
+   * the secret (OAS 7108-7111). An unknown key raises `HemNotFoundError`
+   * (404), a failure of the decapsulation call `HemOperationFailedError`
+   * (406), a busy device or a repository that is not ready
+   * `HemDeviceStateError` (409).
+   *
+   * The reply's `alg` must name the parameter set of the ciphertext's size
+   * and the secret must be 32 bytes; otherwise `HemProtocolError`, which
+   * never carries the secret.
    *
    * Device call: `POST /api/crypto/pqc/mlkem/decaps`. HTTPS only.
    *
    * @remarks Token scope: `keymgmt:use:<kid>`. Introduced in M2.
    */
-  mlkemDecaps(params: MlkemDecapsParams, options?: CallOptions): Promise<Uint8Array>;
+  mlkemDecaps(params: MlkemDecapsParams, options?: CallOptions): Promise<MlkemDecapsulation>;
 
   /**
-   * ML-DSA signature (FIPS 204) of a message with a stored ML-DSA private
-   * key: 2420, 3309 or 4627 bytes for ML-DSA-44, -65 and -87. An optional
-   * context of up to 255 bytes selects the context variant; verification
-   * must present the same context. A missing key or a key that is not an
-   * ML-DSA key raises `HemOperationFailedError` (406).
+   * X-Wing encapsulation (draft-connolly-cfrg-xwing-kem: ML-KEM-768
+   * combined with X25519) to two stored keys: `kid`, an `MLKEM768` key with
+   * a public part, and `extKid`, a `CURVE25519` key with the `ECDH` flag
+   * (modes `ECDH` and `ECDH_RAW`); both may be public-only, to encapsulate
+   * to someone else's X-Wing key (OAS 7190-7195). Returns `alg` `X-Wing`,
+   * a 32-byte shared secret and the 1120-byte ciphertext `ct_M || ct_X`
+   * that {@link CryptoApi.xwingDecaps} turns back into the secret. The
+   * X-Wing public key is `pk_M || pk_X` ({@link XWING_PUBLIC_KEY_BYTES},
+   * 1216 bytes), which you assemble from `keys.get` of the two keys
+   * (OAS 7176-7178).
+   *
+   * The call obtains one token holding both scopes (one login, or one
+   * approval in mobile mode). Equal key ids are refused before sending: a
+   * token request may not repeat a scope value (OAS 264-268). A reply whose
+   * `alg` is not `X-Wing`, whose secret is not 32 bytes or whose ciphertext
+   * is not 1120 bytes raises `HemProtocolError`, which never carries the
+   * secret. Another ML-KEM size, an `ED25519` key or an X25519 key of mode
+   * `HPKE` raises `HemBadRequestError` (400), a token without both scopes or
+   * of role `M` `HemForbiddenError` (403), either key unknown
+   * `HemNotFoundError` (404), a failure of ML-KEM, X25519 or the combiner
+   * `HemOperationFailedError` (406), a device state `HemDeviceStateError`
+   * (409) (OAS 7232-7245).
+   *
+   * Device call: `POST /api/crypto/pqc/xwing/encaps`. HTTPS only.
+   *
+   * @remarks Token scope: `keymgmt:use:<kid>` and `keymgmt:use:<ext_kid>` (one token holding both). Introduced in M4.
+   */
+  xwingEncaps(params: XwingEncapsParams, options?: CallOptions): Promise<MlkemEncapsulation>;
+
+  /**
+   * X-Wing decapsulation: `alg` `X-Wing` and the 32-byte shared secret for
+   * a 1120-byte ciphertext, with `kid` an `MLKEM768` private key made in
+   * the device and `extKid` a `CURVE25519` private key with the `ECDH` flag
+   * (OAS 7267-7270). Public-only keys, other types and keys of mode `HPKE`
+   * raise `HemBadRequestError` (400). A ciphertext that is not exactly 1120
+   * bytes, or equal key ids, are refused before sending. As with ML-KEM, a
+   * correctly sized but changed `ct_M` succeeds with an unrelated secret
+   * (implicit rejection, OAS 7272-7273), while an X25519 part that is a
+   * low-order point raises `HemOperationFailedError` (406, OAS 7319-7320).
+   * Either key unknown raises `HemNotFoundError` (404), a token without
+   * both scopes or of role `M` `HemForbiddenError` (403), a device state
+   * `HemDeviceStateError` (409). A reply whose `alg` is not `X-Wing` or
+   * whose secret is not 32 bytes raises `HemProtocolError`, which never
+   * carries the secret.
+   *
+   * Device call: `POST /api/crypto/pqc/xwing/decaps`. HTTPS only.
+   *
+   * @remarks Token scope: `keymgmt:use:<kid>` and `keymgmt:use:<ext_kid>` (one token holding both). Introduced in M4.
+   */
+  xwingDecaps(params: XwingDecapsParams, options?: CallOptions): Promise<MlkemDecapsulation>;
+
+  /**
+   * ML-DSA signature (FIPS 204, hedged: fresh device randomness each time)
+   * with a stored ML-DSA private key made in the device: 2420, 3309 or 4627
+   * bytes for ML-DSA-44, -65 and -87. `mode` selects pure ML-DSA (the
+   * default), HashML-DSA over the caller's SHA-256, -384 or -512 digest, or
+   * external mu for messages longer than 2048 bytes ({@link MLDSA_MODES});
+   * it is sent only when given. An unknown mode, a `msg` that does not fit
+   * the mode and a context with `ML-DSA-mu` are refused before sending. An
+   * optional context of 1 to 255 bytes must be presented again at
+   * verification.
+   *
+   * **The ML-DSA lock.** The device runs one ML-DSA operation at a time and
+   * waits up to 30 s for that lock (OAS 7616-7623): not obtained at the
+   * signing step, the call raises `HemDeviceStateError` (409); not
+   * obtained while a seed-format key is regenerated, `HemNotFoundError`
+   * (404). The 30 s wait equals the default request timeout, so under
+   * concurrent ML-DSA use a waiting call may time out (`HemTimeoutError`)
+   * before the device answers: pass a longer `timeoutMs` in `options`, at
+   * least 65 s.
+   *
+   * A field, mode or key error (a public-key-only record, another family)
+   * raises `HemBadRequestError` (400), an unknown key `HemNotFoundError`
+   * (404), a signing failure `HemOperationFailedError` (406), a busy device
+   * or the lock `HemDeviceStateError` (409) (OAS 7673-7694). A reply whose
+   * `alg` is not `MLDSA44`, `MLDSA65` or `MLDSA87`, or whose signature is
+   * not the size of `alg`, raises `HemProtocolError`.
    *
    * Device call: `POST /api/crypto/pqc/mldsa/sign`. HTTPS only.
    *
@@ -1592,12 +1874,17 @@ export interface CryptoApi {
   mldsaSign(params: MldsaSignParams, options?: CallOptions): Promise<MldsaSignature>;
 
   /**
-   * Check an ML-DSA signature with a stored ML-DSA key, on the device. The
-   * result is the device's verdict, read fail-closed: `true` only for a 200
-   * reply with `"verified": true`, `false` for `"verified": false`; any
-   * other reply raises — a 200 without a boolean `verified` is
-   * `HemProtocolError`, and every error status raises its class, never
-   * `false` (OAS 7722-7728).
+   * Check an ML-DSA signature with a stored ML-DSA key, on the device. Any
+   * ML-DSA key with a public part verifies, a public key stored by
+   * `keys.import` included (signatures made elsewhere, OAS 7715-7717).
+   * `mode`, `msg` and `ctx` follow {@link CryptoApi.mldsaSign} and must be
+   * those of the signing: a HashML-DSA signature verifies only in its mode,
+   * and an `ML-DSA-mu` signature verifies as a pure signature of the
+   * message or in `ML-DSA-mu` from mu. The result is the device's verdict,
+   * read fail-closed: `true` only for a 200 reply with `"verified": true`,
+   * `false` for `"verified": false`; any other reply raises — a 200 without
+   * a boolean `verified` is `HemProtocolError`, and every error status
+   * raises its class, never `false` (OAS 7722-7728).
    *
    * `false` does not always mean a bad signature: the device also answers
    * it for a signature that is not the size of the key's parameter set and
@@ -1605,11 +1892,14 @@ export interface CryptoApi {
    * (OAS 7722-7728, 12771-12777). A busy ML-DSA engine (the device-wide
    * lock not obtained within 30 s) raises `HemDeviceStateError` (409,
    * OAS 502, 7729-7730), as does a busy or uninitialised device or a key
-   * repository that is not ready; an unknown key raises `HemNotFoundError`
-   * (404), a key that is not an ML-DSA key with a public part
-   * `HemBadRequestError` (400). The request must fit the 7300-byte body
-   * limit: an ML-DSA-87 signature leaves room for roughly 800 message
-   * bytes (OAS 7732-7734).
+   * repository that is not ready; the 30 s wait equals the default request
+   * timeout, so pass a longer `timeoutMs` (at least 65 s) under concurrent
+   * ML-DSA use. An unknown key raises `HemNotFoundError` (404), a key that
+   * is not an ML-DSA key with a public part `HemBadRequestError` (400). The
+   * request must fit the 7300-byte body limit: an ML-DSA-87 signature
+   * leaves room for roughly 800 message bytes (OAS 7732-7734); for a longer
+   * message verify its digest in a `HashML-DSA-*` mode or its mu in
+   * `ML-DSA-mu`.
    *
    * Device call: `POST /api/crypto/pqc/mldsa/verify`. HTTPS only.
    *
@@ -1798,44 +2088,73 @@ export class CryptoApiImpl implements CryptoApi {
     return { verified, step: checkOtpStep(spec, readInteger(spec, response, 'step'), expected, window) };
   }
 
-  // implements: REQ-OPS-011
+  // implements: REQ-OPS-011, REQ-API-009
   async mlkemEncaps(params: MlkemEncapsParams, options?: CallOptions): Promise<MlkemEncapsulation> {
     const kid = validateKid(params?.kid);
     const spec = CRYPTO_MLKEM_ENCAPS;
     const r = await invoke(this.#context, spec, { params: { kid }, body: { kid } }, options);
-    return { alg: readString(spec, r, 'alg'), sharedSecret: readBase64(spec, r, 'ss'), ciphertext: readBase64(spec, r, 'ct') };
+    const alg = readAlg(spec, r, Object.keys(MLKEM_CIPHERTEXT_BYTES) as (keyof typeof MLKEM_CIPHERTEXT_BYTES)[]);
+    return { alg, sharedSecret: readExactBytes(spec, r, 'ss', MLKEM_SHARED_SECRET_BYTES), ciphertext: readExactBytes(spec, r, 'ct', MLKEM_CIPHERTEXT_BYTES[alg]) };
   }
 
-  // implements: REQ-OPS-012
-  async mlkemDecaps(params: MlkemDecapsParams, options?: CallOptions): Promise<Uint8Array> {
+  // implements: REQ-OPS-012, REQ-API-009
+  async mlkemDecaps(params: MlkemDecapsParams, options?: CallOptions): Promise<MlkemDecapsulation> {
     const kid = validateKid(params?.kid);
     if (!(params.ct instanceof Uint8Array)) throw new HemValidationError('Invalid ct: must be a Uint8Array', { parameter: 'ct' });
     if (!MLKEM_CIPHERTEXT_SIZES.includes(params.ct.length)) {
       throw new HemValidationError(`Invalid ct: an ML-KEM ciphertext is ${MLKEM_CIPHERTEXT_SIZES.join(', ')} bytes`, { parameter: 'ct' });
     }
-    const r = await invoke(this.#context, CRYPTO_MLKEM_DECAPS, { params: { kid }, body: { kid, ct: bytesToBase64(params.ct) } }, options);
-    // Only the secret: the alg field is unreliable on firmware 1.2.2 (quirk 2).
-    return readBase64(CRYPTO_MLKEM_DECAPS, r, 'ss');
+    const spec = CRYPTO_MLKEM_DECAPS;
+    const r = await invoke(this.#context, spec, { params: { kid }, body: { kid, ct: bytesToBase64(params.ct) } }, options);
+    // The name must be the set of the ciphertext sent (the key's, or the device answers 400): a 1.2.2-style unrelated string fails closed.
+    const alg = readAlg(spec, r, [mlkemSetOf(params.ct.length)]);
+    return { alg, sharedSecret: readExactBytes(spec, r, 'ss', MLKEM_SHARED_SECRET_BYTES) };
+  }
+
+  // implements: REQ-OPS-021, REQ-AUTH-005, REQ-API-009
+  async xwingEncaps(params: XwingEncapsParams, options?: CallOptions): Promise<MlkemEncapsulation> {
+    const { kid, extKid } = xwingKids(params);
+    const spec = CRYPTO_XWING_ENCAPS;
+    const r = await invoke(this.#context, spec, { params: { kid, ext_kid: extKid }, body: { kid, ext_kid: extKid } }, options);
+    const alg = readAlg(spec, r, [XWING_ALG]);
+    return { alg, sharedSecret: readExactBytes(spec, r, 'ss', MLKEM_SHARED_SECRET_BYTES), ciphertext: readExactBytes(spec, r, 'ct', XWING_CIPHERTEXT_BYTES) };
+  }
+
+  // implements: REQ-OPS-022, REQ-AUTH-005, REQ-API-009
+  async xwingDecaps(params: XwingDecapsParams, options?: CallOptions): Promise<MlkemDecapsulation> {
+    const { kid, extKid } = xwingKids(params);
+    const ct = params.ct;
+    if (!(ct instanceof Uint8Array)) throw new HemValidationError('Invalid ct: must be a Uint8Array', { parameter: 'ct' });
+    // The device checks the length before either key lookup (OAS 7278-7281).
+    if (ct.length !== XWING_CIPHERTEXT_BYTES) throw new HemValidationError(`Invalid ct: an X-Wing ciphertext is exactly ${XWING_CIPHERTEXT_BYTES} bytes`, { parameter: 'ct' });
+    const spec = CRYPTO_XWING_DECAPS;
+    const r = await invoke(this.#context, spec, { params: { kid, ext_kid: extKid }, body: { kid, ext_kid: extKid, ct: bytesToBase64(ct) } }, options);
+    const alg = readAlg(spec, r, [XWING_ALG]);
+    return { alg, sharedSecret: readExactBytes(spec, r, 'ss', MLKEM_SHARED_SECRET_BYTES) };
   }
 
   // implements: REQ-OPS-013
   async mldsaSign(params: MldsaSignParams, options?: CallOptions): Promise<MldsaSignature> {
-    const kid = validateKid(params?.kid);
-    const msg = validateMessage(params.msg);
-    const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg) };
-    addPqcContext(body, params.ctx);
+    const { kid, body } = mldsaBody(params);
     const spec = CRYPTO_MLDSA_SIGN;
     const r = await invoke(this.#context, spec, { params: { kid }, body }, options);
-    return { alg: readString(spec, r, 'alg'), signature: readBase64(spec, r, 'sign') };
+    const alg = readAlg(spec, r, Object.keys(MLDSA_SIGNATURE_BYTES) as (keyof typeof MLDSA_SIGNATURE_BYTES)[]);
+    return { alg, signature: readExactBytes(spec, r, 'sign', MLDSA_SIGNATURE_BYTES[alg]) };
   }
 
   // implements: REQ-OPS-014
   async mldsaVerify(params: MldsaVerifyParams, options?: CallOptions): Promise<boolean> {
-    const kid = validateKid(params?.kid);
-    const msg = validateMessage(params.msg);
+    const { kid, body } = mldsaBody(params);
     const sign = requireNonEmptyBytes(params.sign, 'sign', MLDSA_SIGNATURE_BYTES.MLDSA87);
-    const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg), sign: bytesToBase64(sign) };
-    addPqcContext(body, params.ctx);
+    body['sign'] = bytesToBase64(sign);
+    // The body limit is checked here so that the refusal can name the modes for long messages (OAS 7732-7734).
+    const size = JSON.stringify(body).length;
+    if (size > MAX_JSON_BODY_BYTES) {
+      throw new HemValidationError(
+        `Invalid body: request body is ${size} bytes; the device accepts at most ${MAX_JSON_BODY_BYTES} — for a long message verify its digest in a HashML-DSA-* mode or its mu in ML-DSA-mu`,
+        { parameter: 'body' },
+      );
+    }
     return (await invokeVerify(this.#context, CRYPTO_MLDSA_VERIFY, { params: { kid }, body }, options)).verified;
   }
 
