@@ -251,6 +251,24 @@ cancelled: null
   computes a derived key locally: the formula is in the TSDoc, and the
   test helper `tests/support/derive-ref.ts` reproduces it; the
   record-returning form and `return_pubkey` stay STEP-M4A-130.
+- STEP-M4A-130: the record-returning forms are named
+  `keys.createWithRecord` / `keys.deriveWithRecord`, take
+  `CreateKeyWithRecordParams` / `DeriveKeyWithRecordParams` (the base
+  params plus `returnPubkey`) and return `CreatedKey { kid, record? }`;
+  they reuse the create / derive operation descriptions, so their errors
+  name `keys.create` / `keys.derive`. `keys.listAll` takes the public-key
+  option through `ListAllKeysOptions` (`CallOptions` plus `withPubkey`)
+  instead of a new first argument, so every 0.2.1 call keeps compiling
+  (the widened signature is in the migration notes). The search body
+  follows the OAS example order (`descr`, `type`, `mode`, `offset`,
+  `limit`, `return_pubkey`). A non-boolean `withPubkey` / `returnPubkey`
+  is refused with `HemValidationError` (the device would ignore it). A
+  create / derive reply with record fields but no `updated` raises
+  `HemProtocolError` whose message names the stored key id (the key
+  exists). The anonymous prefix search stays unbound (REQ-KEY-003). The
+  REQ-TEST-014 code-review box is ticked on the current raw-ECDH and
+  public-key live tests; raw-ECDH tests added by STEP-M4A-160 must keep
+  the rule.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

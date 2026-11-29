@@ -3,7 +3,7 @@ id: REQ-TEST-014
 title: Policy-dependent live tests assert the branch of the module's own policy
 status: approved
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; decision 5 — policy matrix 0x0 / 0x7, no policy names vs raw_ecdh_enabled + pubkey_in_search + pubkey_in_list); ref/api/hem-api-1.3.1.yaml (OAS 380-384 the policy is set once at init, 9655-9664 `policy` in the init configuration, 4343-4347 `pubkey_in_list`, 4455-4459 `pubkey_in_search`, 6590-6598 and 6700-6703 `raw_ecdh_enabled`); https://github.com/KajtomatO/encedo-hem-c-api (the same two legs for its 2.0.0)
 depends_on: ["REQ-TEST-007", "REQ-TEST-012"]
 supersedes: null
@@ -45,9 +45,9 @@ decision 2026-11-29 (standing approval).
 **Acceptance criteria:**
 - [x] The init helper accepts the policy as an argument, initialises with
       it and reads it back; it exits non-zero when the read-back differs. — STEP-M4A-060 (2026-11-29): `scripts/playground-init.mjs --policy none|all|<names>`: provisions with it, reads it back with the user passphrase and exits 1 when it differs; both legs read back the requested policy in the baseline run.
-- [ ] The raw-ECDH, list-with-public-keys and search-with-public-keys live
+- [x] The raw-ECDH, list-with-public-keys and search-with-public-keys live
       tests read the policy and assert the branch it prescribes; none
-      skips because of the policy (code review, list in the step evidence).
+      skips because of the policy (code review, list in the step evidence). — STEP-M4A-130 (2026-11-29): code review of the live tests: raw ECDH — tests/integration/ecdh.test.ts (raw X25519, P-384, stored peer: `raw_ecdh_enabled` read, 403 asserted without it) and tests/integration/keys-secp-mode.test.ts (`alg` chosen from the policy; the `ECDH_RAW` key is policy-independent, OAS 474-477); list and search with public keys — tests/integration/keys-extras.test.ts (`pubkey_in_list` / `pubkey_in_search` read, either branch asserted). None skips because of the policy; both legs passed in run 20261129T103553Z. Raw-ECDH tests added by STEP-M4A-160 follow the same rule.
 - [ ] Local run: both legs, each on a fresh module, pass the integration
       and disposable suites; the run log shows each leg's policy read back
       (STEP-M4A-290).
