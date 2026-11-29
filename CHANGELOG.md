@@ -220,6 +220,30 @@ surface is frozen again and only grows within 1.x.
   `crypto.hmacVerify` and the cipher and wrap calls. `crypto.hmac`
   documents the 1.3.1 statuses: every failure, an unknown key included, is
   still 406 `HemOperationFailedError` on this route (OAS 5348-5351).
+- **Breaking — encrypt and decrypt on firmware 1.3.1** (OAS 439-441,
+  5988-6292, 11694-11709, 12023-12149): `CIPHER_ALGORITHMS` loses the three
+  `AES*-ECB` names (compiled out of the firmware) and gains
+  `CHACHA20-POLY1305` (needs an `AES256` key); `CipherMode` follows. The
+  GCM IV is 12 bytes, and decrypt takes 12 or 16 (pre-1.3.x ciphertexts) —
+  0.2.1 refused what 1.3.1 encrypts. `EncryptResult.iv` and
+  `DecryptParams.iv` are required; a reply IV or tag of the wrong length is
+  `HemProtocolError`. AAD is 1 to `MAX_AAD_BYTES` (256, new) bytes for GCM
+  and ChaCha20-Poly1305; a decrypt ciphertext 1 to 2064 bytes (CBC: a
+  multiple of 16). A stored key of another size than `alg` is 400
+  `HemBadRequestError`, an unknown key 404 `HemNotFoundError`. Decrypt and
+  unwrap errors never carry the reply body.
+- **Breaking — agreed-key HKDF inputs** (OAS 85-86, 385-387, 11662-11679):
+  the cipher and wrap calls send `hkdfCtx` as `hkdf_ctx` and the new
+  `hkdfSalt` as `hkdf_salt`; firmware 1.3.1 ignores the 0.2.1 `ctx` field,
+  which therefore is removed from the parameter types and refused at run
+  time. Both are 1 to 128 bytes (`MAX_HKDF_CONTEXT_BYTES` is 128, was 64;
+  `MAX_HKDF_SALT_BYTES` new); a context starting with `encedo-` is refused
+  before sending. The device derives with HKDF-SHA512 and per-algorithm
+  labels, so agreed-key material of 1.2.2 does not decrypt or unwrap.
+- **Changed — wrap and unwrap** (OAS 497-499, 6293-6574): a stored KEK must
+  have the size of `alg` (an `AES128` / `AES192` key needs `alg`; 400
+  otherwise); unwrap refuses input under 24 or over 2064 bytes before
+  sending; an unknown key is 404 `HemNotFoundError`.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

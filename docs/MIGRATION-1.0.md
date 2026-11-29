@@ -83,29 +83,109 @@ values offered by the editor.
 
 ### ECB cipher algorithms removed
 
-**Planned (STEP-M4A-150).** Firmware 1.3.1 is built without ECB
-(`AES*-ECB` → 400, OAS 11708-11709). The `AES128-ECB`, `AES192-ECB` and
-`AES256-ECB` entries leave `CIPHER_ALGORITHMS` and `CipherAlgorithm`, and
-`'ECB'` leaves `CipherMode`.
+**Done (STEP-M4A-150).** Firmware 1.3.1 is built without ECB
+(`AES*-ECB` → 400, OAS 11708-11709) and adds ChaCha20-Poly1305 (OAS 439-441,
+11694-11709). `CIPHER_ALGORITHMS` (and so `CipherAlgorithm`) is now the seven
+algorithms of the contract, in its order: `AES128-CBC`, `AES192-CBC`,
+`AES256-CBC`, `AES128-GCM`, `AES192-GCM`, `AES256-GCM`, `CHACHA20-POLY1305`.
+The `AES128-ECB`, `AES192-ECB` and `AES256-ECB` entries are gone and are
+refused with `HemValidationError` (parameter `alg`) before any request.
+`CipherMode` is `'CBC' | 'GCM' | 'CHACHA20-POLY1305'`: `'ECB'` leaves it,
+the ChaCha20-Poly1305 mode joins it. ChaCha20-Poly1305 needs a stored
+`AES256` key (or the agreed-key mode) and works like GCM: a 12-byte nonce in
+`EncryptResult.iv`, a 16-byte tag, optional AAD. Code that indexes
+`CIPHER_ALGORITHMS` by position sees other entries; a `switch` over
+`CipherAlgorithm` or `CipherMode` checked for exhaustiveness needs the new
+case and loses the ECB ones.
 
-*What to change:* use `AES*-CBC` or `AES*-GCM` (or the new ChaCha20-Poly1305).
-Data encrypted with ECB under 0.2.1 cannot be decrypted by the device any
-more.
+*What to change:* use `AES*-CBC`, `AES*-GCM` or `CHACHA20-POLY1305`. Data
+encrypted with ECB under 0.2.1 cannot be decrypted by the device any more;
+decrypt it on firmware 1.2.2 before the upgrade.
+
+### Encrypt and decrypt: 12-byte GCM IV, AAD up to 256 bytes, ciphertexts up to 2064 bytes
+
+**Done (STEP-M4A-150).** Firmware 1.3.1 returns a 12-byte GCM IV
+(SP 800-38D) instead of 16 bytes, and decrypt takes 12, or 16 for a
+ciphertext made by firmware before 1.3.x (OAS 5993-5999, 12073-12078,
+12108-12115). 0.2.1 refused the 12-byte IV and so could not decrypt what
+1.3.1 encrypts. The 1.0.0 rules:
+
+- `EncryptResult.iv` is required (`Uint8Array`, was optional for ECB): 16
+  bytes for CBC, 12 for GCM, 12 for ChaCha20-Poly1305. A reply whose IV is
+  not that length, or whose tag is missing or not 16 bytes for GCM and
+  ChaCha20-Poly1305, raises `HemProtocolError`; a tag in a CBC reply is not
+  returned.
+- `DecryptParams.iv` is required (`Uint8Array`, was optional for ECB) and
+  checked per mode: CBC 16, GCM 12 or 16, ChaCha20-Poly1305 12 bytes; the
+  tag is required for GCM and ChaCha20-Poly1305 and refused with CBC.
+- `aad` is 1 to `MAX_AAD_BYTES` (256, new) bytes, for GCM and
+  ChaCha20-Poly1305 (was GCM only, no upper bound of the library); with CBC
+  it is still refused (OAS 12045-12052).
+- The decrypt ciphertext is at most 2064 bytes (2048 plus one block), for
+  CBC a multiple of 16; 0.2.1 had no bound and no CBC check (OAS
+  12098-12105). The decrypted plaintext and the unwrapped key are secret
+  replies: an error of either never carries the reply body.
+- With a stored key, the key size must be the key size of `alg`
+  (ChaCha20-Poly1305: `AES256`); otherwise 400, `HemBadRequestError`
+  (OAS 497-499, 6000-6004). Under 0.2.1 on firmware 1.2.2 a larger key
+  served a smaller `alg` and a smaller one gave 406. An unknown key is 404,
+  `HemNotFoundError`.
+
+*What to change:* pass `encrypted.iv` (and `encrypted.tag`) to decrypt as
+before; keep IVs of stored GCM ciphertexts whatever their length. Encrypt
+with the key size of the stored key, and catch `HemBadRequestError` where
+you caught `HemOperationFailedError` for a key of the wrong size.
+
+### Wrap and unwrap: the KEK size of `alg`, unwrap input 24 to 2064 bytes
+
+**Done (STEP-M4A-150).** With a stored key, the key must have the KEK size
+of `alg`, which defaults to `AES256`: an `AES128` or `AES192` key needs `alg`
+sent, otherwise 400, `HemBadRequestError` (OAS 497-499, 6306-6309,
+11718-11722); 1.2.2 used the first bytes of a larger key. `crypto.unwrap`
+refuses wrapped data shorter than 24 bytes (the device answers 406) or
+longer than 2064 bytes before sending (OAS 12212-12219); 0.2.1 checked only
+the multiple of 8. An unknown key is 404, `HemNotFoundError`.
+
+*What to change:* pass `alg: 'AES128'` or `alg: 'AES192'` with a smaller
+stored KEK, for wrap and unwrap alike.
 
 ### Agreed-key derivation input: `hkdfCtx` and `hkdfSalt` instead of `ctx`
 
-**Planned (STEP-M4A-150).** In the ECDH-agreed key mode of the symmetric
-operations the device derives the key with HKDF from `hkdf_ctx` and
-`hkdf_salt` (OAS 11662-11679); the 0.2.1 `ctx` field is ignored by the
-device as an unknown field. The `ctx` members of the agreed-key parameters
-(`AgreedKeyParams.ctx`, `EncryptParams.ctx`, `DecryptParams.ctx`,
-`WrapParams.ctx`) are replaced by `hkdfCtx` plus `hkdfSalt`; the
-`HmacParams.ctx` and `HmacVerifyParams.ctx` placeholders follow (exact
-names fixed in that step).
+**Done (STEP-M4A-150).** In the ECDH-agreed key mode of encrypt, decrypt,
+wrap and unwrap, firmware 1.3.1 derives the working key with HKDF-SHA512:
+the ECDH secret as input key material, `hkdf_salt` as salt (none when
+absent), and as info `encedo-encrypt:v1:<alg in lower case>:` or
+`encedo-wrap:v1:aes<bits>:` followed by `hkdf_ctx`, of the key size of
+`alg` (OAS 6008-6009, 6313-6314, 11662-11679). Firmware 1.2.2 used
+HKDF-SHA256 with the info `encedo-aes` or `encedo-kek` plus `ctx`. The
+device ignores unknown JSON fields (OAS 85-86), so 0.2.1's `ctx` would be
+dropped without an error on 1.3.1 and the key derived without the caller's
+context. In 1.0.0:
 
-*What to change:* pass the derivation context as `hkdfCtx` (and a salt as
-`hkdfSalt` where needed). Keys agreed under 1.2.2 are derived differently
-and do not reproduce.
+- `AgreedKeyParams.ctx`, `EncryptParams.ctx`, `DecryptParams.ctx` and
+  `WrapParams.ctx` are removed; `hkdfCtx` (sent as `hkdf_ctx`) and the new
+  `hkdfSalt` (sent as `hkdf_salt`) take their place on `AgreedKeyParams`,
+  `EncryptParams`, `DecryptParams` and `WrapParams`. Code that passes
+  `ctx` stops compiling instead of deriving another key, and a `ctx`
+  property that reaches the library at run time (plain JavaScript, a
+  widened type) is refused with `HemValidationError` (parameter `ctx`).
+- `MAX_HKDF_CONTEXT_BYTES` is 128 (was 64); `MAX_HKDF_SALT_BYTES` (128) is
+  new. Both inputs are 1 to 128 bytes (OAS 11662-11679); an empty one is
+  refused.
+- An `hkdfCtx` that starts with the ASCII bytes `encedo-` is refused before
+  sending: the device reserves the prefix and answers 400 (OAS 385-387).
+- As in 0.2.1, the HKDF inputs are refused without a `peer` (the device
+  validates and ignores them with a stored key) and on HMAC, which keys
+  with the raw ECDH secret: the `HmacParams.ctx` and `HmacVerifyParams.ctx`
+  placeholders become `hkdfCtx` and `hkdfSalt`, typed `undefined`.
+- Material encrypted or wrapped in this mode by firmware 1.2.2 or 1.3.0
+  does not decrypt or unwrap on 1.3.1 (OAS 497-501): the derivation changed.
+
+*What to change:* rename `ctx` to `hkdfCtx` (and pass a salt as `hkdfSalt`
+where wanted); give the inverse operation the same pair, context and
+salt. A context beginning with `encedo-` needs another prefix. Re-encrypt
+or re-wrap agreed-key material on firmware 1.2.2 under a stored key before
+the upgrade, if it must survive.
 
 ### Scopes follow the 1.3.1 grammar and may be sets
 
@@ -618,8 +698,9 @@ as:
 - `ctx` of `crypto.sign` and `crypto.verify`, and of `crypto.mldsaSign` and
   `crypto.mldsaVerify`;
 - `aad` of `crypto.encrypt` and `crypto.decrypt`;
-- `ctx` of the agreed-key mode of `crypto.encrypt`, `crypto.decrypt`,
-  `crypto.wrap` and `crypto.unwrap` (renamed in STEP-M4A-150, see above).
+- `hkdfCtx` and `hkdfSalt` of the agreed-key mode of `crypto.encrypt`,
+  `crypto.decrypt`, `crypto.wrap` and `crypto.unwrap` (the 0.2.1 `ctx`,
+  renamed in STEP-M4A-150, see above).
 
 `keys.update` is the exception: an empty `descr` there removes the
 description (OAS 478-480).

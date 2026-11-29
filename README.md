@@ -174,10 +174,17 @@ const pqOk = await hem.crypto.mldsaVerify({ kid: dsaKid, msg, sign: pq });
   not reproduced.
 - **Agreed-key mode.** HMAC, HMAC verify, encrypt, decrypt, wrap and unwrap
   accept `peer: { extKid } | { pubkey }`: the device runs ECDH between your
-  stored key and the peer and derives the working key itself (through
-  HKDF-SHA256 with an optional `ctx` of up to 64 bytes for the cipher and
-  wrap operations; HMAC then needs `alg`). The token scope stays that of
+  stored key and the peer and derives the working key itself — HMAC keys
+  with the raw secret and then needs `alg`; the cipher and wrap operations
+  derive through HKDF-SHA512 with the optional `hkdfSalt` and `hkdfCtx` (1
+  to 128 bytes each; a context may not start with `encedo-`), so anyone
+  with the secret computes the same key. The token scope stays that of
   your key.
+- **Ciphers.** `AES*-CBC`, `AES*-GCM` and `CHACHA20-POLY1305` (no ECB on
+  firmware 1.3.1). The device makes the IV — 16 bytes for CBC, 12 for GCM
+  and ChaCha20-Poly1305 — and a stored key must have the key size of `alg`
+  (`AES256` for ChaCha20-Poly1305), likewise the KEK of a wrap (`alg`
+  defaults to `AES256`). CBC is not authenticated.
 - **Configuration read:** `hem.system.config()` (scope `system:config`)
   returns the owner, hostname and address, origin allow-list, option flags
   and identity keys. Configuration write is below, under administration.
