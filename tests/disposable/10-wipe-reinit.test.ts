@@ -34,9 +34,12 @@ describeDisposable('classic wipe and re-initialisation of the run’s own module
       trustedTime: config.trustedTime,
       trustedBackend: config.trustedBackend,
       allowKeysearch: config.allowKeysearch,
-      storage: { ip: config.ip, storageMode: (config.storageMode ?? 81) as 81, storageDisk0Size: config.storageDisk0Size ?? 8_388_608, dnsd: config.dnsd },
       policy: recorder.policy as ProvisionConfig['policy'],
     };
+    // The storage settings only where the module reports them (mass-storage hardware; REQ-TEST-011: the build is read, not presumed).
+    if (config.storageMode !== undefined && config.storageDisk0Size !== undefined) {
+      personalisation.storage = { ip: config.ip, storageMode: config.storageMode as 81, storageDisk0Size: config.storageDisk0Size, dnsd: config.dnsd };
+    }
     log('personalisation before the wipe', { hostname: config.hostname, trustedTime: config.trustedTime, storageMode: config.storageMode ?? null, policy: recorder.policy });
 
     const started = Date.now();
