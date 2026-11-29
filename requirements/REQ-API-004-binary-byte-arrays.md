@@ -3,7 +3,7 @@ id: REQ-API-004
 title: Binary values exchanged as byte arrays
 status: needs-reverify
 priority: must
-revision: 7
+revision: 8
 source: start_point G18; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 360-378 encodings, 9697, 10696, 10723 CSRs)
 depends_on: []
 supersedes: null
@@ -40,11 +40,13 @@ re-approved: user decision 2026-11-29 (standing approval).
       and all 256 byte values.
 - [x] Binary values are sent to the device in JSON request bodies as
       standard base64 with padding.
-- [ ] Binary values sent in a path segment (the attestation and logger-key
+- [x] Binary values sent in a path segment (the attestation and logger-key
       nonces) are encoded as base64url without padding ([OAS] 373-376),
       checked by a unit test on the request URL. Logger-key nonce done —
       STEP-M4A-210 (2026-11-29): `logger.keyChallenge`, `tests/unit/logger.test.ts`; the
-      attestation nonce waits for STEP-M4A-230.
+      attestation nonce — STEP-M4A-230 (2026-11-29): `system.attestation({ nonce })`,
+      `tests/unit/system-attestation-token.test.ts` (32 and 64 bytes of 0xfb: `-` and `_`,
+      no `=`), `tests/unit/conformance.test.ts`.
 - [x] Binary values received from the device are decoded whether they use
       the standard or the URL-safe alphabet, with or without padding.
 - [ ] No public operation takes or returns base64 text for a binary value,
@@ -55,9 +57,16 @@ re-approved: user decision 2026-11-29 (standing approval).
       are `Uint8Array` (`ProvisionResult.csr` since STEP-M4A-050), the EPA
       bootstrap takes and returns bytes; `tests/unit/system-config-write.test.ts`,
       `tests/unit/system-selftest-attestation.test.ts`, `tests/unit/epa-bootstrap.test.ts`.
-      Open: the `genuine` attestation tokens and the TLS bundle `key`
-      string `<base64 IV>.<base64 ciphertext>` stay text, as the Encedo
-      tooling issues them. They are not among the stated exceptions; the
+      STEP-M4A-230 (2026-11-29): the signed attestation token returns the
+      binary claims as bytes (`payload.nonce`, `key.pubkey.primary` /
+      `derived`, `key.descr`, `pop.signature` / `mac` / `export`) and the
+      signature as bytes; the compact JWS itself is the stated JWT exception
+      (`tests/unit/system-attestation-token.test.ts`).
+      Open: the `genuine` attestation tokens, the TLS bundle `key`
+      string `<base64 IV>.<base64 ciphertext>` and the attestation token's
+      header `jwk` (a JSON Web Key whose `x` / `y` are base64url, kept in
+      the form `crypto.subtle.importKey('jwk', …)` takes) stay text, as the
+      Encedo tooling and RFC 7517 issue them. They are not among the stated exceptions; the
       user decides whether to accept them as opaque tokens or to revise the
       wording (STEP-M4A-290 review list).
 - [x] The codec uses no `Buffer` or other Node-only API (it passes in the

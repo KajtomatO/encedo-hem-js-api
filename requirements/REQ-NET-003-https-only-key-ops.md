@@ -3,7 +3,7 @@ id: REQ-NET-003
 title: Key-management, crypto and key-attestation calls refused over plain HTTP
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point G8; start_point G16; user decision 2026-11-29 (standing approval; every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 289-296 TLS required, 354 status 418); https://github.com/encedo/hem-playground (plain HTTP on the local virtual HEM answers 418 for key management and crypto)
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -41,10 +41,15 @@ Introduced in M1.
       `HemTlsRequiredError` with zero `fetch` calls — the test enumerates
       the operations from the binding table, so a new binding cannot miss
       it.
-- [ ] A key attestation (with `kid`, with and without a proof of
+- [x] A key attestation (with `kid`, with and without a proof of
       possession) on an `http:` client raises `HemTlsRequiredError` with
       zero `fetch` calls; the device attestation without `kid` and the
-      attestation GET are sent.
+      attestation GET are sent. — STEP-M4A-230 (2026-11-29):
+      `tests/unit/system-attestation-token.test.ts` (without a proof, with a
+      signature and an ECDH proof, with metadata; the login included),
+      `tests/unit/conformance.test.ts` ("plain HTTP": the `kid` description
+      is the one TLS-only system description; the device form, the GET and
+      the nonce GET are sent over `http:`).
 - [x] System and auth operations on an `http:` client are sent.
 - [x] A 418 from the device also raises `HemTlsRequiredError`.
 - [ ] Live on the local virtual HEM over `http://` (its plain-HTTP door):

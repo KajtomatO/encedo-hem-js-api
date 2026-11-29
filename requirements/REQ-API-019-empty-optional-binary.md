@@ -3,7 +3,7 @@ id: REQ-API-019
 title: Empty optional binary inputs refused before sending
 status: approved
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 11662-11679 hkdf_ctx / hkdf_salt, 12404 kdf info, 12612 HPKE info, 12617 HPKE aad, 12730 ML-DSA ctx, 11499-11503 and 11573-11574 key descriptions, 478-480 key update)
 depends_on: ["REQ-API-005"]
 supersedes: null
@@ -33,8 +33,8 @@ update, where an empty description removes the stored one [OAS] 478-480
 **Acceptance criteria:**
 - [x] For every public operation with an optional binary parameter, a unit
       test passes an empty `Uint8Array` and gets `HemValidationError` naming
-      the parameter, with zero `fetch` calls. — closed by STEP-M4A-190 (2026-11-29) with the HPKE `info` and `aad` of seal and open (`tests/unit/crypto-hpke.test.ts`, `tests/unit/conformance.test.ts`), the last ones open after STEP-M4A-180, plus the fixed-size `iv` of wrap and unwrap (`tests/unit/crypto.test.ts`) and the decrypt `tag` (`tests/unit/crypto-cipher.test.ts`). The attestation proof-of-possession fields (`pop_args`, OAS 10783-10817) are not bound yet; STEP-M4A-230 implements this REQ for them.
+      the parameter, with zero `fetch` calls. — closed by STEP-M4A-190 (2026-11-29) with the HPKE `info` and `aad` of seal and open (`tests/unit/crypto-hpke.test.ts`, `tests/unit/conformance.test.ts`), the last ones open after STEP-M4A-180, plus the fixed-size `iv` of wrap and unwrap (`tests/unit/crypto.test.ts`) and the decrypt `tag` (`tests/unit/crypto-cipher.test.ts`). The attestation proof-of-possession fields (`pop_args`, OAS 10784-10819) — STEP-M4A-230 (2026-11-29): `AttestationPopArgs.verifierEphPub`, `ciphertext` and `enc` of `system.attestationToken`, each empty value refused naming `pop.<member>` with zero `fetch` calls (`tests/unit/system-attestation-token.test.ts`, `tests/unit/conformance.test.ts`).
 - [ ] The key-update call is the stated exception: an empty description is
       sent as the removal its requirement defines.
 - [x] The TSDoc of each such parameter says "omit for none; an empty value
-      is refused". — closed by STEP-M4A-190 (2026-11-29): `HpkeContextParams.info` / `aad` (`tests/unit/hpke-docs.node.test.ts`) and `WrapParams.iv` (`tests/unit/cipher-docs.node.test.ts`); `DecryptParams.tag`, required for GCM and ChaCha20-Poly1305, says "an empty value is refused" only. The `pop_args` fields follow in STEP-M4A-230.
+      is refused". — closed by STEP-M4A-190 (2026-11-29): `HpkeContextParams.info` / `aad` (`tests/unit/hpke-docs.node.test.ts`) and `WrapParams.iv` (`tests/unit/cipher-docs.node.test.ts`); `DecryptParams.tag`, required for GCM and ChaCha20-Poly1305, says "an empty value is refused" only. The `pop_args` fields — STEP-M4A-230 (2026-11-29): `AttestationPopArgs.verifierEphPub`, `ciphertext`, `enc` (`tests/unit/attestation-docs.node.test.ts`).

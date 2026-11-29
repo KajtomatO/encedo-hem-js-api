@@ -3,7 +3,7 @@ id: REQ-SYS-017
 title: Operations that work with and without a token
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point M3.1; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 258-261 uploads, 1723 selftest, 2170-2173 bootstrap, 2048-2049 config read, 2599-2600 and 2897 attestation GET, 2708-2710 attestation POST, 3100-3103 upgrade GET routes, 3489-3491 uploads, 3872-3874 reboot, 3923-3925 shutdown, 3970-3973 defrag, 6886-6889 random)
 depends_on: ["REQ-SYS-001", "REQ-AUTH-005", "REQ-AUTH-030"]
 supersedes: null
@@ -44,12 +44,15 @@ user decision 2026-11-29 (standing approval).
       are sent without an `Authorization` header and no login is attempted.
 - [x] On an initialised device they are sent with a token of their scope.
 - [x] Shutdown always uses a token.
-- [ ] The list above is the set of operations marked for this behaviour; a
+- [x] The list above is the set of operations marked for this behaviour; a
       unit test fails if an operation outside it (configuration read,
       reclaim, logger, storage) is marked, or one inside it is not. The
       operations bound so far are checked by `tests/unit/conformance.test.ts`
       ("factory-fresh device"; attestation any-token since STEP-M4A-220 (2026-11-29));
-      the attestation nonce and the signed token wait for STEP-M4A-230.
+      closed by STEP-M4A-230 (2026-11-29): the attestation nonce and the signed
+      token without `kid` are marked, the `kid` form is checked not to be
+      (it answers 403 on such a device, OAS 2709-2710); the test enumerates
+      every bound description, so the reclaim of STEP-M4A-240 falls under it.
 - [x] Live on the local virtual HEM (rewritten from the open M3B box —
       user decision 2026-11-29: the virtual HEM settles it): on a module that
       is not initialised (fresh, or a disposable one after its wipe)

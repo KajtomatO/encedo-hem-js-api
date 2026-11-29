@@ -395,6 +395,27 @@ surface is frozen again and only grows within 1.x.
   CSR of the derived attestation key as bytes and `match`
   (`EpaBootstrap`, `EpaBootstrapResult`); a device reporting mass storage (a
   PPA) is refused before sending.
+- **Added — attestation with a caller nonce and the signed attestation
+  token** (OAS 2690-2967, 8993-9006, 10745-11131):
+  `system.attestation({ nonce })` (`AttestationOptions`) binds `genuine` to a
+  32- to 64-byte challenge sent in the path as unpadded base64url and refuses
+  a reply bound to another nonce or without its four segments;
+  `system.attestationToken({ nonce, aud, kid?, includeMetadata?, pop? })`
+  returns the device-signed compact JWS verbatim with its header and payload
+  decoded (binary claims as bytes) and the signature bytes
+  (`AttestationToken`), verifying nothing. Without `kid` it takes any valid
+  token (none on a device that is not initialised); with `kid` it needs a
+  `keymgmt:use:<kid>` token in the case given and HTTPS — on an `http:`
+  client it raises `HemTlsRequiredError` before any request. The proof of
+  possession (`AttestationPopArgs`: `{}` for a signature, `verifierEphPub`,
+  `ciphertext` or `enc`) and every other parameter rule are checked before
+  sending; an empty proof value is refused. New constants
+  `MIN_ATTESTATION_NONCE_BYTES`, `MAX_ATTESTATION_NONCE_BYTES`,
+  `MAX_ATTESTATION_AUD_LENGTH`, `MAX_ATTESTATION_EPH_PUB_BYTES`,
+  `ATTESTATION_KEM_CIPHERTEXT_BYTES`, `ATTESTATION_HPKE_ENC_BYTES`. The
+  parameter type of `system.attestation` widens from `CallOptions` to
+  `AttestationOptions` (listed in `docs/MIGRATION-1.0.md`; every 0.2.1 call
+  still compiles).
 - **Tests — a simulated authenticator** (`tests/support/sim-authenticator.ts`,
   Web Crypto only): its own X25519 keys per run, the pairing reply and the
   check of the device's confirmation code, opening the `authreq` and sealing

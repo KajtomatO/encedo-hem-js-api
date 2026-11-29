@@ -3,7 +3,7 @@ id: REQ-SYS-036
 title: Attestation bound to a caller nonce
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound); ref/api/hem-api-1.3.1.yaml (OAS 398-400 new route, 2891-2966 operation, 2895-2903 `genuine` with nonce, 2905-2907 provisioning refuses it, 2909-2914 routing and check order, 8993-9006 `SystemAttestationNonce`, 10736-10743 `genuine`); https://github.com/KajtomatO/encedo-hem-c-api (its nonce attestation, 2.0.0)
 depends_on: ["REQ-SYS-018", "REQ-SYS-017", "REQ-AUTH-030", "REQ-API-004"]
 supersedes: null
@@ -41,15 +41,20 @@ the TSDoc says so. The [C-SDK] binds the same route and recorded 43- and
 Introduced in M4.
 
 **Acceptance criteria:**
-- [ ] Unit (substituted `fetch`): 32- and 64-byte challenges are sent as
+- [x] Unit (substituted `fetch`): 32- and 64-byte challenges are sent as
       43- and 86-character base64url path segments without padding; 31 and
-      65 bytes raise `HemValidationError` with no request.
-- [ ] Unit: a reply whose `genuine` starts with another nonce, or has three
+      65 bytes raise `HemValidationError` with no request. — STEP-M4A-230
+      (2026-11-29): `tests/unit/system-attestation-token.test.ts`, `tests/unit/conformance.test.ts`.
+- [x] Unit: a reply whose `genuine` starts with another nonce, or has three
       segments, raises `HemProtocolError`; a matching reply returns the
-      material of REQ-SYS-018.
-- [ ] The TSDoc states the token format, the access rule and that the
-      provisioning write needs the nonce-less form.
-- [ ] Live on the local virtual HEM: 32- and 64-byte challenges return
-      tokens that start with the sent nonce and have four segments.
+      material of REQ-SYS-018. — STEP-M4A-230 (2026-11-29): `tests/unit/system-attestation-token.test.ts`.
+- [x] The TSDoc states the token format, the access rule and that the
+      provisioning write needs the nonce-less form. — STEP-M4A-230
+      (2026-11-29): `tests/unit/attestation-docs.node.test.ts`.
+- [x] Live on the local virtual HEM: 32- and 64-byte challenges return
+      tokens that start with the sent nonce and have four segments. —
+      STEP-M4A-230 (2026-11-29): `tests/integration/attestation-token.test.ts`
+      (178 / 221 characters, the SKID of the nonce-less token, SIG 64 bytes
+      verifying with the key of `crt`), run 20261129T194508Z, hem-playground f475f49, both policy legs.
 - [ ] (M4B) on the physical unit a nonce-bound token is returned; its
       signature verifies with the public key of the returned `crt`.

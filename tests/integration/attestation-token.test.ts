@@ -158,6 +158,8 @@ describeDevice('attestation with a caller nonce and the signed attestation token
     expect(token.payload.auth?.mth).toBe('pwd');
     expect(token.signature).toHaveLength(64);
     expect(signatureVerifies(token)).toBe(true);
+    // D-29: the virtual HEM reports `assurance` `hard` (its PPA identity) although it signs in software;
+    // the value is logged, never taken as evidence of a secure element.
     // REQ-TEST-014: the module's own policy, read in the same run, on either leg.
     expect([...token.payload.device.policy].sort()).toEqual([...policy].sort());
     // Any valid token: the keymgmt:list token of the listing, no second proof.

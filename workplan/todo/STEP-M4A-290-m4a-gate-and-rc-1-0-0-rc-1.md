@@ -531,6 +531,38 @@ cancelled: null
   OAS 2191-2203), both before sending (review finding). The EPA refusal goes
   beyond the finding, which named the certificate-only form. Cost: one
   status read per call. Alternative: documentation only.
+- STEP-M4A-230: the nonce form is an option of the existing call,
+  `system.attestation({ nonce })` (`AttestationOptions extends CallOptions`,
+  as the step notes and docs/COVERAGE.md said), not a call of its own as
+  `logger.keyChallenge` is; the parameter type of `SystemApi.attestation`
+  widens from `CallOptions` (listed in docs/MIGRATION-1.0.md, source
+  compatible). Alternative: `system.attestationChallenge(nonce)`.
+- STEP-M4A-230: `system.attestationToken` keeps the `kid` as given — the body
+  and the token scope carry the caller's hex case, as REQ-SYS-037 says ("as
+  given"; the device compares the case, OAS 286, 2711-2713) — whereas every
+  crypto call and `keys.get` lower-case the kid (REQ-AUTH-005). An upper-case
+  kid therefore needs its own login. Alternative: lower-case it like the
+  other calls (still "as sent").
+- STEP-M4A-230: the decoded token is typed: claim names follow the library
+  convention (`cc_mode` → `ccMode`, `fw_cid` → `fwCid`, `bl_cid` → `blCid`;
+  `privatekey`, `akid`, `actx` as sent), the binary claims are bytes
+  (REQ-API-004), every claim the reference marks as required is checked
+  (`HemProtocolError` naming it) and unknown claims are dropped; `token`
+  keeps the JWS verbatim for anyone who needs the raw claims. The header
+  `jwk` stays a JWK (base64url `x` / `y`, the form `importKey('jwk')` takes)
+  — added to the open REQ-API-004 criterion 5. The step notes' optional
+  Web Crypto verify helpers are not added: REQ-SYS-037 says verification
+  helpers are not part of 1.0.0.
+- STEP-M4A-230: the `pop` sizes checked before sending are those valid for
+  some key (`verifierEphPub` 1..70 bytes, `ciphertext` 768 / 1088 / 1568,
+  `enc` the eight KEM sizes); whether a size fits the key's curve or level is
+  left to the device's 400, since the call does not know the key type.
+  `includeMetadata` given without `kid` is refused even when `false`
+  (REQ-SYS-037: "accepted only with `kid`"). New exports:
+  `MIN_ATTESTATION_NONCE_BYTES`, `MAX_ATTESTATION_NONCE_BYTES`,
+  `MAX_ATTESTATION_AUD_LENGTH`, `MAX_ATTESTATION_EPH_PUB_BYTES`,
+  `ATTESTATION_KEM_CIPHERTEXT_BYTES`, `ATTESTATION_HPKE_ENC_BYTES` and the
+  `Attestation*` types.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

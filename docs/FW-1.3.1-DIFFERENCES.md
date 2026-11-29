@@ -70,8 +70,40 @@ documentation and not yet exercised by a test, with the step that will.
 | D-26 | `POST /api/system/config/provisioning` on a module that is not initialised | 2968-3081 | A PPA in factory state (no certificate stored) stores the certificate (200); one that holds a certificate answers 406 before reading the body; an initialised device 409. | Observed (run of STEP-M4A-220, both legs): after a factory wipe the module answers its own nonce-less token and certificate (455 bytes) with 406, the reference's answer for a chip that holds a certificate; an initialised module answers 409 as the reference. Expected (hem-playground README): every write of a module that is not initialised is 406, so the success path cannot be shown. | recorded: `tests/disposable/12-factory-wipe.test.ts` — the answer of the wiped module to its own token and certificate is logged and asserted as `HemOperationFailedError` (the reference's 406 for a chip that holds a certificate); `tests/disposable/15-tls-import-recovery.test.ts` asserts the 409 of the initialised module. The success path needs a PPA in factory state (M4B, conditional). | open |
 | D-27 | TLS recovery: attestation, the provisioning cloud, the bundle write | 46, 2170-2189, 2280-2292 | A PPA without TLS material gets a bundle `{emp, key, crt}` for its secure element from the provisioning cloud and serves it after a reboot. | Expected: the module's TLS is the proxy's (D-01) and it refuses a TLS import of an initialised module (D-25); its attestation key is the run's generated test pair (D-12), for which the cloud has no device. | skipped: `tests/disposable/15-tls-import-recovery.test.ts` — no request goes to the provisioning cloud; the call (version read, EPA refusal, one token, the bundle verbatim) is unit-tested (REQ-SYS-032), the recovery itself is a physical-device check (M4B). | open |
 | D-28 | `POST /api/system/config` HTTPS bootstrap of a PPA that is not initialised | 2170-2189 | The bootstrap `tls` is accepted once per power-up: a second one is 409 until a reset; the bundle is checked by the HTTPS task, which does not start HTTPS with material that does not fit the device. | Observed (run of STEP-M4A-220, both legs): after a factory wipe the first bootstrap (a bundle of the exact shapes) is an empty 200 without a token, and so is the **second** one since power-up (the reference: 409); the status read through the proxy carries no `https` member before or after. | adapted: `tests/disposable/12-factory-wipe.test.ts` — the first bootstrap's empty 200 without a token is asserted; the second is logged, a 409 is asserted to be `HemDeviceStateError` and a 200 is accepted. | open |
+| D-29 | `POST /api/system/config/attestation` — `device.assurance` and the signer | 2702-2705, 10967-10972 | `assurance` `hard` means a PPA whose token is signed inside the ATECC608 secure element (slot 0, the device certificate key); `soft` an EPA signed with its derived attestation key. | Observed (run of STEP-M4A-230, both legs): `hwv` `PPA rev 2.2`, **`assurance` `hard`**, the token signed with the run's generated attestation pair (D-12) in software — the header `kid` is the SHA-1 of the header `jwk` and equals the SKID of the nonce-less `genuine`; no `fw_cid` / `bl_cid`. | recorded: `tests/integration/attestation-token.test.ts` — the device block is logged; the header `kid` / `jwk` link and the ES256 signature are asserted, `assurance` never is. A verifier must not trust a virtual-HEM token (`device.assurance` on the physical unit: M4B, REQ-SYS-037). | simulator only |
 
 ## Runs
+
+### Run of STEP-M4A-230 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T194508Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 24 files, 166
+tests, disposable 9 files, 38 tests passed and 2 skipped (D-25, D-27); leak
+check clean. Attestation with a nonce against OAS 2891-2967 and the
+attestation token against OAS 2690-2890, 10745-11131; new row D-29:
+
+- Nonce attestation: 32- and 64-byte challenges as 43- and 86-character
+  unpadded base64url segments; `genuine` 178 and 221 characters, four
+  segments starting with the sent nonce, the SKID of the nonce-less token,
+  SIG 64 bytes that verifies as raw `r || s` over SHA-256 of
+  `<nonce>.<SKID>.<TS>` with the key of `crt`.
+- Device-only token (after a key listing: its `keymgmt:list` token reused,
+  one login proof): `alg` ES256, `typ` `encedo-attest+jwt`, header `kid` the
+  SHA-1 of the `jwk` point; `iss` `https://attest.encedo.com`, `aud` and
+  `nonce` echoed, `exp` − `iat` = 300; the ES256 signature verifies with the
+  header key; `device.policy` the leg's policy (`[]`, then the three names);
+  `auth` `v` 1, `mth` `pwd`, `tts` true; `assurance` `hard` (D-29).
+- Key token: a P-256 ExDSA key with metadata and `pop_args` `{}` — the key
+  block as created, a 33-byte compressed `primary`, a 64-byte signature
+  proof that verifies over the canonical input (OAS 2762-2764), on a
+  `keymgmt:use:<kid>` token; the same kid in upper case (scope and body as
+  given) answers 200 with the key block naming the key in lower case; an
+  unknown kid gives a token without a key block, and 400 with `pop_args`.
+- ECDH proof (X25519 key, mode `ECDH`), KEM proof (ML-KEM-768, a ciphertext
+  from `crypto.mlkemEncaps`) and HPKE proof (X25519 key, mode `HPKE`, an
+  export-only context set up by the test): `pop.mac` and `pop.export`
+  recomputed here match (OAS 2765-2774).
 
 ### Run of STEP-M4A-220 — 2026-11-29
 

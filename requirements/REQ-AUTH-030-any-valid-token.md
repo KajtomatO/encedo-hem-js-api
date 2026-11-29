@@ -3,7 +3,7 @@ id: REQ-AUTH-030
 title: Operations that accept any valid token
 status: approved
 priority: must
-revision: 4
+revision: 5
 source: user decision 2026-11-29 (firmware 1.3.x only; every non-DIAG operation bound; standing approval); OAS 252-257, 616, 6886-6889 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (any-token rule, 2.0.0); ARCHITECTURE.md §6 quirk 20
 depends_on: ["REQ-AUTH-004", "REQ-AUTH-005", "REQ-AUTH-008"]
 supersedes: null
@@ -55,7 +55,12 @@ whereas it shows `keymgmt:search` as unknown (quirk 20, ARCHITECTURE.md §6);
       with two cached tokens both rejected after a simulated reboot there is
       exactly one new acquisition and the call succeeds. — STEP-M4A-070
       (2026-11-29): `tests/unit/scope-sets.test.ts`.
-- [ ] Unit: the scope table of REQ-AUTH-005 lists these four operations as
-      "any token".
+- [x] Unit: the scope table of REQ-AUTH-005 lists these four operations as
+      "any token". — STEP-M4A-230 (2026-11-29): `tests/unit/conformance.test.ts`
+      ("declares \"any token\" for exactly the operations that take any valid
+      token": both random paths, the HPKE seal to a `pubkey`, the attestation
+      GET with and without a nonce and the attestation token without `kid`;
+      every other description is checked not to), with the scopes of the
+      ARCHITECTURE.md §6 table (`keymgmt:list` after an empty cache).
 - [x] Live on the local virtual HEM: `crypto.random` on an initialised module succeeds
       using the token of a preceding key operation, with no extra login. — STEP-M4A-170 (2026-11-29): `tests/integration/random-kdf-otp.test.ts` (after `crypto.hmac` with `keymgmt:use:<kid>`: no login, the same bearer for 32 and 8192 bytes) and `tests/integration/scopes.test.ts` (after `keys.list`), run 20261129T133248Z, hem-playground f475f49, both policy legs.
