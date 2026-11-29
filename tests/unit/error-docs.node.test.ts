@@ -24,8 +24,9 @@ describe('error class documentation', () => {
       HemForbiddenError: ['403', 'scope', 'clock', 'policy', 'OAS 345'],
       HemNotFoundError: ['404', 'NOT_FOUND', 'OAS 346', 'HemDeviceError', '@since M4'],
       HemOperationFailedError: ['406', 'OAS 348', 'HemNotFoundError', '409'],
-      HemDeviceStateError: ['409', 'busy', 'OAS 157-166', 'already exists', 'OAS 349', 'HemRemoteLockError'],
-      HemRemoteLockError: ['503', 'REMOTE_LOCK', 'OAS 357', 'check-in', 'HemDeviceStateError', '@since M4'],
+      HemDeviceStateError: ['409', 'busy', 'OAS 157-166', 'already exists', 'OAS 349', 'HemRemoteLockError', 'HemDefragRefusedError'],
+      HemRemoteLockError: ['503', 'REMOTE_LOCK', 'OAS 357', 'check-in', 'HemDeviceStateError', '@since M4', 'system.defragCheck', 'OAS 4008-4014', 'retried later'],
+      HemDefragRefusedError: ['409', 'OAS 4099-4108', 'DEVICE_STATE', 'HemDeviceStateError', 'system.defragStart', '@since M4'],
       HemOriginRejectedError: ['412', 'OAS 180-183', 'browser'],
       HemDeviceError: ['500', '405', '411', '414', '501', 'HemNotFoundError'],
     };

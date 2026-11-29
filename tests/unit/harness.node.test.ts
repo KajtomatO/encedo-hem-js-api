@@ -195,7 +195,7 @@ describe('no device-identity pins in live tests', () => {
 /**
  * The library's disruptive operations (REQ-TEST-004): provisioning, wipe,
  * reboot, shutdown, firmware and dashboard install, USB mode, and the
- * key-storage reclaim start (`defragStart`, bound in STEP-M4A-240).
+ * key-storage reclaim start (`defragStart`).
  */
 const DISRUPTIVE_METHODS: Record<string, (client: HemClient) => unknown> = {
   provision: (c) => c.auth.provision,
@@ -205,9 +205,9 @@ const DISRUPTIVE_METHODS: Record<string, (client: HemClient) => unknown> = {
   installFirmware: (c) => c.system.installFirmware,
   activateDashboard: (c) => c.system.activateDashboard,
   rebootIntoUsbMode: (c) => c.system.rebootIntoUsbMode,
+  defragStart: (c) => c.system.defragStart,
 };
-const PLANNED_DISRUPTIVE_METHODS = ['defragStart'];
-const DISRUPTIVE_CALL = new RegExp(`\\.(${[...Object.keys(DISRUPTIVE_METHODS), ...PLANNED_DISRUPTIVE_METHODS].join('|')})\\s*\\(`);
+const DISRUPTIVE_CALL = new RegExp(`\\.(${Object.keys(DISRUPTIVE_METHODS).join('|')})\\s*\\(`);
 
 /**
  * Where such a call may appear outside tests/unit/: the attended class, the

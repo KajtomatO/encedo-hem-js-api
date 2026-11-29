@@ -62,8 +62,8 @@ builds are out of scope (see the end).
 | `getSystemUpgradeResStat` | `GET /api/system/upgrade/res_stat` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
 | `getSystemReboot` | `GET /api/system/reboot` | `system.reboot` | M3 | Restarts the device. |
 | `getSystemShutdown` | `GET /api/system/shutdown` | `system.shutdown` | M3 | Restarts (stops) the device. |
-| `getSystemDefragCheck` | `GET /api/system/defrag/check` | pending (STEP-M4A-240) | M4 | Defragmentation report. |
-| `getSystemDefragStart` | `GET /api/system/defrag/start` | pending (STEP-M4A-240) | M4 | Defragmentation start; restarts the device (a dangerous call of its own). |
+| `getSystemDefragCheck` | `GET /api/system/defrag/check` | `system.defragCheck` | M4 | Key-storage reclaim report, read-only; 503 means no RAM now, retry later (STEP-M4A-240). |
+| `getSystemDefragStart` | `GET /api/system/defrag/start` | `system.defragStart` | M4 | Key-storage reclaim request: 202 restarts the device (a dangerous call of its own), 200 nothing to reclaim, 409 with the report raises `HemDefragRefusedError` (STEP-M4A-240). |
 
 ## keymgmt (11)
 

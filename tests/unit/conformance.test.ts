@@ -31,6 +31,9 @@ const EPK = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
 const EPK_SPECIAL = btoa(String.fromCharCode(...new Uint8Array(32).fill(0xfb)));
 const APP_TOKEN = fakeToken({ sub: 'YXBw', exp: v.iat + 900 });
 const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 };
+/** A reclaim report (OAS 3987-3998) and its parsed form. */
+const DEFRAG_WIRE = { used: 1, keys: 2, deleted: 3, deleted_size: 4, invalid: 0, duplicates: 0, reclaimable: true, reclaimable_size: 4, broken: 0, broken_size: 0, reserved: 'idle' };
+const DEFRAG_REPORT = { used: 1, keys: 2, deleted: 3, deletedSize: 4, invalid: 0, duplicates: 0, reclaimable: true, reclaimableSize: 4, broken: 0, brokenSize: 0, reserved: 'idle' };
 /** The cloud bundle the fake TLS-recovery relay returns; it must reach the device verbatim. */
 const BUNDLE = { emp: 'AQ==', key: 'k.k', crt: 'AQI=', extra: 1 };
 /** A nonce-less genuine token of three base64 segments (OAS 2614-2619). */
@@ -153,6 +156,8 @@ function device(): FakeFetch {
     .always('GET', /^\/api\/system\/upgrade\/(install_fw|install_ui|usbmode)$/, { status: 200 })
     .always('GET', '/api/system/reboot', { status: 200 })
     .always('GET', '/api/system/shutdown', { status: 200 })
+    .always('GET', '/api/system/defrag/check', { body: DEFRAG_WIRE })
+    .always('GET', '/api/system/defrag/start', { status: 202, body: DEFRAG_WIRE })
     .always('POST', '/api/keymgmt/create', { body: { kid: KID } })
     .always('GET', `/api/keymgmt/get/${KID}`, { body: { updated: 5, pubkey: 'AQID' } })
     .always('GET', /^\/api\/keymgmt\/list/, { body: ENVELOPE })
@@ -348,6 +353,13 @@ const samples: Record<string, Sample> = {
   },
   'system.reboot /api/system/reboot': { run: (c) => c.system.reboot(), path: '/api/system/reboot', body: undefined, result: { acknowledged: true } },
   'system.shutdown /api/system/shutdown': { run: (c) => c.system.shutdown(), path: '/api/system/shutdown', body: undefined, result: { acknowledged: true } },
+  'system.defragCheck /api/system/defrag/check': { run: (c) => c.system.defragCheck(), path: '/api/system/defrag/check', body: undefined, result: DEFRAG_REPORT },
+  'system.defragStart /api/system/defrag/start': {
+    run: (c) => c.system.defragStart(),
+    path: '/api/system/defrag/start',
+    body: undefined,
+    result: { started: true, acknowledged: true, report: DEFRAG_REPORT },
+  },
   'keys.create /api/keymgmt/create': {
     run: (c) => c.keys.create({ label: 'k', type: 'AES256' }),
     path: '/api/keymgmt/create',
@@ -614,6 +626,8 @@ const ARCHITECTURE_SCOPES: Record<string, string | readonly string[] | null> = {
   'auth.changePassphrase': 'system:config',
   'system.reboot': 'system:config',
   'system.shutdown': 'system:shutdown',
+  'system.defragCheck': 'system:config',
+  'system.defragStart': 'system:config',
   'keys.create': 'keymgmt:gen',
   'keys.get': `keymgmt:use:${KID}`,
   'keys.search': 'keymgmt:search',
@@ -704,8 +718,11 @@ const ANY_TOKEN_OPERATIONS = new Set([
 ]);
 
 // Operations after which the device closes the connection and restarts
-// (REQ-API-013): firmware install, reboot, shutdown, wipe, USB mode.
-const RESTART_OPERATIONS = new Set(['system.wipe', 'system.installFirmware', 'system.rebootIntoUsbMode', 'system.reboot', 'system.shutdown']);
+// (REQ-API-013): firmware install, reboot, shutdown, wipe, USB mode, and the
+// key-storage reclaim start (its 202; its 200 does not restart).
+const RESTART_OPERATIONS = new Set(['system.wipe', 'system.installFirmware', 'system.rebootIntoUsbMode', 'system.reboot', 'system.shutdown', 'system.defragStart']);
+/** What a restart operation resolves with when the connection drops after the request: the reclaim start also says it counts as started. */
+const DROPPED: Record<string, unknown> = { 'system.defragStart': { started: true, acknowledged: false } };
 
 // A request variant (the HPKE recipient forms) is part of the key: one route, one public method, several scopes.
 const operations = ALL_OPERATIONS.map((spec) => ({ spec, key: `${spec.name} ${spec.path}${spec.variant === undefined ? '' : ` (${spec.variant})`}` }));
@@ -823,7 +840,7 @@ describe('restart operations', () => {
     const fake = device().on(spec.method, (samples[key] as Sample).path, new Error('socket hang up'));
     const client = conformanceClient(fake);
     await client.keys.list();
-    expect(await (samples[key] as Sample).run(client)).toEqual({ acknowledged: false });
+    expect(await (samples[key] as Sample).run(client)).toEqual(DROPPED[spec.name] ?? { acknowledged: false });
     if (spec.name === 'system.wipe') {
       // The wipe also discards the credential: nothing can log in afterwards.
       await expect(client.keys.list()).rejects.toThrow(HemUnauthenticatedError);

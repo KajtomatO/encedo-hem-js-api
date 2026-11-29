@@ -416,6 +416,24 @@ surface is frozen again and only grows within 1.x.
   parameter type of `system.attestation` widens from `CallOptions` to
   `AttestationOptions` (listed in `docs/MIGRATION-1.0.md`; every 0.2.1 call
   still compiles).
+- **Added — the key-storage reclaim** (OAS 524-529, 3946-4120,
+  11169-11216): `system.defragCheck()` returns the dry-run report
+  (`DefragReport`: live keys, holes, invalid records, duplicates, broken
+  ranges, `reserved`, and whether and how much a reclaim would free); a
+  missing field of the eleven raises `HemProtocolError`.
+  `system.defragStart()` is the dedicated call that requests the reclaim
+  (`DefragStartResult`): 202 resolves `started: true`, the device restarts
+  and reclaims at boot, and every cached token is dropped; 200 resolves
+  `started: false` (nothing to reclaim) and keeps the tokens; a dropped
+  connection after sending resolves as a restart with `acknowledged:
+  false`. A 409 carrying the report (records fail their check) raises the
+  new `HemDefragRefusedError` (extends `HemDeviceStateError`, code
+  `DEVICE_STATE`) with the parsed `report`; a 503 of either call (not
+  enough free RAM now) raises `HemRemoteLockError` with a message naming
+  both readings — retry later. Live: the check on both policy legs, and
+  on the disposable module a reclaim after keys were created and deleted,
+  the restart, a login through the clock recovery and a key from before
+  still usable.
 - **Tests — a simulated authenticator** (`tests/support/sim-authenticator.ts`,
   Web Crypto only): its own X25519 keys per run, the pairing reply and the
   check of the device's confirmation code, opening the `authreq` and sealing

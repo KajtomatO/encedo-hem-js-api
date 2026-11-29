@@ -241,7 +241,8 @@ Milestone M3 binds the remaining operations. None of them is needed for
 daily use; most change the device, several cannot be undone, and the ones
 marked so exist only on hardware with mass storage (elsewhere they raise
 `HemUnsupportedError`). The dangerous actions — the wipe, provisioning, the
-attestation-certificate write, firmware install, shutdown — are separate,
+attestation-certificate write, firmware install, shutdown, the key-storage
+reclaim start — are separate,
 explicitly named calls; no option on another call can trigger them, and
 `updateConfig` refuses any field outside the general settings.
 
@@ -297,6 +298,27 @@ request went out (`HemUnreachableError.requestSent` tells the two apart on
 the Node.js transport). Every cached token is dropped afterwards; the
 credential is kept and the next call logs in again. After a shutdown the
 device needs a physical power cycle.
+
+**Key-storage reclaim** (scope `system:config`, firmware 1.3.x). The key
+storage is an append-only log: deleting or updating a key leaves a hole
+that only a reclaim removes.
+
+```ts
+const report = await hem.system.defragCheck();                // dry run: keys, deleted, invalid, broken, reclaimable, …
+if (report.reclaimable) {
+  const { started } = await hem.system.defragStart();         // 202: requested, the device restarts and reclaims at boot
+}
+```
+
+`defragStart` resolves with `{ started, acknowledged, report? }`:
+`started: false` when there was nothing to reclaim (200, no restart, the
+tokens stay), `started: true` when the device restarts (202, or a dropped
+connection), after which every cached token is dropped. Records that fail
+their check refuse the reclaim with `HemDefragRefusedError` (409) carrying
+the report. Both calls answer 503 (`HemRemoteLockError`) when the device
+has not enough free RAM for the check now: retry later. Keys inside broken
+ranges of the key chain are lost by the reclaim; the others keep their key
+ids, labels and material.
 
 **Upgrades** (scope `system:upgrade`, mass-storage hardware): upload, verify,
 install, each a call of its own — uploading or verifying never installs.

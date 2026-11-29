@@ -32,6 +32,7 @@ export {
   HemApprovalRejectedError,
   HemApprovalTimeoutError,
   HemBadRequestError,
+  HemDefragRefusedError,
   HemDeviceError,
   HemDeviceStateError,
   HemError,
@@ -51,6 +52,7 @@ export {
   HemValidationError,
 } from './errors.js';
 export type { HemErrorCode, HemErrorOptions } from './errors.js';
+export type { DefragReport, DefragReservedState, DefragStartResult } from './api/defrag.js';
 
 export { HemClient } from './client.js';
 export type {

@@ -15,6 +15,7 @@ import { HemAbortError, HemDeviceStateError, HemError, HemOperationFailedError, 
 import type { CheckinRelay } from '../relay/checkin.js';
 import { type TlsRecoveryRelay, isTlsBundleObject } from '../relay/tls-recovery.js';
 import { guardRelay, isString } from '../relay/http.js';
+import { DEFRAG_OPERATIONS, type DefragReport, type DefragStartResult, defragCheck, defragStart } from './defrag.js';
 import { ATTESTATION_OPERATIONS, type AttestationToken, type AttestationTokenParams, SYSTEM_ATTESTATION_NONCE, attestationNonceSegment, attestationTokenRequest, readAttestationToken, readNonceGenuine } from './attestation.js';
 import { type BodySource, type CallOptions, MAX_TIMER_MS, bodyBytes } from '../transport/transport.js';
 import {
@@ -373,6 +374,7 @@ export const SYSTEM_OPERATIONS: readonly OperationSpec[] = [
   SYSTEM_USB_MODE,
   SYSTEM_REBOOT,
   SYSTEM_SHUTDOWN,
+  ...DEFRAG_OPERATIONS,
 ];
 
 /**
@@ -2014,6 +2016,81 @@ export interface SystemApi {
    * @remarks Token scope: `system:shutdown`. Introduced in M3.
    */
   shutdown(options?: CallOptions): Promise<RestartResult>;
+
+  /**
+   * The key-storage reclaim report, a dry run that changes nothing
+   * (`SystemOpsDefragReport`, OAS 3946-4015, 11169-11216). The key storage
+   * is an append-only log: a deleted or updated key leaves a hole that only
+   * a reclaim ({@link SystemApi.defragStart}) removes (OAS 524-529). The
+   * report counts live keys (`keys`), holes (`deleted`, `deletedSize`),
+   * records failing their check (`invalid`), duplicate key ids
+   * (`duplicates`), broken ranges of the key chain (`broken`,
+   * `brokenSize`) and the RESERVED sector's state (`reserved`), and says
+   * whether a reclaim start would run (`reclaimable`) and what it would free
+   * (`reclaimableSize`). Status `keystore: "broken"`
+   * ({@link SystemStatus.keyChainBroken}) points here: only a reclaim
+   * removes broken ranges, and the keys in them are lost.
+   *
+   * While it walks the log the device holds the key-storage lock (key
+   * operations wait), and it needs about 144 KB of free RAM: when that is
+   * not free now the device answers 503, raised as `HemRemoteLockError`
+   * with a message naming both readings of a 503 (no RAM now, or a remote
+   * soft brick, OAS 357); retry later. Every build, plain HTTP allowed.
+   *
+   * Device call: `GET /api/system/defrag/check`.
+   *
+   * @throws HemDeviceStateError (409) while a software install or disk format runs, on a device that is not initialised, or when the key storage is not ready.
+   * @throws HemRemoteLockError (503) when the device has not enough free RAM now (retry later), or is remotely locked.
+   * @throws HemDeviceError (500) when the device's check failed.
+   * @throws HemProtocolError when one of the eleven report fields is missing or of the wrong type.
+   * @remarks Token scope: `system:config` (exactly, any role). Introduced in M4.
+   */
+  defragCheck(options?: CallOptions): Promise<DefragReport>;
+
+  /**
+   * Request the key-storage reclaim (OAS 4016-4120). The device runs the
+   * same check as {@link SystemApi.defragCheck} and then:
+   *
+   * - **202** — something to reclaim: it writes a reclaim request, answers
+   *   with the report, closes the connection and restarts about 2 s later
+   *   (`started: true`). The reclaim runs at that boot, before USB starts:
+   *   live records slide over the holes, duplicate key ids keep their newer
+   *   copy, and key ids, labels and key material of the kept keys do not
+   *   change; **keys inside broken ranges are lost for good**. The device
+   *   is away for some seconds, its clock may be unset afterwards (the next
+   *   login runs the clock recovery), and every token dies with the restart
+   *   (OAS 216-221), so every cached token is dropped; the credential is
+   *   kept. A reclaim that cannot finish safely **locks the key storage**
+   *   (status `defrag: "service"`, {@link SystemStatus.keyStorageLocked}),
+   *   which only Encedo recovers with a service firmware (OAS 4019-4050).
+   * - **200** — nothing to reclaim: nothing is written, no restart
+   *   (`started: false`); the report says why, and the tokens stay cached.
+   * - **409 with the report** — records fail their check (`invalid` > 0):
+   *   the reclaim is refused, raised as `HemDefragRefusedError` with the
+   *   parsed report on `report`. A 409 without a body is a self-test failure
+   *   state, an install or disk format in progress, a device that is not
+   *   initialised, or a key storage that is not ready.
+   * - **503** — not enough free RAM for the check now: retry later (raised
+   *   as `HemRemoteLockError`, as for the check).
+   *
+   * A connection that drops after the request was sent resolves with
+   * `acknowledged: false` and `started: true` (200 cannot be told from 202
+   * without the status, so it counts as a restart) and drops every cached
+   * token. A 202 without a body (the device could not allocate the report)
+   * resolves without `report`. The device rewrites its whole key storage,
+   * so this is a call of its own and never a side effect of the check
+   * (REQ-API-012); disruptive tests run it only on a disposable module.
+   *
+   * Device call: `GET /api/system/defrag/start`.
+   *
+   * @throws HemDefragRefusedError (409 with the report) when records fail their check; nothing was written.
+   * @throws HemDeviceStateError (409) in a self-test failure state, while a software install or disk format runs, on a device that is not initialised, or when the key storage is not ready.
+   * @throws HemRemoteLockError (503) when the device has not enough free RAM now (retry later), or is remotely locked.
+   * @throws HemDeviceError (500) when the check failed or the request could not be written.
+   * @throws HemProtocolError when a report is malformed or the status is neither 200 nor 202 (the tokens are dropped first after a 202).
+   * @remarks Token scope: `system:config` (exactly, any role). Introduced in M4.
+   */
+  defragStart(options?: CallOptions): Promise<DefragStartResult>;
 }
 
 /** @internal Implementation of {@link SystemApi}. */
@@ -2407,6 +2484,16 @@ export class SystemApiImpl implements SystemApi {
   // implements: REQ-SYS-028
   shutdown(options?: CallOptions): Promise<RestartResult> {
     return invokeRestart(this.#context, SYSTEM_SHUTDOWN, {}, options);
+  }
+
+  // implements: REQ-SYS-038
+  defragCheck(options?: CallOptions): Promise<DefragReport> {
+    return defragCheck(this.#context, options);
+  }
+
+  // implements: REQ-SYS-039, REQ-API-012 — a dedicated call; the check never starts a reclaim.
+  defragStart(options?: CallOptions): Promise<DefragStartResult> {
+    return defragStart(this.#context, options);
   }
 
   // implements: REQ-SYS-002

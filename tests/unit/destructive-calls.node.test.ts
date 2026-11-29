@@ -1,4 +1,4 @@
-// The five destructive actions are reachable only through dedicated calls
+// The six destructive actions are reachable only through dedicated calls
 // (REQ-API-012): each is its own named method, the general configuration
 // write cannot send wipeout, and no other method's input carries an option
 // that would turn it into one of these actions. Where tests and scripts may
@@ -34,13 +34,14 @@ function exportedInterfaces(): Map<string, string[]> {
   return out;
 }
 
-/** The five actions and the one method each is reachable through (REQ-API-012). */
+/** The six actions and the one method each is reachable through (REQ-API-012). */
 const DEDICATED: Record<string, (client: HemClient) => unknown> = {
   wipe: (c) => c.system.wipe,
   provisioning: (c) => c.auth.provision,
   'attestation-certificate write': (c) => c.system.writeAttestationCertificate,
   'firmware install': (c) => c.system.installFirmware,
   shutdown: (c) => c.system.shutdown,
+  'key-storage reclaim': (c) => c.system.defragStart,
 };
 
 describe('destructive actions', () => {
@@ -49,6 +50,18 @@ describe('destructive actions', () => {
   // verifies: REQ-API-012
   it.each(Object.entries(DEDICATED))('%s is its own named method', (_, method) => {
     expect(typeof method(client)).toBe('function');
+  });
+
+  // verifies: REQ-API-012
+  it('the reclaim check and the reclaim start are separate methods; the check takes only call options', async () => {
+    expect(typeof client.system.defragCheck).toBe('function');
+    expect(client.system.defragCheck).not.toBe(client.system.defragStart);
+    const fake = new FakeFetch();
+    const c = new HemClient({ url: 'https://my.ence.do', fetch: fake.fetch, passphrase: 'p' });
+    expect(c.system.defragCheck.length).toBeLessThanOrEqual(1);
+    // Whatever it is given, the check sends no request to the start route (the login fails first here: no login reply).
+    await c.system.defragCheck({ start: true } as never).catch(() => undefined);
+    expect(fake.requests.filter((r) => r.path === '/api/system/defrag/start')).toHaveLength(0);
   });
 
   // verifies: REQ-API-012
@@ -68,12 +81,14 @@ describe('destructive actions', () => {
     expect(existsSync(dist), 'run `npm run build` first').toBe(true);
     const interfaces = exportedInterfaces();
     expect(interfaces.size).toBeGreaterThan(30);
-    const forbidden = /wipe|provision|install|shutdown|reboot|attest/i;
+    const forbidden = /wipe|provision|install|shutdown|reboot|attest|defrag|reclaim/i;
     // Inputs are every exported interface except the namespaces (`*Api`: the
     // dedicated methods live there) and the results (`*Result`, which report
-    // `rebootRequired`). The input of the dedicated certificate write names
-    // its own fields (genuine, crt); nothing else may name an action.
-    const inputs = [...interfaces].filter(([name]) => !name.endsWith('Api') && !name.endsWith('Result'));
+    // `rebootRequired`; `*Report` and `*Status`, the reclaim report's
+    // `reclaimable` and the status's `defrag` fault string).
+    // The input of the dedicated certificate write names its own fields
+    // (genuine, crt); nothing else may name an action.
+    const inputs = [...interfaces].filter(([name]) => !name.endsWith('Api') && !name.endsWith('Result') && !name.endsWith('Report') && !name.endsWith('Status'));
     expect(inputs.length).toBeGreaterThan(20);
     const offenders = inputs.flatMap(([name, members]) => members.filter((m) => forbidden.test(m)).map((m) => `${name}.${m}`));
     expect(offenders, offenders.join(', ')).toEqual([]);

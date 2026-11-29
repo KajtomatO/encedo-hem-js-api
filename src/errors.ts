@@ -7,6 +7,7 @@
  *
  * @packageDocumentation
  */
+import type { DefragReport } from './api/defrag.js';
 
 /** Stable, machine-readable identifier of an error class. */
 export type HemErrorCode =
@@ -163,7 +164,8 @@ export class HemOperationFailedError extends HemError {
  * failure state (FLS); a key that already exists; a read-only system
  * record; or a key repository that is not ready or full (OAS 349). Retry a
  * busy device later; the other meanings need a change of state first. A
- * remotely locked device raises the subclass {@link HemRemoteLockError}.
+ * remotely locked device raises the subclass {@link HemRemoteLockError}, a
+ * refused key-storage reclaim the subclass {@link HemDefragRefusedError}.
  *
  * @since M1
  */
@@ -171,6 +173,27 @@ export class HemDeviceStateError extends HemError {
   override name = 'HemDeviceStateError';
   constructor(message: string, options?: HemErrorOptions) {
     super('DEVICE_STATE', message, options);
+  }
+}
+
+/**
+ * The key-storage reclaim start was refused because live records fail their
+ * record check (HTTP 409 with the reclaim report, OAS 4099-4108): the
+ * device deletes nothing on its own. Code `DEVICE_STATE`; it extends
+ * {@link HemDeviceStateError}. {@link HemDefragRefusedError.report} is the
+ * parsed report (`invalid` > 0); `body` keeps the device's JSON. Raised only
+ * by `system.defragStart`.
+ *
+ * @since M4
+ */
+export class HemDefragRefusedError extends HemDeviceStateError {
+  override name = 'HemDefragRefusedError';
+  /** The reclaim report the device sent with the refusal. */
+  readonly report: DefragReport;
+  constructor(message: string, options: HemErrorOptions & { report: DefragReport }) {
+    const { report, ...rest } = options;
+    super(message, rest);
+    this.report = report;
   }
 }
 
@@ -263,8 +286,10 @@ export class HemNotFoundError extends HemDeviceError {
  * Code `REMOTE_LOCK`. It extends {@link HemDeviceStateError}. A power cycle
  * is needed; a later check-in with the lock action `L` replaces the 503 with
  * the 409 of the self-test failure state. The defragmentation calls also
- * answer 503 when the device cannot allocate its work buffers; those calls
- * document how they report it.
+ * answer 503 when the device cannot allocate their work buffers now (about
+ * 144 KB, OAS 4008-4014, 4116-4120): `system.defragCheck` and
+ * `system.defragStart` raise this class for it with a message naming both
+ * readings, and the RAM reading is retried later.
  *
  * @since M4
  */
@@ -388,6 +413,7 @@ export function copyError(error: HemError, overrides: HemErrorOptions, message: 
   if (error instanceof HemUnreachableError && error.requestSent !== undefined) options.requestSent = error.requestSent;
   Object.assign(options, overrides);
   if (error.constructor === HemError) return new HemError(error.code, message, options);
+  if (error instanceof HemDefragRefusedError) return new HemDefragRefusedError(message, { ...options, report: error.report });
   const ErrorClass = error.constructor as StatusErrorClass;
   return new ErrorClass(message, options);
 }

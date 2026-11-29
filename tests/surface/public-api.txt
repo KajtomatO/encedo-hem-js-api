@@ -212,6 +212,22 @@ DecryptParams.kid	kid:string
 DecryptParams.msg	msg:Uint8Array
 DecryptParams.peer	peer?:KeyPeer|undefined
 DecryptParams.tag	tag?:Uint8Array|undefined
+DefragReport	export interface DefragReport
+DefragReport.broken	readonly broken:number
+DefragReport.brokenSize	readonly brokenSize:number
+DefragReport.deleted	readonly deleted:number
+DefragReport.deletedSize	readonly deletedSize:number
+DefragReport.duplicates	readonly duplicates:number
+DefragReport.invalid	readonly invalid:number
+DefragReport.keys	readonly keys:number
+DefragReport.reclaimable	readonly reclaimable:boolean
+DefragReport.reclaimableSize	readonly reclaimableSize:number
+DefragReport.reserved	readonly reserved:DefragReservedState|(string&{})
+DefragReport.used	readonly used:number
+DefragReservedState	export type DefragReservedState='idle'|'ours'|'erased'|'foreign'
+DefragStartResult	export interface DefragStartResult extends RestartResult
+DefragStartResult.report	readonly report?:DefragReport
+DefragStartResult.started	readonly started:boolean
 DerivableKeyType	export type DerivableKeyType=(typeof DERIVABLE_KEY_TYPES)[number]
 DeriveKeyParams	export interface DeriveKeyParams
 DeriveKeyParams.descr	descr?:Uint8Array|undefined
@@ -397,6 +413,10 @@ HemClientOptions.timeoutMs	timeoutMs?:number|undefined
 HemClientOptions.tlsRecoveryRelay	tlsRecoveryRelay?:TlsRecoveryRelay|null|undefined
 HemClientOptions.tokenLifetimeSeconds	tokenLifetimeSeconds?:number|undefined
 HemClientOptions.url	url:string|URL
+HemDefragRefusedError	export declare class HemDefragRefusedError extends HemDeviceStateError
+HemDefragRefusedError.constructor	constructor(message:string,options:HemErrorOptions&{report:DefragReport;})
+HemDefragRefusedError.name	name:string
+HemDefragRefusedError.report	readonly report:DefragReport
 HemDeviceError	export declare class HemDeviceError extends HemError
 HemDeviceError.constructor	constructor(message:string,options?:HemErrorOptions)
 HemDeviceError.name	name:string
@@ -865,6 +885,8 @@ SystemApi.checkFirmware	checkFirmware(options?:UpgradeCheckOptions):Promise<Upgr
 SystemApi.checkFirmwareSupport	checkFirmwareSupport(options?:CallOptions):Promise<FirmwareSupport>
 SystemApi.checkin	checkin(options?:CallOptions):Promise<CheckinResult>
 SystemApi.config	config(options?:CallOptions):Promise<DeviceConfig>
+SystemApi.defragCheck	defragCheck(options?:CallOptions):Promise<DefragReport>
+SystemApi.defragStart	defragStart(options?:CallOptions):Promise<DefragStartResult>
 SystemApi.generateCsr	generateCsr(options?:CallOptions):Promise<CsrResult>
 SystemApi.getCheckin	getCheckin(options?:CallOptions):Promise<string>
 SystemApi.health	health(options?:CallOptions):Promise<HealthReport>
