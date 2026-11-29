@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-021
 title: Provisioning challenge
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point §5; user decision 2026-11-29 (firmware 1.3.x only; breaking changes allowed in 1.0.0; M3B cancelled; standing approval); OAS 852-918, 9228-9235, 9408-9433 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api

@@ -1,7 +1,7 @@
 ---
 id: REQ-TEST-008
 title: The hosted playground modules are never a test target
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; decision 5 — the hosted modules *.playground.ence.do are never a test target, refused by default by the harness); https://github.com/encedo/hem-playground (the hosted modules run the same simulator and report the same "-sim" firmware string as a local one)

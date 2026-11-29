@@ -1,7 +1,7 @@
 ---
 id: REQ-TEST-010
 title: The live suites refuse a target whose firmware is not 1.3.x
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; decision 2 — firmware 1.3.x only); ref/api/hem-api-1.3.1.yaml (OAS 1622-1634 version needs no token and works in any state and over plain HTTP, 10145-10147 `fwv`, 14 the firmware name); https://github.com/KajtomatO/encedo-hem-c-api (the same gate and vectors for its 2.0.0)

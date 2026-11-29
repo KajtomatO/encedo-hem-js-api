@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-031
 title: Device policy set at provisioning
-status: approved
+status: verified
 priority: must
 revision: 3
 source: user decision 2026-11-29 (firmware 1.3.x only; virtual HEM policy matrix 0x0 / 0x7; standing approval); OAS 380-384, 939, 1005-1007, 9658-9664 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (device init policy, 2.0.0)

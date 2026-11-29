@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-022
 title: Device provisioning
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point §5; start_point M3.2; https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/KajtomatO/encedo-hem-c-api (device init on 1.3.1, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; breaking changes allowed in 1.0.0; M3B cancelled; virtual HEM policy; standing approval); OAS 157-166, 920-1056, 9504-9563, 9565-9704 (ref/api/hem-api-1.3.1.yaml)
