@@ -192,6 +192,7 @@ passphrases are set. The baseline files:
 | `25-passphrase-change.test.ts` | user passphrase change forward and back (64-byte proof), a stale current key refused with 400 (D-17), the master recovery form (32-byte proof); the run's user passphrase is restored through the master role if a test failed |
 | `30-reboot.test.ts` | an API reboot, then a login through the clock recovery (one check-in) |
 | `40-ext-authenticator.test.ts` | pairing and mobile approval through the simulated authenticator (`tests/support/sim-authenticator.ts`, plugged in as the pairing and approval relays, no phone, no broker): pair → the `EXTAID` record with an `EHEMTEST` label → the same app key again (409) → a mobile-mode login with a `ctx` → a two-value set → the `ctx` binding (401, then the right reply) → a rejected approval → a low-order `epk` claim (D-22); the pairing records are deleted afterwards, pass or fail; writes the `authreq` capture of the offline fixture to `tmp/ext-auth/` |
+| `50-storage.test.ts` | the storage lock of slots 0 and 1, then each unlock (`ro`, `rw`; the suffixed paths and the plain path) of each slot, the mode read back from the public status, and the slot locked again; every disk is locked afterwards, pass or fail. On hardware this changes what the USB host sees, so it is disposable-class |
 | `90-shutdown.test.ts` | shutdown; the next status call finds no device (D-04) |
 
 Later steps add the factory wipe (STEP-M4A-220), defragmentation (240), and
