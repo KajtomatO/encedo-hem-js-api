@@ -132,3 +132,39 @@ OAS 2247-2255, 10605-10639):
 - A master session set a new user passphrase with the 32-byte recovery proof
   and kept its token; the user logged in with the new passphrase and not with
   the old one; the master changed it back.
+
+### Run of STEP-M4A-100 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T084519Z`, repeated
+after the review as run `20261129T090529Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 17 files, 83 tests
+passed (8 todo of later steps), disposable 5 files, 14 tests; leak check
+clean. Key management against OAS 4122-5131, 11264-11420:
+
+- **Vocabulary:** the 24 types were created and listed with the flags of
+  OAS 4742-4761; a `SECP256R1` create without a mode is
+  `ATT,PKEY,SECP256R1` (no usage flag, OAS 4742-4745); `ECDH_RAW` is
+  `ATT,PKEY,ECDH,ECDH_RAW,SECP256R1` and returns its raw 32-byte secret on
+  both legs; `CURVE25519` with `HPKE` is `ATT,PKEY,HPKE,CURVE25519`; `SHA1`
+  is `ATT,SHA1`. Every type string of the listing parsed with no unknown
+  token; the fresh module holds no pairing record (that parse is for
+  STEP-M4A-200).
+- **Records:** `get` returns `created`, `descr`, `label`, `type`
+  (equal to the listing) and `updated`, plus `pubkey` for an asymmetric key
+  (32 bytes for `ED25519`); the TLS key (`ATT,PKEY,GENERIC_DER`,
+  `TLS PrivateKey`) gives a 33-byte point, the certificate
+  (`CERT,GENERIC_DER`) its 614-byte DER. A 64-character label and a 128-byte
+  description round-trip; the description is found by prefix, suffix and
+  substring search and by `findByDescription`; `xEXTAID` is stored
+  unchanged.
+- **Listing and search:** 17 records come in pages of 15 and 2; the list
+  reply carries `invalid` 0. A search with no match is a 200 empty page whose
+  `total` is the record count (16); its reply has `deleted`, `list`,
+  `listed`, `offset` and `total` but no `invalid` (D-18).
+- **Statuses:** a `get` of an unknown key id, a second `delete` and a `get`
+  after the delete are 404 `HemNotFoundError`; a duplicate import is 409
+  `HemDeviceStateError`; an X25519 key of 32 zero bytes is 400
+  `HemBadRequestError`; an `ED25519` import with `ECDH` is
+  `ECDH,ExDSA,ED25519`; an ML-KEM-768 public key from `node:crypto` imports
+  as `PQC,MLKEM768`.
