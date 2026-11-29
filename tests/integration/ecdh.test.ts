@@ -180,7 +180,7 @@ describeDevice('ECDH and the agreed-key mode on the device', () => {
   }, 60_000);
 
   // verifies: REQ-OPS-015
-  it('agreed-key ChaCha20-Poly1305 round-trips on the device and matches the local derivation (encedo-encrypt:v1:chacha20-poly1305:)', async () => {
+  it('agreed-key ChaCha20-Poly1305 with hkdfCtx round-trips on the device with a 12-byte nonce and a 16-byte tag (Web Crypto has no ChaCha20-Poly1305 for a local check)', async () => {
     const hkdfCtx = new TextEncoder().encode('EHEMTEST chacha');
     const peer = { pubkey: xPeer.publicKey };
     const encrypted = await client.crypto.encrypt({ kid: xKid, msg: MSG, alg: 'CHACHA20-POLY1305', peer, hkdfCtx });
