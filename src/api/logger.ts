@@ -8,7 +8,7 @@
  */
 import { bytesToBase64Url } from '../codec/base64.js';
 import { ed25519Verify } from '../crypto/webcrypto.js';
-import { HemProtocolError, HemValidationError } from '../errors.js';
+import { HemProtocolError, HemUnreachableError, HemValidationError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { explainStatus } from './auth.js';
 import {
@@ -241,8 +241,12 @@ export interface LoggerApi {
    * read: 409, `HemDeviceStateError`, which also means a device that is not
    * initialised or busy (OAS 8235-8237, 8329; firmware 1.2.2 answered 406).
    * An I/O error of the device can cut the body short of the
-   * `Content-Length` it announced (OAS 8299-8303): such a body raises
-   * `HemProtocolError` instead of returning a truncated file. Needs
+   * `Content-Length` it announced (OAS 8299-8303): such a transfer raises
+   * `HemProtocolError` instead of returning a truncated file, whether the
+   * transport loses the connection while reading the body (the built-in
+   * Node.js transport and `fetch`; the cause is the transport's
+   * `HemUnreachableError`) or hands over a body shorter than the
+   * `Content-Length` (a substituted `fetch`). Download the file again. Needs
    * mass-storage hardware (a PPA build): the device answers 404 both on an
    * EPA and for an unknown file id, so `HemUnsupportedError` names both
    * causes (OAS 8328).
@@ -251,7 +255,7 @@ export interface LoggerApi {
    *
    * @throws HemValidationError when `fileId` is not exactly 8 hexadecimal characters; nothing is sent.
    * @throws HemDeviceStateError (409) for the file of the current session, or a device that is not initialised or busy.
-   * @throws HemProtocolError when the body is shorter than the announced `Content-Length`.
+   * @throws HemProtocolError when the transfer was cut after a success status: the connection dropped while reading the body, or the body is shorter than the announced `Content-Length`.
    * @remarks Token scope: `logger:get`. Introduced in M2.
    */
   download(fileId: string, options?: CallOptions): Promise<LogFile>;
@@ -422,9 +426,19 @@ export class LoggerApiImpl implements LoggerApi {
     try {
       response = await invokeRaw(this.#context, spec, { params: { file: id } }, options);
     } catch (error) {
+      // An I/O error of the device cuts the body short of Content-Length (OAS 8299-8303). The
+      // library's transports (node:https, fetch) reject such a body while reading it, after a
+      // success status: the transport reports HemUnreachableError with that status.
+      if (error instanceof HemUnreachableError && error.status !== undefined && error.status >= 200 && error.status <= 299) {
+        throw new HemProtocolError(`${spec.name}: the transfer was cut while reading the file (HTTP ${error.status}); the file is incomplete`, {
+          operation: spec.name,
+          status: error.status,
+          cause: error,
+        });
+      }
       throw explainStatus(spec.name, unsupportedOn404(spec, error, 'there is no log file with this id'), FILE_MEANINGS);
     }
-    // An I/O error of the device cuts the body short of Content-Length (OAS 8299-8303).
+    // A fetch that hands over a short body with the announced Content-Length (a substituted fetch).
     const announced = response.headers.get('content-length');
     const encoding = response.headers.get('content-encoding');
     if (announced !== null && /^\d+$/.test(announced.trim()) && (encoding === null || encoding.trim().toLowerCase() === 'identity')) {

@@ -892,9 +892,14 @@ places a 0.2.1 caller sees:
   12838-12843), where 0.2.1 raised `HemProtocolError` for an upper-case id.
   The new `limit` parameter sets the page size; an `offset` above
   999 999 999 is now refused with `HemValidationError` (OAS 9064-9076).
-- **The download.** A body shorter than the `Content-Length` the device
+- **The download.** A transfer cut short of the `Content-Length` the device
   announced — an I/O error of the device cuts it (OAS 8299-8303) — raises
-  `HemProtocolError` instead of returning a truncated file. The current
+  `HemProtocolError` instead of returning a truncated file. The built-in
+  Node.js transport and `fetch` lose the connection while reading such a
+  body; `logger.download` turns that `HemUnreachableError` (status 200,
+  `requestSent: true`, kept as `cause`) into `HemProtocolError`, where 0.2.1
+  let the `HemUnreachableError` through. A `fetch` that hands over a short
+  body with the full `Content-Length` gets the same `HemProtocolError`. The current
   session's file is `HemDeviceStateError` (see "Already exists and the open
   log file" above).
 
@@ -902,7 +907,10 @@ places a 0.2.1 caller sees:
 over label and nonce yourself); page the listing until `offset` reaches
 `total` or a page is empty, and take the current session's id from
 `current`, not from the newest id listed; treat `HemProtocolError` from
-`logger.download` as an incomplete transfer and download again.
+`logger.download` as an incomplete transfer and download again (a code that
+caught `HemUnreachableError` from it for that case catches
+`HemProtocolError` now). On Node.js, a `HemUnreachableError` for a success
+status whose body was cut off now carries that `status`, as with `fetch`.
 
 ### Storage: a refused slot or mode is `HemForbiddenError` (403)
 

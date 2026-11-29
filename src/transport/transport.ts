@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 import { utf8Decode } from '../codec/utf8.js';
-import { REQUEST_SENT, createNodeFetch, isNode } from './node-https.js';
+import { REQUEST_SENT, RESPONSE_STATUS, createNodeFetch, isNode } from './node-https.js';
 import {
   HemAbortError,
   HemDeviceError,
@@ -172,6 +172,12 @@ export function validateInterval(value: unknown, parameter = 'minIntervalMs'): n
 
 function abortError(operation: string, signal: AbortSignal): HemAbortError {
   return new HemAbortError(`${operation}: cancelled by the caller`, { operation, cause: signal.reason });
+}
+
+/** The status of a response whose body read failed on the Node.js transport, when it is a success status. */
+function cutSuccessStatusOf(error: unknown): number | undefined {
+  const status = (error as { [RESPONSE_STATUS]?: unknown } | null | undefined)?.[RESPONSE_STATUS];
+  return typeof status === 'number' && status >= 200 && status <= 299 ? status : undefined;
 }
 
 /** What a rejected `fetch` says about whether the request was sent (the Node.js transport marks its errors). */
@@ -352,6 +358,16 @@ export class Transport {
     } catch (error) {
       if (stopped) throw stopped;
       if (error instanceof HemUnreachableError) throw error;
+      // The Node.js transport read the headers of a success status and then lost the body: the same outcome as fetch above.
+      const cutStatus = cutSuccessStatusOf(error);
+      if (cutStatus !== undefined) {
+        throw new HemUnreachableError(`${operation}: the connection dropped while reading the response (HTTP ${cutStatus})`, {
+          operation,
+          status: cutStatus,
+          cause: error,
+          requestSent: true,
+        });
+      }
       // implements: REQ-API-013 — the Node.js transport says whether the request went out before the failure.
       throw new HemUnreachableError(`${operation}: the device could not be reached`, { operation, cause: error, requestSent: requestSentOf(error) });
     } finally {

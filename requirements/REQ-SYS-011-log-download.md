@@ -48,8 +48,11 @@ M2; revised in M4 for firmware 1.3.1 — re-approved: user decision
       `tests/unit/logger.test.ts`, `tests/unit/status-mapping.test.ts`.
 - [x] A body shorter than the `Content-Length` the device announced raises
       `HemProtocolError` instead of returning a truncated file (unit test) —
-      STEP-M4A-210 (2026-11-29): `tests/unit/logger.test.ts` (no check without `Content-Length`
-      or with a content coding).
+      STEP-M4A-210 (2026-11-29): `tests/unit/logger.test.ts` (a short body from a
+      substituted fetch; no check without `Content-Length` or with a content coding) and
+      `tests/unit/logger-cut-body.node.test.ts` (a loopback server that cuts the body,
+      through the built-in node:https transport and Node's fetch: the dropped connection,
+      a `HemUnreachableError` with status 200, becomes `HemProtocolError` with it as cause).
 - [x] The documentation states that the operation needs mass-storage
       hardware — TSDoc of `logger.download`, checked by the operation-docs
       test.

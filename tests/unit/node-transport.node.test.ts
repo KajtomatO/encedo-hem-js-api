@@ -53,8 +53,7 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
       case '/api/drop-mid-body':
         // A 200 whose body is cut off: the device answered and then closed the connection.
         res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '100' });
-        res.write('{"ok":');
-        res.socket?.destroy();
+        res.write('{"ok":', () => res.socket?.destroy());
         return;
       default:
         res.writeHead(200, { 'Content-Type': 'application/json', 'X-Multi': ['a', 'b'] }).end('{"ok":true}');
@@ -145,11 +144,13 @@ describe('the Node transport without a supplied fetch', () => {
     expect(seen[0]?.url).toBe('/api/drop');
   });
 
-  // verifies: REQ-API-013
-  it('reports a 200 whose body is cut off as requestSent: true (the status is lost with the body on this transport)', async () => {
+  // verifies: REQ-API-013, REQ-SYS-011
+  it('reports a 200 whose body is cut off as requestSent: true with the status, as for fetch', async () => {
     const error = await new Transport({ url: plainUrl }).send(get('/api/drop-mid-body')).then(() => undefined, (e: unknown) => e);
     expect(error).toBeInstanceOf(HemUnreachableError);
     expect((error as HemUnreachableError).requestSent).toBe(true);
+    expect((error as HemUnreachableError).status).toBe(200);
+    expect((error as Error).message).toContain('the connection dropped while reading the response (HTTP 200)');
   });
 
   // verifies: REQ-NET-013, REQ-NET-004

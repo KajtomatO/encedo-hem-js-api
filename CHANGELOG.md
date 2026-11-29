@@ -356,8 +356,14 @@ surface is frozen again and only grows within 1.x.
   `newest` and `current`; `total` is the number of downloadable files; ids
   of either case are returned in lower case (an upper-case id was a
   `HemProtocolError`); offsets above 999 999 999 are refused.
-  `logger.download` raises `HemProtocolError` for a body shorter than its
-  `Content-Length` and documents format v2 and the open-file 409.
+  `logger.download` raises `HemProtocolError` for a transfer cut short of
+  its `Content-Length` (the connection dropped while reading the body, or a
+  short body; was `HemUnreachableError` or a truncated file) and documents
+  format v2 and the open-file 409.
+- **Changed — a success status whose body is cut off on the Node.js
+  transport** is `HemUnreachableError` with that `status`, as for `fetch`
+  ("the connection dropped while reading the response"); it carried no
+  status before.
 - **Changed — storage on firmware 1.3.1** (OAS 7802-7987): a refused disk
   or mode is 403 (`HemForbiddenError`, was 406) and a device-state conflict
   409, each with its 1.3.1 causes in the message; `storage.unlock` takes

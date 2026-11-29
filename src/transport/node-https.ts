@@ -43,6 +43,14 @@ interface NodeRequest {
  * wrapper reports it as `HemUnreachableError.requestSent`.
  */
 export const REQUEST_SENT = 'hemRequestSent';
+
+/**
+ * The property a rejection of this transport carries when the response
+ * headers had arrived and the body read then failed: the status the device
+ * answered with. The transport wrapper reports such a failure as it does for
+ * `fetch` (`HemUnreachableError` with that status and `requestSent: true`).
+ */
+export const RESPONSE_STATUS = 'hemResponseStatus';
 interface NodeHttpModule {
   request(url: string, options: Record<string, unknown>, callback: (response: NodeResponse) => void): NodeRequest;
 }
@@ -161,7 +169,8 @@ export function createNodeFetch(options: NodeFetchOptions = {}): FetchFunction {
       const request = mod.request(url.href, requestOptions, (response) => {
         const chunks: Uint8Array[] = [];
         response.on('data', (chunk) => chunks.push(chunk));
-        response.on('error', fail);
+        // The headers arrived; a failure now cuts the body short (OAS 8299-8303 for a log file).
+        response.on('error', (error) => reject(Object.assign(error, { [REQUEST_SENT]: true, [RESPONSE_STATUS]: response.statusCode ?? 0 })));
         response.on('end', () => resolve(toResponse(response.statusCode ?? 0, response.headers, concat(chunks))));
       });
       request.on('finish', () => {

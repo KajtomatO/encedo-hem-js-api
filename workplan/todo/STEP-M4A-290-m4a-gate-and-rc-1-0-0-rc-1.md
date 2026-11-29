@@ -462,10 +462,17 @@ cancelled: null
   function beside `createNodeFetch`).
 - STEP-M4A-210: `logger.list` reads `offset` and `listed` as required, as
   [OAS] 12809-12811 does (a reply without them is `HemProtocolError`), and
-  does not compare `listed` with the number of ids; the download's
-  short-body check runs only when `Content-Length` is present and no content
-  coding is announced, and raises `HemProtocolError` (the alternative was
-  `HemUnreachableError`).
+  does not compare `listed` with the number of ids; a download cut short of
+  its `Content-Length` raises `HemProtocolError`, as REQ-SYS-011 says. The
+  real transports lose the connection while reading such a body, so
+  `logger.download` maps the transport's `HemUnreachableError` with a 2xx
+  status to `HemProtocolError` (the `HemUnreachableError` is its `cause`);
+  the length comparison stays for a fetch that hands over a short body, and
+  runs only when `Content-Length` is present and no content coding is
+  announced. For this, the Node.js transport now keeps the status of a 2xx
+  whose body is cut off, as `fetch` does. Alternative: let
+  `HemUnreachableError` through and document it (review finding of
+  STEP-M4A-210).
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

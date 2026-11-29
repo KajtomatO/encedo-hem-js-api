@@ -23,6 +23,25 @@ export function takeNetworkViolations(): string[] {
   return violations.splice(0);
 }
 
+// The runtime's own fetch, kept once (before the first replacement) for loopbackFetch.
+const NATIVE_FETCH = Symbol.for('encedo-hem-sdk.test.nativeFetch');
+const store = globalThis as unknown as Record<symbol, typeof globalThis.fetch | undefined>;
+store[NATIVE_FETCH] ??= globalThis.fetch;
+
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/**
+ * The runtime's own `fetch`, limited to the loopback address: for tests that
+ * run a local server and need the real `fetch` behaviour (undici in Node).
+ * Any other host fails like an unsubstituted fetch.
+ */
+export const loopbackFetch: typeof globalThis.fetch = (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : String(input));
+  const native = store[NATIVE_FETCH];
+  if (!LOOPBACK.has(url.hostname) || native === undefined || native === blockedFetch) return blockedFetch(input, init);
+  return native.call(globalThis, input, init);
+};
+
 globalThis.fetch = blockedFetch;
 
 // A blocked request fails its test even when the code under test swallowed the rejection.
