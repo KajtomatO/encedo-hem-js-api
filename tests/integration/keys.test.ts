@@ -202,7 +202,7 @@ describeDevice('keys on the device', () => {
   });
 
   // verifies: REQ-KEY-005
-  it('parses the type string of every record the run creates or finds, the TLS and pairing records included, with no unknown token', async () => {
+  it('parses the type string of every record the run creates or finds, the TLS records included, with no unknown token (a pairing record: STEP-M4A-200)', async () => {
     const all = await client.keys.listAll();
     const types = [...new Set(all.map((key) => key.type.raw))].sort();
     const unknown = [...new Set(all.flatMap((key) => key.type.unknown))].sort();

@@ -2,7 +2,7 @@
 id: STEP-M4A-200
 title: "External authenticator 1.3.1: ext/init, validate, mac, request (ctx binding, scope arrays), token; pairing; simulated authenticator for live tests"
 milestone: M4A
-implements: ["REQ-API-018", "REQ-API-020", "REQ-AUTH-014", "REQ-AUTH-015", "REQ-AUTH-023", "REQ-AUTH-024", "REQ-AUTH-025", "REQ-AUTH-026", "REQ-AUTH-028", "REQ-AUTH-029", "REQ-TEST-006", "REQ-TEST-013"]
+implements: ["REQ-API-018", "REQ-API-020", "REQ-AUTH-014", "REQ-AUTH-015", "REQ-AUTH-023", "REQ-AUTH-024", "REQ-AUTH-025", "REQ-AUTH-026", "REQ-AUTH-028", "REQ-AUTH-029", "REQ-KEY-005", "REQ-TEST-006", "REQ-TEST-013"]
 traces:
   architecture: ["ARCHITECTURE.md#53-mobile-approval", "ARCHITECTURE.md#5-auth--session", "ARCHITECTURE.md#8-testing-policy"]
 depends_on: ["STEP-M4A-060", "STEP-M4A-070"]
@@ -43,7 +43,9 @@ cancelled: null
 - Unit: seal/open round trip and tamper cases; fixture decrypts offline;
   library request shapes. Live (integration): pair through the simulated
   relay → approval login with a `ctx` → one call with the token → reject
-  path → pairing removed.
+  path → pairing removed. While the pairing record exists, its type string
+  parses with no unknown token (REQ-KEY-005, the box STEP-M4A-100 left open:
+  the fresh module has no pairing record).
 - `(M4B)`: the real phone and broker — whether the Encedo app echoes `ctx`,
   what it shows for a set (REQ-AUTH-014, 015, 024, 026, 029). Size L.
 

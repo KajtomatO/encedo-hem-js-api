@@ -3,7 +3,7 @@ id: REQ-KEY-005
 title: Key type presented as flags and algorithm
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 11229-11243 type table, 11264-11280 type string, 11417-11420 type names); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: []
 supersedes: null
@@ -55,10 +55,13 @@ decision 2026-11-29 (standing approval).
       `ECDH,CURVE25519`, `PKEY,GENERIC_DER` all parsed; no token outside
       the reference.
 - [x] Live on the local virtual HEM: the type strings of every record the test
-      run creates or finds (incl. the TLS and pairing records) parse with no
-      unknown token — STEP-M4A-100 (2026-11-29), run 20261129T084519Z, both
-      policy legs: `tests/integration/keys.test.ts`,
-      `tests/integration/keys-secp-mode.test.ts` (no pairing record exists on
-      the fresh module; the TLS records parse).
+      run creates or finds, the TLS records included, parse with no unknown
+      token — STEP-M4A-100 (2026-11-29), runs 20261129T084519Z and
+      20261129T101500Z, both policy legs: `tests/integration/keys.test.ts`,
+      `tests/integration/keys-secp-mode.test.ts`.
+- [ ] Live on the local virtual HEM: the type string of a pairing record
+      (`EXTAID` description, OAS 11285-11295) parses with no unknown token —
+      for STEP-M4A-200, the first step that creates a pairing record live (the
+      fresh module has none).
 - [ ] (M4B) the same on the physical 1.3.1 device; any token not in the
       [OAS] is recorded.
