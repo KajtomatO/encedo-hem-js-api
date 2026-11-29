@@ -1,8 +1,8 @@
 // Attended-test helpers that watch the device instead of waiting for a key press:
 // a person acts (reboot, unplug, replug) and the test notices from the status call.
 // supports: REQ-TEST-004
-import { type FetchFunction, HemClient, type SystemStatus, createNodeFetch } from '../../src/index.js';
-import { customTrust, deviceClient, deviceFetch, requireDevice } from './device-env.js';
+import { type FetchFunction, HemClient, type SystemStatus } from '../../src/index.js';
+import { deviceClient, deviceTransport } from './device-env.js';
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -18,8 +18,7 @@ export class DeviceRecorder {
   readonly fetch: FetchFunction;
 
   constructor() {
-    const env = requireDevice();
-    const inner = customTrust(env) ? deviceFetch(env) : createNodeFetch();
+    const inner = deviceTransport();
     this.fetch = async (input, init) => {
       const path = new URL(input).pathname;
       if (init.method === 'POST' && path === '/api/auth/token') this.proofs += 1;

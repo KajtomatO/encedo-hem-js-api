@@ -1,19 +1,28 @@
 // How device tests find the device. The environment is read here, by the test
 // harness only; the library reads none of it (ARCHITECTURE.md D12). The variable
-// names are those of https://github.com/KajtomatO/encedo-hem-c-api, so one
-// `hem.env` serves both projects:
+// names follow https://github.com/KajtomatO/encedo-hem-c-api. From M4 the
+// unattended target is a local virtual HEM that scripts/live-local.sh starts
+// and configures itself (tests/README.md); never source a hem.env for it.
 //
 //   EHEM_TEST_URL          device URL; unset → every device test is skipped
 //   EHEM_TEST_PASSPHRASE   user passphrase for authenticated operations
 //   EHEM_TEST_INSECURE=1   accept the device certificate without verification
-//   EHEM_TEST_CACERT=FILE  verify the device certificate against this CA file
+//   EHEM_TEST_CACERT=FILE  verify the device certificate against this CA file only
 //   EHEM_TEST_PACE_MS      minimum interval between device requests; default 150
 //   EHEM_ALLOW_DISRUPTIVE=1  additionally required by attended tests (attended-env.ts)
+//   EHEM_TEST_DISPOSABLE=1   the module is the run's own, to wipe: required (exactly
+//                          "1") by the disposable project and the init helper (REQ-TEST-012)
+//   EHEM_TEST_MASTER_PASSPHRASE  master passphrase of that module (disposable tests only)
+//   EHEM_TEST_ANY_FIRMWARE=1 turns the 1.3.x firmware gate off (exactly "1"; REQ-TEST-010)
+//   EHEM_TEST_HOSTNAME     the host name the device is expected to report (optional;
+//                          unset → only a non-empty name is asserted, REQ-TEST-011)
 //
 // This module imports nothing from vitest, so the global setup can use it too.
 // implements: REQ-TEST-003 — the device is configured through the environment, or not at all.
-// implements: REQ-TEST-005 — the device under test is the one the environment names; custom TLS
-//   trust goes through createNodeFetch, as README "Trusting the device's TLS certificate" shows.
+// implements: REQ-TEST-007 — the run's own module is configured only through these variables;
+//   custom TLS trust goes through createNodeFetch({ ca }), as README "Trusting the device's TLS
+//   certificate" shows (EHEM_TEST_CACERT is the module's Caddy root).
+// implements: REQ-TEST-011 — the expected host name comes only from EHEM_TEST_HOSTNAME.
 import { readFileSync } from 'node:fs';
 import { HemClient, type HemClientOptions, type NodeFetchOptions, createNodeFetch } from '../../src/index.js';
 import type { FetchFunction } from '../../src/transport/transport.js';
@@ -29,6 +38,14 @@ export interface DeviceEnv {
   readonly caCert: string | undefined;
   readonly paceMs: number;
   readonly allowDisruptive: boolean;
+  /** `EHEM_TEST_DISPOSABLE` is exactly `1`; the target guard checks the rest (REQ-TEST-012). */
+  readonly disposable: boolean;
+  /** The master passphrase of the run's own module (disposable tests only). */
+  readonly masterPassphrase: string | undefined;
+  /** `EHEM_TEST_ANY_FIRMWARE` is exactly `1`: the firmware gate is off (REQ-TEST-010). */
+  readonly anyFirmware: boolean;
+  /** The host name the device is expected to report, when one is given (REQ-TEST-011). */
+  readonly hostname: string | undefined;
 }
 
 /** Parse the device variables; `undefined` when `EHEM_TEST_URL` is not set. */
@@ -45,6 +62,10 @@ export function readDeviceEnv(env: Readonly<Record<string, string | undefined>> 
     caCert: env['EHEM_TEST_CACERT'] || undefined,
     paceMs,
     allowDisruptive: env['EHEM_ALLOW_DISRUPTIVE'] === '1',
+    disposable: env['EHEM_TEST_DISPOSABLE'] === '1',
+    masterPassphrase: env['EHEM_TEST_MASTER_PASSPHRASE'] || undefined,
+    anyFirmware: env['EHEM_TEST_ANY_FIRMWARE'] === '1',
+    hostname: env['EHEM_TEST_HOSTNAME'] || undefined,
   };
 }
 
@@ -81,6 +102,17 @@ export function deviceFetch(env: DeviceEnv, tls: DeviceTls = {}): FetchFunction 
   if (env.caCert !== undefined) options.ca = readFileSync(env.caCert);
   if (tls.ca !== undefined) options.ca = tls.ca;
   return createNodeFetch(options);
+}
+
+/**
+ * The transport that recording wrappers in live tests sit on: the
+ * environment's custom trust when it asks for one (`deviceFetch`), otherwise
+ * the library's default Node transport — so a module behind a private CA is
+ * reached without `NODE_EXTRA_CA_CERTS`.
+ */
+export function deviceTransport(): FetchFunction {
+  const env = requireDevice();
+  return customTrust(env) ? deviceFetch(env) : createNodeFetch();
 }
 
 /**

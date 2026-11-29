@@ -5,7 +5,7 @@
 // can be reached from here.
 // implements: REQ-TEST-006
 // implements: REQ-TEST-005 — key mutations are confined to EHEMTEST keys.
-import { type CreateKeyParams, type HemClient, HemOperationFailedError, type KeyEntry } from '../../src/index.js';
+import { type CreateKeyParams, type HemClient, HemNotFoundError, HemOperationFailedError, type KeyEntry } from '../../src/index.js';
 
 /** Reserved label prefix of test keys, shared with the C client on the same device. */
 export const TEST_LABEL_PREFIX = 'EHEMTEST';
@@ -61,7 +61,8 @@ export class TestKeys {
   }
 
   /**
-   * Delete every remembered key. A key that is already gone (406) is fine.
+   * Delete every remembered key. A key that is already gone is fine: 404 on
+   * firmware 1.3.1 (OAS 4707-4710), 406 on 1.2.2.
    * Every key is tried before a failure is reported, so one error does not
    * leave the others behind.
    */
@@ -71,11 +72,25 @@ export class TestKeys {
       try {
         await this.#client.keys.delete(kid);
       } catch (error) {
-        if (!(error instanceof HemOperationFailedError)) failures.push(`${kid}: ${error instanceof Error ? error.message : String(error)}`);
+        if (!(error instanceof HemNotFoundError || error instanceof HemOperationFailedError)) failures.push(`${kid}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
     if (failures.length > 0) throw new Error(`Test-key cleanup failed for ${failures.join('; ')}`);
   }
+}
+
+/** One key of a protected-set listing: its id and label. */
+export interface ListedKey {
+  readonly kid: string;
+  readonly label: string;
+}
+
+/** The keys that are not test keys, by id, in a stable order — the protected set of a run. */
+export function keyListing(keys: readonly Pick<KeyEntry, 'kid' | 'label'>[]): ListedKey[] {
+  return keys
+    .filter((key) => !isTestKey(key))
+    .map((key) => ({ kid: key.kid, label: key.label }))
+    .sort((a, b) => a.kid.localeCompare(b.kid));
 }
 
 /**
