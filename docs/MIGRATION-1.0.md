@@ -146,15 +146,32 @@ file.
 
 ### Verify calls: a failed check is the device's `verified: false`
 
-**Planned (STEP-M4A-030).** Firmware 1.3.1 answers a failed HMAC, ExDSA or
-ML-DSA verification with 200 and `"verified": false` (OAS 339). 1.0.0
-returns `false` for that reply only; every other reply, a 406 included,
-raises an error (verification fails closed). Under 0.2.1 a 406 was read as
-an invalid signature and returned `false`.
+**Done (STEP-M4A-030).** Firmware 1.3.1 answers a failed HMAC, ExDSA or
+ML-DSA verification with 200 and `"verified": false` (OAS 339). In 1.0.0
+`CryptoApi.hmacVerify`, `CryptoApi.verify` and `CryptoApi.mldsaVerify`
+return `true` only for a 200 reply whose `verified` is the JSON boolean
+`true`, and `false` only for `"verified": false`. Every other reply raises
+(verification fails closed):
 
-*What to change:* nothing for code that only looks at `true` / `false`. Code
-that relied on an error never coming out of a verify call must handle one
-(for example the 409 of a busy ML-DSA lock, OAS 502).
+- a 200 whose `verified` is missing, `null`, not a boolean or given twice,
+  an empty body and a body that is not a JSON object: `HemProtocolError`;
+- every error status, with its class: 406 `HemOperationFailedError`, 404
+  (unknown key; with HMAC also an AES or `SHA1` key) `HemNotFoundError`,
+  409 (a busy ML-DSA lock, OAS 502, or a busy device) `HemDeviceStateError`,
+  400 `HemBadRequestError`, and so on.
+
+Under 0.2.1 `hmacVerify` and `verify` returned `false` for a 406, and
+`mldsaVerify` returned `false` for every completed status other than 200,
+401 and 403 (the 1.2.2 quirk of a raw code in the status line). On firmware
+1.3.1, 0.2.1 took every 200 as a match, so it reads `{"verified": false}` as
+a valid signature: do not use 0.2.1 verify calls against a 1.3.x device.
+
+*What to change:* nothing for code that only looks at `true` / `false`.
+Code that relied on an error never coming out of a verify call must handle
+one — for example `HemNotFoundError` for a missing key, which was `false`
+before, or the `HemDeviceStateError` of a busy ML-DSA lock. A `false` still
+covers a few device-side failures besides a bad signature or MAC (listed in
+each call's TSDoc).
 
 ### ECDSA signatures are raw `r || s`, not DER
 
