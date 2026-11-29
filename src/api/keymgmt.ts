@@ -709,7 +709,8 @@ export class KeysApiImpl implements KeysApi {
       return readKid(KEY_IMPORT, await invoke(this.#context, KEY_IMPORT, { body }, options));
     } catch (error) {
       // OAS 5088-5099, 5114-5118: 409 is a duplicate (same key id) among the state conflicts; 400 a refused key.
-      if (error instanceof HemDeviceStateError) {
+      // Only the 409: a 503 remote lock (OAS 9118-9119) is a HemDeviceStateError too and keeps its own message.
+      if (error instanceof HemDeviceStateError && error.status === 409) {
         throw copyError(error, {}, `${error.message}: the key is already stored (same key id), the user part of the key storage is full, or the device is busy or not initialised`);
       }
       if (error instanceof HemBadRequestError) {

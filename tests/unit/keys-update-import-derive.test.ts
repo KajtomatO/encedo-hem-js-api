@@ -7,6 +7,7 @@ import {
   HemDeviceStateError,
   HemOperationFailedError,
   HemProtocolError,
+  HemRemoteLockError,
   HemTlsRequiredError,
   HemValidationError,
   IMPORTABLE_KEY_TYPES,
@@ -202,6 +203,16 @@ describe('keys.import', () => {
     expect((error as HemDeviceStateError).message).toMatch(/already stored/);
     expect((error as HemDeviceStateError).status).toBe(409);
     expect((error as HemDeviceStateError).operation).toBe('keys.import');
+  });
+
+  // verifies: REQ-KEY-008, REQ-API-002
+  it('keeps the plain remote-lock message for a 503 (OAS 5129, 9118-9119), not the 409 causes', async () => {
+    const fake = loginDevice().on('POST', '/api/keymgmt/import', { status: 503 });
+    const error = await loggedInClient(fake).keys.import({ label: 'k', pubkey: keyFor('ED25519'), type: 'ED25519' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemRemoteLockError);
+    expect((error as HemRemoteLockError).code).toBe('REMOTE_LOCK');
+    expect((error as HemRemoteLockError).status).toBe(503);
+    expect((error as HemRemoteLockError).message).not.toMatch(/already stored|storage is full/);
   });
 
   // verifies: REQ-KEY-008
