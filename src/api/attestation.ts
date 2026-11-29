@@ -71,7 +71,9 @@ export const SYSTEM_ATTESTATION_TOKEN: OperationSpec = {
  * `POST /api/system/config/attestation` with `kid`: a token for exactly
  * `keymgmt:use:<kid>` with the hex case as sent, a role other than `M`, and
  * HTTPS — 418 over plain HTTP (OAS 286, 292-294, 2711-2714). A device that
- * is not initialised answers 403, so there is no tokenless form.
+ * is not initialised answers 403 (OAS 2709-2710), so there is no tokenless
+ * form; the login for the scope already fails there with 409 (OAS 643-645,
+ * 716), before the attestation request.
  */
 export const SYSTEM_ATTESTATION_TOKEN_KEY: OperationSpec = {
   name: 'system.attestationToken',

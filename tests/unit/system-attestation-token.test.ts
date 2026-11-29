@@ -15,7 +15,7 @@ import {
 } from '../../src/index.js';
 import { ATT_DEVICE_PAYLOAD, ATT_DEVICE_RESULT, ATT_HEADER, ATT_KEY_PAYLOAD, ATT_KEY_RESULT, ATT_NONCE, ATT_NONCE_B64, attestationJws } from '../support/attestation.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
-import type { FakeFetch } from '../support/fake-fetch.js';
+import { FakeFetch } from '../support/fake-fetch.js';
 import { claimsOf } from '../support/login.js';
 
 const KID = '0123456789abcdef0123456789abcdef';
@@ -274,7 +274,7 @@ describe('system.attestationToken: scope and TLS', () => {
   });
 
   // verifies: REQ-SYS-037, REQ-SYS-017
-  it('without kid on a device that is not initialised goes without a token; with kid it still logs in (the device answers 403)', async () => {
+  it('without kid on a device that is not initialised goes without a token; with kid the login challenge already fails with 409', async () => {
     const fresh = loginDevice()
       .always('GET', '/api/system/status', { body: { ...STATUS, inited: false } })
       .always('POST', '/api/system/config/attestation', { body: { attestation: attestationJws({ ...ATT_DEVICE_PAYLOAD, auth: undefined }) } });
@@ -283,9 +283,17 @@ describe('system.attestationToken: scope and TLS', () => {
     expect(loginScopes(fresh)).toEqual([]);
     expect(bearerOf(fresh, 'POST', '/api/system/config/attestation')).toBeUndefined();
 
-    const withKid = loginDevice().always('GET', '/api/system/status', { body: { ...STATUS, inited: false } }).on('POST', '/api/system/config/attestation', { status: 403 });
-    await expect(loggedInClient(withKid).system.attestationToken({ nonce: ATT_NONCE, aud: 'a', kid: KID })).rejects.toThrow(HemForbiddenError);
-    expect(loginScopes(withKid)).toEqual([`keymgmt:use:${KID}`]);
+    // The kid form has no tokenless path: it logs in for keymgmt:use:<kid>, and an
+    // uninitialised device refuses the login challenge with 409 (OAS 643-645, 716),
+    // so the device's own 403 (OAS 2709-2710) is never reached.
+    const withKid = new FakeFetch()
+      .always('GET', '/api/auth/token', { status: 409 })
+      .always('GET', '/api/system/status', { body: { ...STATUS, inited: false } })
+      .on('POST', '/api/system/config/attestation', { status: 403 });
+    await expect(loggedInClient(withKid).system.attestationToken({ nonce: ATT_NONCE, aud: 'a', kid: KID })).rejects.toThrow(HemDeviceStateError);
+    expect(withKid.requestsTo('GET', '/api/auth/token')).toHaveLength(1);
+    expect(loginScopes(withKid)).toEqual([]);
+    expect(withKid.requestsTo('POST', '/api/system/config/attestation')).toHaveLength(0);
     expect(operationRequests(withKid).filter((r) => r.path === '/api/system/status')).toHaveLength(0);
   });
 });

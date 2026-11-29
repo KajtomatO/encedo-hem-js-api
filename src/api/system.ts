@@ -1721,11 +1721,15 @@ export interface SystemApi {
    *   public-key-only import or a system record (OAS 2727-2732, 2820-2844).
    *   Without `pop` an unknown `kid` gives a token without a key block.
    * @throws HemForbiddenError (403) with `kid`: the token lacks exactly
-   *   `keymgmt:use:<kid>` (hex case included), is a master token, or the
-   *   device is not initialised; this 403 is not audit-logged (OAS 2851-2856).
+   *   `keymgmt:use:<kid>` (hex case included) or is a master token; this 403
+   *   is not audit-logged (OAS 2851-2856).
    * @throws HemDeviceStateError (409) while a software install runs or (PPA)
    *   the disks are being formatted, in the self-test failure state, and on
-   *   an EPA without its attestation key (OAS 2859-2864).
+   *   an EPA without its attestation key (OAS 2859-2864). With `kid` on a
+   *   device that is not initialised the login for `keymgmt:use:<kid>`
+   *   already fails with this 409 (OAS 643-645, 716), before any attestation
+   *   request; the device's own 403 for that case (OAS 2709-2710) needs a
+   *   token that cannot exist.
    * @throws HemDeviceError (500) when the signer key could not be read, an
    *   allocation failed or the proof failed after its arguments were
    *   accepted (empty body); when the signing failed the body is the bare
