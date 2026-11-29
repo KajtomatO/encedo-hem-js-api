@@ -1,0 +1,35 @@
+// Disposable: an API reboot of the run's own module, then a login through the
+// library's clock recovery. The module is provisioned with trusted_ts on, so a
+// boot with its clock unset answers the login challenge with 403 until a
+// check-in (OAS 643-646); the session runs that one check-in and logs in again
+// (REQ-AUTH-009). On the virtual HEM the reboot is an instant new boot, not a
+// power cycle (docs/FW-1.3.1-DIFFERENCES.md D-04). Findings go to the run log
+// (prefix `[reboot]`).
+import { expect, it } from 'vitest';
+import { DeviceRecorder } from '../support/device-watch.js';
+import { describeDisposable, deviceClient, waitForStatus } from '../support/disposable-env.js';
+
+function log(label: string, value: unknown): void {
+  process.stderr.write(`[reboot] ${label}: ${JSON.stringify(value)}\n`);
+}
+
+describeDisposable('an API reboot of the run’s own module', () => {
+  // verifies: REQ-SYS-029, REQ-AUTH-009
+  it('reboots, comes back, and a login afterwards recovers the clock through one check-in', async () => {
+    const probe = deviceClient({ passphrase: undefined, minIntervalMs: 0 });
+    const before = await probe.system.status();
+    const started = Date.now();
+    const result = await deviceClient().system.reboot();
+    log('reboot', { ...result, uptimeBefore: before.uptime });
+    const after = await waitForStatus(probe, (s) => s.uptime < before.uptime || !s.clockSet, 120_000);
+    log('status after the reboot', { uptime: after.uptime, clockSet: after.clockSet, initialised: after.initialised, ms: Date.now() - started });
+    expect(after.initialised).toBe(true);
+
+    const recorder = new DeviceRecorder();
+    const client = deviceClient({ fetch: recorder.fetch });
+    const keys = await client.keys.listAll();
+    log('login after the reboot', { listed: keys.length, proofs: recorder.proofs, checkins: recorder.checkins, clockWasSet: after.clockSet });
+    if (!after.clockSet) expect(recorder.checkins).toBe(1);
+    expect((await probe.system.status()).clockSet).toBe(true);
+  });
+});

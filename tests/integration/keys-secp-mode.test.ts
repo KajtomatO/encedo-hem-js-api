@@ -1,9 +1,12 @@
 // Live: the library's `mode: ECDH` default for SECP keys on create, import and
 // derive (ARCHITECTURE.md §6 quirk 11), on EHEMTEST keys only. Findings go to
-// the run log (prefix `[secp-mode]`).
+// the run log (prefix `[secp-mode]`). The agreement asks for the raw secret only
+// with the device policy `raw_ecdh_enabled`, and for its SHA2-256 digest
+// otherwise (OAS 6590-6598; REQ-TEST-014): both show that the key agrees.
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { HemClient, KeyEntry } from '../../src/index.js';
-import { describeDevice, deviceClient } from '../support/integration-env.js';
+import { describeDevice, deviceClient, itLater } from '../support/integration-env.js';
+import { readDevicePolicy } from '../support/policy.js';
 import { TestKeys } from '../support/test-keys.js';
 
 function log(label: string, value: unknown): void {
@@ -26,8 +29,12 @@ describeDevice('SECP keys get mode ECDH by default', () => {
   let peerPub: Uint8Array;
   let p256Kid: string;
   let listed: (kid: string) => Promise<KeyEntry | undefined>;
+  /** No `alg` (the raw secret) with `raw_ecdh_enabled`, its SHA2-256 digest without. */
+  let output: { alg?: 'SHA2-256' };
 
   beforeAll(async () => {
+    output = (await readDevicePolicy()).includes('raw_ecdh_enabled') ? {} : { alg: 'SHA2-256' };
+    log('agreement output', output.alg ?? 'raw');
     client = deviceClient();
     keys = new TestKeys(client);
     peerPub = await localP256Compressed();
@@ -43,7 +50,7 @@ describeDevice('SECP keys get mode ECDH by default', () => {
   // verifies: REQ-KEY-001
   it('a SECP256R1 key created without a mode is listed with the ECDH flag and completes an ECDH', async () => {
     const entry = await listed(p256Kid);
-    const secret = await client.crypto.ecdh({ kid: p256Kid, peer: { pubkey: peerPub } });
+    const secret = await client.crypto.ecdh({ kid: p256Kid, peer: { pubkey: peerPub }, ...output });
     log('created without mode', { type: entry?.type.raw, secretBytes: secret.length });
     expect(entry?.type.flags).toContain('ECDH');
     expect(entry?.type.flags).not.toContain('ExDSA');
@@ -55,15 +62,17 @@ describeDevice('SECP keys get mode ECDH by default', () => {
     const imported = await client.keys.import({ label: keys.label(), pubkey: peerPub, type: 'SECP256R1' });
     keys.track(imported);
     const entry = await listed(imported);
-    const viaStored = await client.crypto.ecdh({ kid: p256Kid, peer: { extKid: imported } });
-    const viaRaw = await client.crypto.ecdh({ kid: p256Kid, peer: { pubkey: peerPub } });
+    const viaStored = await client.crypto.ecdh({ kid: p256Kid, peer: { extKid: imported }, ...output });
+    const viaRaw = await client.crypto.ecdh({ kid: p256Kid, peer: { pubkey: peerPub }, ...output });
     log('imported without mode', { type: entry?.type.raw, sameSecret: same(viaStored, viaRaw) });
     expect(entry?.type.flags).toContain('ECDH');
     expect(same(viaStored, viaRaw)).toBe(true);
   }, 60_000);
 
   // verifies: REQ-KEY-009
-  it('records that firmware 1.2.2 refuses a SECP256R1 derive target (the library still sends mode ECDH for it)', async () => {
+  // A firmware 1.2.2 record (REQ-TEST-011): the virtual HEM on 1.3.1 derives this target. The derive
+  // redesign of STEP-M4A-120 replaces the expectation with the 1.3.1 contract's.
+  itLater('STEP-M4A-120', 'records that the old firmware refused a SECP256R1 derive target (the library still sends mode ECDH for it)', async () => {
     // Probed on 2026-10-27 with no mode, ECDH and ECDH,ExDSA, from X25519 and
     // P-256 sources: always 406, while CURVE25519, ED25519, AES and SHA targets
     // derive. A second derivation from the same material is a 406 duplicate

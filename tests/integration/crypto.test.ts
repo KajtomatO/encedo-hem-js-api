@@ -2,9 +2,9 @@
 // token serving both key get and a crypto call; the scope each M1 operation was
 // accepted with. Findings go to the run log (prefix `[crypto]`).
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { type HemClient, HemError, createNodeFetch } from '../../src/index.js';
+import { type HemClient, HemError } from '../../src/index.js';
 import type { FetchFunction } from '../../src/transport/transport.js';
-import { describeDevice, deviceClient } from '../support/integration-env.js';
+import { describeDevice, deviceClient, deviceTransport } from '../support/integration-env.js';
 import { claimsOf } from '../support/login.js';
 import { TestKeys } from '../support/test-keys.js';
 
@@ -20,7 +20,7 @@ class ScopeRecorder {
   readonly loginScopes: string[] = [];
   readonly fetch: FetchFunction;
 
-  constructor(inner: FetchFunction = createNodeFetch()) {
+  constructor(inner: FetchFunction = deviceTransport()) {
     this.fetch = async (input, init) => {
       const path = new URL(input).pathname;
       const method = init.method ?? 'GET';

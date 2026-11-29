@@ -2,7 +2,7 @@
 // Findings go to the run log (prefix `[aes]`).
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { type CipherAlgorithm, type HemClient, HemOperationFailedError } from '../../src/index.js';
-import { describeDevice, deviceClient } from '../support/integration-env.js';
+import { describeDevice, deviceClient, itLater } from '../support/integration-env.js';
 import { TestKeys } from '../support/test-keys.js';
 
 function log(label: string, value: unknown): void {
@@ -31,12 +31,8 @@ describeDevice('AES encrypt and decrypt on the device', () => {
     log('cleanup', 'done');
   }, 120_000);
 
-  // verifies: REQ-OPS-008, REQ-OPS-009
-  it.each<[CipherAlgorithm, Uint8Array]>([
-    ['AES256-ECB', BLOCK_MSG],
-    ['AES256-CBC', MSG],
-    ['AES256-GCM', MSG],
-  ])('%s round-trips; IV and tag lengths recorded', async (alg, msg) => {
+  /** One round trip; IV and tag lengths go to the run log. */
+  async function roundTrip(alg: CipherAlgorithm, msg: Uint8Array): Promise<void> {
     const gcm = alg.endsWith('GCM');
     const encrypted = await client.crypto.encrypt({ kid, msg, alg, ...(gcm ? { aad: AAD } : {}) });
     log(alg, { plaintextBytes: msg.length, ciphertextBytes: encrypted.ciphertext.length, ivBytes: encrypted.iv?.length ?? null, tagBytes: encrypted.tag?.length ?? null });
@@ -45,7 +41,14 @@ describeDevice('AES encrypt and decrypt on the device', () => {
     if (alg.endsWith('ECB')) expect(encrypted.iv).toBeUndefined();
     else expect(encrypted.iv).toHaveLength(16);
     if (gcm) expect(encrypted.tag).toHaveLength(16);
-  }, 60_000);
+  }
+
+  // verifies: REQ-OPS-008, REQ-OPS-009
+  it('AES256-CBC round-trips; IV and tag lengths recorded', () => roundTrip('AES256-CBC', MSG), 60_000);
+
+  // Firmware 1.3.1 removed ECB (OAS 11708-11709) and returns a 12-byte GCM IV (OAS 5996-5997); the library follows in STEP-M4A-150.
+  itLater('STEP-M4A-150', 'AES256-ECB round-trips; IV and tag lengths recorded', () => roundTrip('AES256-ECB', BLOCK_MSG), 60_000);
+  itLater('STEP-M4A-150', 'AES256-GCM round-trips; IV and tag lengths recorded', () => roundTrip('AES256-GCM', MSG), 60_000);
 
   // verifies: REQ-OPS-008
   it('two GCM encryptions of the same message use different IVs', async () => {
@@ -56,7 +59,7 @@ describeDevice('AES encrypt and decrypt on the device', () => {
   }, 60_000);
 
   // verifies: REQ-OPS-009
-  it('a GCM message with an altered tag, and one with other AAD, fail with the recorded status', async () => {
+  itLater('STEP-M4A-150', 'a GCM message with an altered tag, and one with other AAD, fail with the recorded status', async () => {
     const encrypted = await client.crypto.encrypt({ kid, msg: MSG, alg: 'AES256-GCM', aad: AAD });
     const tag = Uint8Array.from(encrypted.tag as Uint8Array);
     tag[0] = (tag[0] as number) ^ 0x80;

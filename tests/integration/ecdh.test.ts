@@ -1,9 +1,13 @@
 // Live: ECDH against a locally generated peer, and the ECDH-agreed key mode of
 // encrypt/decrypt and HMAC, on EHEMTEST keys only. Findings go to the run log
-// (prefix `[ecdh]`).
+// (prefix `[ecdh]`). The raw secret (no `alg`) is returned only with the device
+// policy `raw_ecdh_enabled` or a key flag `ECDH_RAW`, otherwise 403 after the
+// agreement (OAS 6590-6598): the raw tests read the module's policy and assert
+// that branch (REQ-TEST-014); both legs of the local live run cover both.
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import type { HemClient } from '../../src/index.js';
-import { describeDevice, deviceClient } from '../support/integration-env.js';
+import { type HemClient, HemForbiddenError } from '../../src/index.js';
+import { describeDevice, deviceClient, itLater } from '../support/integration-env.js';
+import { readDevicePolicy } from '../support/policy.js';
 import { TestKeys } from '../support/test-keys.js';
 
 function log(label: string, value: unknown): void {
@@ -46,8 +50,11 @@ describeDevice('ECDH and the agreed-key mode on the device', () => {
   let p384Kid: string;
   let xPeer: LocalPeer;
   let devicePub: Uint8Array;
+  let rawAllowed: boolean;
 
   beforeAll(async () => {
+    rawAllowed = (await readDevicePolicy()).includes('raw_ecdh_enabled');
+    log('device policy', { rawAllowed });
     client = deviceClient();
     keys = new TestKeys(client);
     xKid = await keys.create({ type: 'CURVE25519' });
@@ -62,12 +69,17 @@ describeDevice('ECDH and the agreed-key mode on the device', () => {
     log('cleanup', 'done');
   }, 120_000);
 
-  // verifies: REQ-OPS-010
-  it('the device’s raw X25519 secret equals the one computed locally with Web Crypto; the digest form too', async () => {
-    const device = await client.crypto.ecdh({ kid: xKid, peer: { pubkey: xPeer.publicKey } });
+  // verifies: REQ-OPS-010, REQ-TEST-014
+  it('the device’s raw X25519 secret equals the one computed locally with Web Crypto (403 without raw_ecdh_enabled); the digest form too', async () => {
     const local = await xPeer.secretWith(devicePub);
-    log('X25519', { deviceBytes: device.length, localBytes: local.length, equal: same(device, local) });
-    expect(same(device, local)).toBe(true);
+    const device = await client.crypto.ecdh({ kid: xKid, peer: { pubkey: xPeer.publicKey } }).catch((e: unknown) => e);
+    if (rawAllowed) {
+      log('X25519', { deviceBytes: (device as Uint8Array).length, localBytes: local.length, equal: same(device as Uint8Array, local) });
+      expect(same(device as Uint8Array, local)).toBe(true);
+    } else {
+      log('X25519 raw without the policy', { name: (device as Error).name, status: (device as { status?: number }).status });
+      expect(device).toBeInstanceOf(HemForbiddenError);
+    }
     const digest = await client.crypto.ecdh({ kid: xKid, peer: { pubkey: xPeer.publicKey }, alg: 'SHA2-384' });
     const localDigest = new Uint8Array(await crypto.subtle.digest('SHA-384', buf(local)));
     log('X25519 SHA2-384', { deviceBytes: digest.length, equalsLocalDigestOfSecret: same(digest, localDigest) });
@@ -118,21 +130,29 @@ describeDevice('ECDH and the agreed-key mode on the device', () => {
       return client.crypto.ecdh({ kid: xKid, peer: { extKid: other } });
     });
     const types = Object.fromEntries((await client.keys.listAll()).filter((k) => keys.created.includes(k.kid)).map((k) => [k.kid.slice(0, 8), k.type.raw]));
-    log('P-384 raw', { keyWithEcdhMode: { compressedPeer: compressed, uncompressedPeer: uncompressed, storedLocalPeer: stored, twoDeviceKeys: twoStored }, keyWithLibraryDefaultMode: libraryDefault384, p256LibraryDefaultMode: stored256, p256ExplicitEcdhMode: explicitMode256, curve448TwoDeviceKeys: curve448, x25519TwoDeviceKeys, listedTypes: types });
-    expect(x25519TwoDeviceKeys.ok).toBe(true);
-    expect(compressed.ok || stored.ok, 'a P-384 key created with mode ECDH agrees with a P-384 peer').toBe(true);
+    log('P-384 raw', { rawAllowed, keyWithEcdhMode: { compressedPeer: compressed, uncompressedPeer: uncompressed, storedLocalPeer: stored, twoDeviceKeys: twoStored }, keyWithLibraryDefaultMode: libraryDefault384, p256LibraryDefaultMode: stored256, p256ExplicitEcdhMode: explicitMode256, curve448TwoDeviceKeys: curve448, x25519TwoDeviceKeys, listedTypes: types });
+    if (rawAllowed) {
+      expect(x25519TwoDeviceKeys.ok).toBe(true);
+      expect(compressed.ok || stored.ok, 'a P-384 key created with mode ECDH agrees with a P-384 peer').toBe(true);
+    } else {
+      expect(x25519TwoDeviceKeys.error).toMatch(/^HemForbiddenError 403/);
+      // The 403 comes after the agreement, so the peer form that agrees is the one refused for the policy.
+      expect([compressed, stored].some((a) => /^HemForbiddenError 403/.test(a.error ?? '')), 'a P-384 agreement is refused for the policy').toBe(true);
+    }
   }, 180_000);
 
   // verifies: REQ-OPS-010
-  it('a stored peer works too: ECDH with the imported local public key gives the same secret', async () => {
+  it('a stored peer works too: ECDH with the imported local public key gives the same secret (the same 403 without raw_ecdh_enabled)', async () => {
     const imported = await client.keys.import({ label: keys.label(), pubkey: xPeer.publicKey, type: 'CURVE25519' });
     keys.track(imported);
-    const viaStored = await client.crypto.ecdh({ kid: xKid, peer: { extKid: imported } });
-    expect(same(viaStored, await xPeer.secretWith(devicePub))).toBe(true);
+    const viaStored = await client.crypto.ecdh({ kid: xKid, peer: { extKid: imported } }).catch((e: unknown) => e);
+    if (rawAllowed) expect(same(viaStored as Uint8Array, await xPeer.secretWith(devicePub))).toBe(true);
+    else expect(viaStored).toBeInstanceOf(HemForbiddenError);
   }, 60_000);
 
   // verifies: REQ-OPS-015
-  it('agreed-key encrypt then decrypt with the same pair and context returns the message', async () => {
+  // The GCM IV of firmware 1.3.1 is 12 bytes (OAS 5996-5997); the library follows in STEP-M4A-150.
+  itLater('STEP-M4A-150', 'agreed-key encrypt then decrypt with the same pair and context returns the message', async () => {
     const ctx = new TextEncoder().encode('EHEMTEST ctx');
     const encrypted = await client.crypto.encrypt({ kid: xKid, msg: MSG, alg: 'AES256-GCM', peer: { pubkey: xPeer.publicKey }, ctx });
     const decrypted = await client.crypto.decrypt({ kid: xKid, msg: encrypted.ciphertext, alg: 'AES256-GCM', iv: encrypted.iv, tag: encrypted.tag, peer: { pubkey: xPeer.publicKey }, ctx });

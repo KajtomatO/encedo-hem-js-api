@@ -3,10 +3,10 @@
 // responses, and the plain-HTTP refusal that never reaches the device (the 418
 // path, OAS 289-296). Findings go to the run log (prefix `[errors]`).
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { HemClient, HemDeviceError, HemForbiddenError, HemNotFoundError, HemTlsRequiredError, HemUnauthenticatedError, createNodeFetch } from '../../src/index.js';
+import { HemClient, HemDeviceError, HemForbiddenError, HemNotFoundError, HemTlsRequiredError, HemUnauthenticatedError } from '../../src/index.js';
 import { contextOf } from '../../src/client.js';
 import type { FetchFunction, TransportRequest } from '../../src/transport/transport.js';
-import { describeDevice, deviceClient, requireDevice } from '../support/integration-env.js';
+import { describeDevice, deviceClient, requireDevice, deviceTransport } from '../support/integration-env.js';
 import { TestKeys } from '../support/test-keys.js';
 
 function log(label: string, value: unknown): void {
@@ -18,7 +18,7 @@ class ErrorBodies {
   readonly seen: { path: string; status: number; bodyBytes: number; contentType: string | null }[] = [];
   readonly fetch: FetchFunction;
 
-  constructor(inner: FetchFunction = createNodeFetch()) {
+  constructor(inner: FetchFunction = deviceTransport()) {
     this.fetch = async (input, init) => {
       const response = await inner(input, init);
       if (response.status < 200 || response.status > 299) {

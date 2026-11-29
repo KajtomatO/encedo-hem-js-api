@@ -3,7 +3,7 @@
 // log (prefix `[sig]`).
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { type HemClient, HemNotFoundError } from '../../src/index.js';
-import { describeDevice, deviceClient } from '../support/integration-env.js';
+import { describeDevice, deviceClient, itLater } from '../support/integration-env.js';
 import { TestKeys } from '../support/test-keys.js';
 
 function log(label: string, value: unknown): void {
@@ -108,7 +108,7 @@ describeDevice('signatures and MACs on the device', () => {
     const unknown = randomKid();
     const error = await client.crypto.hmacVerify({ kid: unknown, msg: MSG, mac }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HemNotFoundError);
-    // The reference answers verified: false (OAS 5491-5494), the virtual HEM 404: either is accepted until M4B.
+    // The reference answers verified: false (OAS 5491-5494), the virtual HEM 404 (docs/FW-1.3.1-DIFFERENCES.md D-10): either is accepted until M4B.
     const asymmetric = await client.crypto.hmacVerify({ kid: edKid, msg: MSG, mac }).then(
       (verified) => ({ outcome: 'verdict', verified }),
       (e: unknown) => ({ outcome: (e as Error).name, status: (e as { status?: number }).status }),
@@ -118,7 +118,8 @@ describeDevice('signatures and MACs on the device', () => {
   }, 60_000);
 
   // verifies: REQ-OPS-006, REQ-OPS-007
-  it('signs with a P-256 key: DER-encoded, verifies locally with Web Crypto and on the device', async () => {
+  // Firmware 1.3.1 returns ECDSA signatures as raw r‖s; the library follows in STEP-M4A-140 (handed over by STEP-M4A-030).
+  itLater('STEP-M4A-140', 'signs with a P-256 key: DER-encoded, verifies locally with Web Crypto and on the device', async () => {
     const signature = await client.crypto.sign({ kid: p256Kid, msg: MSG, alg: 'SHA256WithECDSA' });
     const raw = derToRaw(signature);
     log('P-256 signature', { bytes: signature.length, firstByte: signature[0], der: raw !== undefined });

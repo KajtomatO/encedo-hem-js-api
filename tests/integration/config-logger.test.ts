@@ -4,7 +4,7 @@
 // (prefix `[cfg]`).
 import { expect, it } from 'vitest';
 import { type DeviceConfig, type HemClient, HemUnsupportedError } from '../../src/index.js';
-import { describeDevice, deviceClient } from '../support/integration-env.js';
+import { describeDevice, deviceClient, requireDevice } from '../support/integration-env.js';
 
 function log(label: string, value: unknown): void {
   process.stderr.write(`[cfg] ${label}: ${JSON.stringify(value)}\n`);
@@ -13,6 +13,16 @@ function log(label: string, value: unknown): void {
 describeDevice('configuration and audit log on the device', () => {
   const client: HemClient = deviceClient();
   let config: DeviceConfig;
+
+  // verifies: REQ-TEST-011
+  it('reports the host name the environment expects (EHEM_TEST_HOSTNAME), or a non-empty one when none is given', async () => {
+    const expected = requireDevice().hostname;
+    const reported = (await client.system.config()).hostname;
+    // The host name is the device's own setting, not a secret of the owner; it is printed for the run log.
+    log('host name', { reported, expected: expected ?? '(EHEM_TEST_HOSTNAME unset)' });
+    if (expected !== undefined) expect(reported).toBe(expected);
+    else expect(reported.length).toBeGreaterThan(0);
+  });
 
   // verifies: REQ-SYS-008, REQ-API-011
   it('reads the configuration; optional fields and the hardware build are recorded', async () => {

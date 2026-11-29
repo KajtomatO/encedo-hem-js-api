@@ -6,7 +6,7 @@ import { KEY_DERIVE } from '../../src/api/keymgmt.js';
 import { invoke } from '../../src/api/core.js';
 import { contextOf } from '../../src/client.js';
 import { type HemClient, HemOperationFailedError, HemProtocolError } from '../../src/index.js';
-import { describeDevice, deviceClient } from '../support/integration-env.js';
+import { describeDevice, deviceClient, itLater } from '../support/integration-env.js';
 import { TestKeys } from '../support/test-keys.js';
 
 function log(label: string, value: unknown): void {
@@ -43,7 +43,8 @@ describeDevice('key update, import and derive on the device', () => {
   const entryOf = async (kid: string) => (await client.keys.listAll()).find((key) => key.kid === kid);
 
   // verifies: REQ-KEY-006
-  it('changes a label and a description, and clears the description, as read back through list', async () => {
+  // Firmware 1.3.1 updates a key field by field; the library follows in STEP-M4A-110.
+  itLater('STEP-M4A-110', 'changes a label and a description, and clears the description, as read back through list', async () => {
     const label = keys.label();
     const descr = new TextEncoder().encode('EHEMTEST m2 renamed');
     await client.keys.update({ kid: aliceKid, label, descr });
@@ -59,14 +60,16 @@ describeDevice('key update, import and derive on the device', () => {
   }, 60_000);
 
   // verifies: REQ-KEY-006
-  it('refuses an update of an unknown key with 406', async () => {
+  // Firmware 1.3.1 answers an unknown KID with 404 (the not-found class); the test follows in STEP-M4A-110.
+  itLater('STEP-M4A-110', 'refuses an update of an unknown key with 406', async () => {
     const error = await client.keys.update({ kid: 'ffffffffffffffffffffffffffffff00', label: 'EHEMTEST-nope', descr: new Uint8Array(0) }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HemOperationFailedError);
     log('update unknown key', { status: (error as HemOperationFailedError).status });
   }, 60_000);
 
   // verifies: REQ-KEY-008
-  it('imports a freshly generated X25519 public key once; the second import is refused', async () => {
+  // Firmware 1.3.1 refuses a duplicate import with 409; the library and test follow in STEP-M4A-100.
+  itLater('STEP-M4A-100', 'imports a freshly generated X25519 public key once; the second import is refused', async () => {
     const pubkey = await localX25519PublicKey();
     const kid = await client.keys.import({ label: keys.label(), pubkey, type: 'CURVE25519', descr: new TextEncoder().encode('EHEMTEST m2 import') });
     keys.track(kid);

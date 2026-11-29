@@ -2,9 +2,9 @@
 // claims and lifetime, renewal, a wrong passphrase, the role. Findings go to the
 // run log (prefix `[login]`). The clock is synced first so lifetimes measure true.
 import { expect, it } from 'vitest';
-import { HemClient, HemUnauthenticatedError, createNodeFetch } from '../../src/index.js';
+import { HemClient, HemUnauthenticatedError } from '../../src/index.js';
 import type { FetchFunction } from '../../src/transport/transport.js';
-import { describeDevice, deviceClient, requireDevice } from '../support/integration-env.js';
+import { describeDevice, deviceClient, requireDevice, deviceTransport } from '../support/integration-env.js';
 import { claimsOf } from '../support/login.js';
 
 function log(label: string, value: unknown): void {
@@ -19,7 +19,7 @@ class Recorder {
   readonly bearers: string[] = [];
   readonly fetch: FetchFunction;
 
-  constructor(inner: FetchFunction = createNodeFetch()) {
+  constructor(inner: FetchFunction = deviceTransport()) {
     this.fetch = async (input, init) => {
       const auth = (init.headers as Record<string, string> | undefined)?.['Authorization'];
       if (auth?.startsWith('Bearer ')) this.bearers.push(auth.slice('Bearer '.length));
