@@ -1,7 +1,7 @@
 ---
 id: REQ-SYS-013
 title: User passphrase change with proof of the current passphrase
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 490-496 change since 1.3.0, 2056-2058 config `nonce`, 2247-2255 user-key change, 10412-10420 `spk` / `nonce`, 10605-10639 `userkey`, `userkey_hmac`, `userkey_nonce`, 2232-2233 roles); https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/encedo/encedo-manager
