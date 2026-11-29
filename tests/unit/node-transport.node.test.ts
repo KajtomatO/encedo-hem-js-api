@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { HemAbortError, HemDeviceError, HemTimeoutError, HemUnreachableError, createNodeFetch } from '../../src/index.js';
 import { isNode } from '../../src/transport/node-https.js';
 import { Transport, type TransportRequest } from '../../src/transport/transport.js';
+import { issueCertificate } from '../support/x509.js';
 
 const fixture = (name: string): Buffer => readFileSync(new URL(`../fixtures/tls/${name}`, import.meta.url));
 const CERT = fixture('cert.pem');
@@ -105,6 +106,28 @@ describe('the Node transport without a supplied fetch', () => {
     for (const name of request?.names ?? []) expect(name, name).not.toMatch(/^(content-type|content-length|authorization)$/);
     expect(request?.headers['content-length']).toBe(String(new TextEncoder().encode(body).byteLength));
     expect(request?.body.toString('utf8')).toBe(body);
+  });
+
+  // verifies: REQ-NET-009, REQ-NET-014, REQ-NET-013
+  it('sends only the allowed headers and the framing ones, X-Request-ID included when given, and asks to close the connection', async () => {
+    await new Transport({ url: plainUrl }).send({ operation: 'test.op', method: 'POST', path: '/api/keymgmt/create', body: '{}', bearer: 't', requestId: 'trace-7' });
+    await new Transport({ url: plainUrl }).send({
+      operation: 'test.upload',
+      method: 'POST',
+      path: '/api/system/upgrade/upload_fw',
+      body: Uint8Array.from([1, 2]),
+      bearer: 't',
+      contentDisposition: 'attachment; filename="firmware.bin"',
+    });
+    await new Transport({ url: plainUrl }).send(get());
+    const [withId, upload, bare] = seen;
+    // The framing headers the HTTP layer writes itself (REQ-NET-009): Host, Content-Length with a body, Connection.
+    expect([...(withId?.names ?? [])].sort()).toEqual(['Authorization', 'Connection', 'Content-Length', 'Content-Type', 'Host', 'X-Request-ID']);
+    expect(withId?.headers['x-request-id']).toBe('trace-7');
+    expect([...(upload?.names ?? [])].sort()).toEqual(['Authorization', 'Connection', 'Content-Disposition', 'Content-Length', 'Content-Type', 'Host']);
+    expect([...(bare?.names ?? [])].sort()).toEqual(['Connection', 'Host']);
+    // One connection per request: the device keeps a connection only when asked with keep-alive (OAS 298-302).
+    for (const request of seen) expect(request.headers['connection']).toBe('close');
   });
 
   // verifies: REQ-NET-013
@@ -212,6 +235,29 @@ describe('createNodeFetch and TLS trust', () => {
     expect((await right.send(get())).status).toBe(200);
     const wrong = new Transport({ url: tlsUrl, fetch: createNodeFetch({ ca: CERT, servername: 'wrong.example' }) });
     await expect(wrong.send(get())).rejects.toThrow(HemUnreachableError);
+  });
+
+  // verifies: REQ-NET-006, REQ-NET-013
+  it('reports an expired certificate under a trusted issuer as HemUnreachableError with an expiry code, not an issuer error', async () => {
+    const day = 86_400_000;
+    const now = Date.now();
+    const ca = issueCertificate({ commonName: 'EHEM Test CA', ca: true, notBefore: new Date(now - 10 * day), notAfter: new Date(now + 10 * day) });
+    const expired = issueCertificate({ commonName: '127.0.0.1', ips: ['127.0.0.1'], dnsNames: ['localhost'], issuer: ca, notBefore: new Date(now - 3 * day), notAfter: new Date(now - day) });
+    const valid = issueCertificate({ commonName: '127.0.0.1', ips: ['127.0.0.1'], dnsNames: ['localhost'], issuer: ca, notBefore: new Date(now - day), notAfter: new Date(now + day) });
+    const servers = [expired, valid].map((leaf) => createTlsServer({ key: leaf.key, cert: leaf.cert }, handle));
+    try {
+      await Promise.all(servers.map((server) => new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))));
+      const [expiredUrl, validUrl] = servers.map((server) => `https://127.0.0.1:${(server.address() as AddressInfo).port}`) as [string, string];
+      // The same issuer, trusted as the only anchor: the valid leaf is reached, so the CA and the chain are right.
+      expect((await new Transport({ url: validUrl, fetch: createNodeFetch({ ca: ca.cert }) }).send(get())).status).toBe(200);
+      const error = await new Transport({ url: expiredUrl, fetch: createNodeFetch({ ca: ca.cert }) }).send(get()).then(() => undefined, (e: unknown) => e);
+      expect(error).toBeInstanceOf(HemUnreachableError);
+      expect((error as HemUnreachableError).requestSent).toBe(false);
+      // Recorded: Node's TLS client (OpenSSL) reports CERT_HAS_EXPIRED, not an issuer error such as UNABLE_TO_GET_ISSUER_CERT_LOCALLY.
+      expect(((error as HemUnreachableError).cause as { code?: unknown }).code).toBe('CERT_HAS_EXPIRED');
+    } finally {
+      await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
+    }
   });
 
   // verifies: REQ-NET-013

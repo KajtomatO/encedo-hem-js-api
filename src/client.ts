@@ -32,11 +32,18 @@ export interface HemClientOptions {
   url: string | URL;
   /**
    * `fetch` used for every device request. Default: on Node.js the library's
-   * own transport over `node:https` (Node's built-in `fetch` cannot talk to
-   * the device, which matches header names case-sensitively), elsewhere
+   * own transport over `node:https`, one connection per request (the same
+   * one `createNodeFetch` builds; it tells a restart operation whether its
+   * request was sent before the connection dropped), elsewhere
    * `globalThis.fetch`. TLS trust for the device certificate, proxies and
    * test doubles are configured here; on Node.js, `createNodeFetch` builds
    * one with custom trust.
+   *
+   * Whatever `fetch` is used, a device request carries only `Content-Type`
+   * (with a body), `Authorization` (authenticated operations),
+   * `Content-Disposition` (uploads) and `X-Request-ID` (when the call's
+   * `requestId` is given): the headers the device's CORS preflight allows
+   * (OAS 195-199).
    */
   fetch?: FetchFunction | undefined;
   /** Time limit of each device request in milliseconds; default 30 000. */

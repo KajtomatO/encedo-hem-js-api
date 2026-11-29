@@ -2542,7 +2542,7 @@ export class SystemApiImpl implements SystemApi {
   async #upload(spec: OperationSpec, invocation: Invocation & { readonly rawBody: Uint8Array }, options: CallOptions | undefined): Promise<void> {
     const timeoutMs = options?.timeoutMs ?? Math.min(this.#context.transport.defaultTimeoutMs + uploadDeadlineMs(invocation.rawBody.byteLength), MAX_TIMER_MS);
     try {
-      await invoke(this.#context, spec, invocation, { signal: options?.signal, timeoutMs });
+      await invoke(this.#context, spec, invocation, { signal: options?.signal, timeoutMs, requestId: options?.requestId });
     } catch (error) {
       throw unsupportedUpload(spec, error);
     }
@@ -2575,7 +2575,7 @@ export class SystemApiImpl implements SystemApi {
   async #pollVerification(spec: OperationSpec, options: UpgradeCheckOptions = {}, notStaged?: string, discardLeftover = false): Promise<UpgradeCheckResult> {
     const interval = positiveMs(options.intervalMs, DEFAULT_UPGRADE_POLL_INTERVAL_MS, 'intervalMs');
     const limit = positiveMs(options.totalTimeoutMs, DEFAULT_UPGRADE_CHECK_TIMEOUT_MS, 'totalTimeoutMs');
-    const callOptions: CallOptions = { signal: options.signal, timeoutMs: options.timeoutMs };
+    const callOptions: CallOptions = { signal: options.signal, timeoutMs: options.timeoutMs, requestId: options.requestId };
     const deadline = Date.now() + limit;
     let first = discardLeftover;
     for (;;) {
@@ -2624,7 +2624,7 @@ export class SystemApiImpl implements SystemApi {
     const mode = options.mode === undefined ? 'classic' : options.mode;
     if (!(WIPE_MODES as readonly unknown[]).includes(mode)) invalid('mode', `must be one of ${WIPE_MODES.join(', ')}`);
     const wipeout = mode === 'factory' ? 'factory' : true;
-    const result = await invokeRestart(this.#context, SYSTEM_WIPE, { body: { wipeout } }, { signal: options.signal, timeoutMs: options.timeoutMs });
+    const result = await invokeRestart(this.#context, SYSTEM_WIPE, { body: { wipeout } }, { signal: options.signal, timeoutMs: options.timeoutMs, requestId: options.requestId });
     this.#context.tokens.logout();
     return result;
   }

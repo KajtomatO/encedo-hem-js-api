@@ -181,6 +181,52 @@ describe('headers', () => {
   });
 });
 
+describe('request ID', () => {
+  // verifies: REQ-NET-014, REQ-NET-009
+  it('sends a given request ID as X-Request-ID with exactly that value, and none without one', async () => {
+    const fake = new FakeFetch().always('POST', /./, { body: {} }).always('GET', /./, { body: {} });
+    const transport = new Transport({ url: 'https://hem.test', fetch: fake.fetch });
+    await transport.send(get('/api/system/status', { requestId: 'abc-1.2_Z' }));
+    expect(fake.last.headers).toEqual({ 'x-request-id': 'abc-1.2_Z' });
+    await transport.send({ operation: 'b', method: 'POST', path: '/api/crypto/hmac/hash', body: '{}', bearer: 'tok', requestId: 'r' });
+    expect(fake.last.headers).toEqual({ 'content-type': 'application/json', authorization: 'Bearer tok', 'x-request-id': 'r' });
+    await transport.send(get());
+    expect(fake.last.headers).toEqual({});
+    await transport.send(get('/api/system/status', { requestId: undefined }));
+    expect(fake.last.headers).toEqual({});
+  });
+
+  // verifies: REQ-NET-014
+  it.each([
+    ['empty', ''],
+    ['65 characters', 'a'.repeat(65)],
+    ['a space', 'a b'],
+    ['a slash', 'a/b'],
+    ['a non-ASCII letter', 'caf\u00e9'],
+    ['a line break', 'a\r\nX-Injected: 1'],
+    ['a number', 42],
+    ['null', null],
+  ])('refuses %s with HemValidationError and no fetch call', async (_, value) => {
+    const fake = new FakeFetch();
+    const transport = new Transport({ url: 'https://hem.test', fetch: fake.fetch });
+    const error = await transport.send(get('/api/system/status', { requestId: value as string })).then(() => undefined, (e: unknown) => e);
+    expect(error).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('requestId');
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // verifies: REQ-NET-014
+  it('sends 1 and 64 characters, and every character of the alphabet', async () => {
+    const fake = new FakeFetch().always('GET', /./, { body: {} });
+    const transport = new Transport({ url: 'https://hem.test', fetch: fake.fetch });
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-';
+    for (const id of ['x', 'y'.repeat(64), alphabet.slice(0, 64), alphabet.slice(1)]) {
+      await transport.send(get('/api/system/status', { requestId: id }));
+      expect(fake.last.headers['x-request-id']).toBe(id);
+    }
+  });
+});
+
 describe('redirects', () => {
   // verifies: REQ-NET-010
   it('asks fetch not to follow redirects', async () => {

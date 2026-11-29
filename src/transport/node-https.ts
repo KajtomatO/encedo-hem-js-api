@@ -1,11 +1,28 @@
 /**
- * The Node.js device transport: `node:https` instead of Node's built-in
- * `fetch`. Firmware 1.2.2 matches header names case-sensitively and Node's
- * `fetch` (undici) always writes `content-length` in lowercase, so every
- * request with a body would be answered with 411 (ARCHITECTURE.md §6 quirk
- * 18). This module spells the names as the device expects and opens one
- * connection per request (quirk 19). A browser never executes it: the only
- * `node:` imports in `src/` are the dynamic ones below.
+ * The Node.js device transport: `node:https` (or `node:http` for an `http:`
+ * URL) instead of Node's built-in `fetch`, one connection per request.
+ *
+ * It was forced by firmware 1.2.2, which matched header names
+ * case-sensitively while Node's `fetch` (undici) writes `content-length` in
+ * lowercase (ARCHITECTURE.md §6 quirk 18), and which closed every connection
+ * (quirk 19). Firmware 1.3.1 matches header names case-insensitively and
+ * honours keep-alive (OAS 51, 298-319, 425-428), so neither quirk holds
+ * any more. The transport is kept by decision (REQ-NET-013, ARCHITECTURE.md
+ * D3; user decision 2026-11-29, standing approval):
+ * - it is the same code as {@link createNodeFetch}, the documented custom-CA
+ *   path, so the default and a custom trust behave alike;
+ * - it reports whether a request had been sent when a connection dropped,
+ *   which the restart operations rely on (REQ-API-013);
+ * - one connection per request stays right: the client sends one request at
+ *   a time anyway (REQ-NET-007), the device has only 3 HTTPS workers
+ *   (OAS 45-46), and an idle kept-alive socket would hold one of them until
+ *   the device drops it after 2 s, without a status (OAS 52). The device
+ *   keeps a connection only when the request asks with
+ *   `Connection: keep-alive` (OAS 298-302); this transport never does.
+ *
+ * The header names are still spelled as given (`Content-Length` included),
+ * now harmless rather than needed. A browser never executes this module:
+ * the only `node:` imports in `src/` are the dynamic ones below.
  *
  * @packageDocumentation
  */
@@ -55,7 +72,7 @@ interface NodeHttpModule {
   request(url: string, options: Record<string, unknown>, callback: (response: NodeResponse) => void): NodeRequest;
 }
 
-/** Whether this runtime is Node.js — the one whose `fetch` cannot drive the device. */
+/** Whether this runtime is Node.js — the one where the client uses this transport by default. */
 // implements: REQ-NET-013 — the single `process` reference in src/, allowed by REQ-BUILD-003 for this file.
 export function isNode(): boolean {
   const p = (globalThis as { process?: { versions?: { node?: unknown } } }).process;
@@ -80,7 +97,7 @@ function encodeBody(body: unknown): Uint8Array | undefined {
 function headerRecord(headers: HeadersInit | undefined): Record<string, string> {
   if (headers === undefined) return {};
   if (headers instanceof Headers) {
-    // Headers lowercases every name, which the device does not understand; the transport never passes one.
+    // Headers lowercases every name; firmware 1.3.1 does not mind (OAS 51), and the transport never passes one.
     const out: Record<string, string> = {};
     headers.forEach((value, name) => {
       out[name] = value;
@@ -137,6 +154,13 @@ function toResponse(status: number, raw: Record<string, string | string[] | unde
  * device certificate needs trust the system does not have, or the device is
  * addressed by IP. Throws `HemUnsupportedError` outside Node.js.
  *
+ * Each request opens its own connection and closes it after the reply. The
+ * device speaks TLS 1.3 only, with `TLS_CHACHA20_POLY1305_SHA256` and
+ * `TLS_AES_256_GCM_SHA384` (OAS 46); Node's defaults offer both. A failed
+ * handshake — an untrusted, expired or mismatched certificate — gets no HTTP
+ * reply and is reported as `HemUnreachableError` with the TLS error as its
+ * `cause` (OAS 48).
+ *
  * @since M1
  */
 // implements: REQ-NET-013
@@ -156,7 +180,8 @@ export function createNodeFetch(options: NodeFetchOptions = {}): FetchFunction {
     const requestOptions: Record<string, unknown> = {
       method: init.method ?? 'GET',
       headers,
-      // One connection per request: the device closes the socket after every response (quirk 19).
+      // One connection per request (REQ-NET-013): no pooled agent, so Node asks for `Connection: close` and the
+      // device closes after the reply (OAS 298-308); nothing idles on one of its 3 HTTPS workers (OAS 45-46, 52).
       agent: false,
       ...tls,
     };

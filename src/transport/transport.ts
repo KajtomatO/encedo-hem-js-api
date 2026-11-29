@@ -33,6 +33,39 @@ export interface CallOptions {
    * against it. Defaults to the client's `timeoutMs` (30 000).
    */
   timeoutMs?: number | undefined;
+  /**
+   * A request ID for this call, sent as the `X-Request-ID` header so the
+   * call can be found again in your own logs or a proxy's: 1 to 64
+   * characters of `A-Z`, `a-z`, `0-9`, `.`, `_` and `-`. Any other value
+   * raises `HemValidationError` before anything is sent — the device would
+   * silently ignore it (OAS 111). Without it no `X-Request-ID` is sent.
+   *
+   * The ID goes on the call's own device requests, including the one
+   * repeat after a re-login, but not on a login the call needs first (a
+   * login may serve several calls, so `auth.login` sends none either) and
+   * never to the cloud relays. It travels in clear on an `http:` URL and is
+   * written to logs: never put a secret, a token or personal data in it.
+   *
+   * The device echoes a valid ID in its reply (OAS 331); the library does
+   * not return the echo, and a browser could not read it anyway, since the
+   * device sends no `Access-Control-Expose-Headers` (OAS 194).
+   *
+   * @remarks Introduced in M4.
+   */
+  requestId?: string | undefined;
+}
+
+/** The `X-Request-ID` format of firmware 1.3.1: 1..64 characters of `[A-Za-z0-9._-]` (OAS 111). */
+const REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
+
+/** Check a caller's request ID: `undefined`, or 1..64 characters of `[A-Za-z0-9._-]`. */
+// implements: REQ-NET-014
+export function validateRequestId(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !REQUEST_ID.test(value)) {
+    throw new HemValidationError('Invalid requestId: must be 1 to 64 characters of A-Z, a-z, 0-9, ".", "_" and "-"', { parameter: 'requestId' });
+  }
+  return value;
 }
 
 /** A request body as a caller may give it: bytes, a `Blob`, or a stream of bytes. */
@@ -218,8 +251,8 @@ export class Transport {
     const { url, prefix } = parseDeviceUrl(options.url);
     this.baseUrl = url;
     this.#prefix = prefix;
-    // implements: REQ-NET-001 — the caller's fetch; else the Node.js transport on Node.js
-    // (Node's built-in fetch cannot drive the device, REQ-NET-013); else the global fetch.
+    // implements: REQ-NET-001 — the caller's fetch; else the Node.js transport on Node.js (kept on firmware 1.3.1
+    // by decision, REQ-NET-013: one connection per request, `requestSent`, the custom-CA path); else the global fetch.
     const fetchFunction =
       options.fetch ?? (isNode() ? createNodeFetch() : typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : undefined);
     if (!fetchFunction) {
@@ -248,6 +281,7 @@ export class Transport {
    * any other status, and any redirect, is raised as a {@link HemError}.
    */
   async send(request: TransportRequest): Promise<TransportResponse> {
+    const requestId = validateRequestId(request.requestId);
     // implements: REQ-NET-003
     if (request.tlsOnly && !this.secure) {
       throw new HemTlsRequiredError(`${request.operation}: refused to send over plain HTTP; the device URL must use https:`, {
@@ -255,13 +289,17 @@ export class Transport {
       });
     }
 
-    // implements: REQ-NET-009 — only Content-Type, Authorization and Content-Disposition, each only when needed.
+    // implements: REQ-NET-009 — only Content-Type, Authorization, Content-Disposition and X-Request-ID, each only when
+    // needed: the device's preflight allows `Content-Type, Authorization, X-Request-ID`, and `Content-Disposition` on a
+    // PPA, the only build with uploads (OAS 30-31, 107, 195-199). Any other header would fail every browser request.
     const headers: Record<string, string> = {};
     if (request.body !== undefined) {
       headers['Content-Type'] = typeof request.body === 'string' ? 'application/json' : 'application/octet-stream';
     }
     if (request.bearer !== undefined) headers['Authorization'] = `Bearer ${request.bearer}`;
     if (request.contentDisposition !== undefined) headers['Content-Disposition'] = request.contentDisposition;
+    // implements: REQ-NET-014 — only when the caller gave one for this call.
+    if (requestId !== undefined) headers['X-Request-ID'] = requestId;
 
     const init: RequestInit = {
       method: request.method,

@@ -130,6 +130,7 @@ BodySource	export type BodySource=Uint8Array|Blob|ReadableStream<Uint8Array>
 CHECKIN_STATUSES	export declare const CHECKIN_STATUSES:readonly["OK","L","W","R","B","U","???"]
 CIPHER_ALGORITHMS	export declare const CIPHER_ALGORITHMS:readonly["AES128-CBC","AES192-CBC","AES256-CBC","AES128-GCM","AES192-GCM","AES256-GCM","CHACHA20-POLY1305"]
 CallOptions	export interface CallOptions
+CallOptions.requestId	requestId?:string|undefined
 CallOptions.signal	signal?:AbortSignal|undefined
 CallOptions.timeoutMs	timeoutMs?:number|undefined
 CheckinRelay	export interface CheckinRelay

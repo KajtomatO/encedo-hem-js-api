@@ -10,7 +10,7 @@ import { utf8Decode } from '../codec/utf8.js';
 import { validateBodySize } from '../codec/validate.js';
 import { checkScope } from '../auth/scope.js';
 import { HemError, type HemErrorOptions, HemProtocolError, HemTlsRequiredError, HemUnreachableError, HemUnsupportedError, copyError } from '../errors.js';
-import type { CallOptions, Transport, TransportResponse } from '../transport/transport.js';
+import { type CallOptions, type Transport, type TransportResponse, validateRequestId } from '../transport/transport.js';
 
 /** API group of an operation, as in the reference. */
 export type ApiGroup = 'auth' | 'system' | 'keymgmt' | 'crypto' | 'logger' | 'storage';
@@ -274,6 +274,8 @@ export function unsupportedUpload(spec: OperationSpec, error: unknown): unknown 
  */
 // implements: REQ-API-005
 export async function invokeRaw(context: BindingContext, spec: OperationSpec, invocation: Invocation, options: CallOptions = {}): Promise<TransportResponse> {
+  // implements: REQ-NET-014 — refused before any request, including the login a token would need.
+  const requestId = validateRequestId(options.requestId);
   const tlsOnly = invocation.tlsOnly ?? spec.tlsOnly;
   // implements: REQ-NET-003 — refused before any request, including the login a token would need.
   if (tlsOnly && !context.transport.secure) {
@@ -293,6 +295,9 @@ export async function invokeRaw(context: BindingContext, spec: OperationSpec, in
       contentDisposition: invocation.contentDisposition,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
+      // implements: REQ-NET-014 — on the operation's request and its repeat after a re-login; never on the login
+      // (the session acquires tokens with the time limit only) nor on the status probe below.
+      requestId,
     });
 
   try {

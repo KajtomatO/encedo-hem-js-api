@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_OPERATIONS } from '../../src/api/operations.js';
 import { base64UrlToBytes, bytesToBase64Url, strictBase64ToBytes } from '../../src/codec/base64.js';
-import { type HemClient, type HemClientOptions, HemProtocolError, HemTlsRequiredError, HemUnauthenticatedError, HemValidationError } from '../../src/index.js';
+import { type CallOptions, type HemClient, type HemClientOptions, HemProtocolError, HemTlsRequiredError, HemUnauthenticatedError, HemValidationError } from '../../src/index.js';
 import { ATT_DEVICE_RESULT, ATT_NONCE, ATT_NONCE_B64, attestationJws } from '../support/attestation.js';
 import { loggedInClient, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch, type RecordedRequest } from '../support/fake-fetch.js';
@@ -56,7 +56,10 @@ const ENTRY_RESULT = { kid: KID, created: 1, label: 'k', updated: 2, type: { raw
 const PAGE_RESULT = { offset: 0, total: 1, listed: 1, deleted: 0, invalid: 0, keys: [ENTRY_RESULT] };
 /** An Ed25519 public key of the exact length the import takes (OAS 5021-5031). */
 const ED_PUB = new Uint8Array(32).fill(2);
-const ALLOWED_HEADERS = ['content-type', 'authorization', 'content-disposition'];
+/** The request headers the 1.3.1 preflight allows (OAS 195-199); the library sets no other (REQ-NET-009). */
+const ALLOWED_HEADERS = ['content-type', 'authorization', 'content-disposition', 'x-request-id'];
+/** A request ID of the 1.3.1 format: 1..64 characters of `[A-Za-z0-9._-]` (OAS 111). */
+const REQUEST_ID = 'trace-1.A_z';
 
 /** The HKDF output length the device uses without `hkdf_len` (OAS 12268-12274). */
 const HKDF_DEFAULT_BYTES: Record<string, number> = { 'HKDF-SHA2-256': 32, 'HKDF-SHA2-384': 48, 'HKDF-SHA2-512': 64 };
@@ -193,8 +196,8 @@ function device(): FakeFetch {
 }
 
 interface Sample {
-  /** Makes the call; for the two login steps, an authenticated call that needs a login. */
-  run(client: HemClient): Promise<unknown>;
+  /** Makes the call with `options` as its call options; for the two login steps, an authenticated call that needs a login. */
+  run(client: HemClient, options?: CallOptions): Promise<unknown>;
   /** Path the request goes to. */
   path: string;
   /** The JSON body, or `{ raw }` for an octet-stream upload. */
@@ -207,381 +210,381 @@ interface Sample {
 const LOG_LIST = { offset: 1, total: 2, listed: 1, ids: ['0000a1b2'], oldest: '0000a1b1', newest: '0000a1b2', current: '0000a1b3' };
 
 const samples: Record<string, Sample> = {
-  'auth.challenge /api/auth/token': { run: (c) => c.keys.list(), path: '/api/auth/token', body: undefined },
-  'auth.login /api/auth/token': { run: (c) => c.keys.list(), path: '/api/auth/token', body: 'proof' },
+  'auth.challenge /api/auth/token': { run: (c, o) => c.keys.list(undefined, o), path: '/api/auth/token', body: undefined },
+  'auth.login /api/auth/token': { run: (c, o) => c.keys.list(undefined, o), path: '/api/auth/token', body: 'proof' },
   'auth.requestApproval /api/auth/ext/request': {
-    run: (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', note: 'n' }),
+    run: (c, o) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', note: 'n' }, o),
     path: '/api/auth/ext/request',
     body: { epk: EPK, scope: 'keymgmt:list', note: 'n' },
     result: { authreq: 'a.b.c', epk: EPK },
   },
   'auth.redeemApproval /api/auth/ext/token': {
-    run: (c) => c.auth.redeemApproval({ authreply: 'reply', scope: 'keymgmt:list' }),
+    run: (c, o) => c.auth.redeemApproval({ authreply: 'reply', scope: 'keymgmt:list' }, o),
     path: '/api/auth/ext/token',
     body: { authreply: 'reply' },
     result: { scope: 'keymgmt:list', scopes: ['keymgmt:list'], role: { kind: 'app', id: 'YXBw' }, expiresAt: v.iat + 900 },
   },
   'auth.initChallenge /api/auth/init': {
-    run: (c) => c.auth.initChallenge(),
+    run: (c, o) => c.auth.initChallenge(o),
     path: '/api/auth/init',
     body: undefined,
     result: { eid: v.eid, spk: v.spk, jti: v.jti, exp: v.iat + 60, genuine: 'gen' },
   },
   'auth.provision /api/auth/init': {
-    run: (c) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: PROVISION_CONFIG }),
+    run: (c, o) => c.auth.provision({ userPassphrase: 'u', masterPassphrase: 'm', config: PROVISION_CONFIG }, o),
     path: '/api/auth/init',
     body: 'init',
     result: { instanceid: 'inst', tokenIssued: true },
   },
   'auth.pairingRequest /api/auth/ext/init': {
-    run: (c) => c.auth.pairingRequest(new Uint8Array(32).fill(1)),
+    run: (c, o) => c.auth.pairingRequest(new Uint8Array(32).fill(1), o),
     path: '/api/auth/ext/init',
     body: { epk: EPK },
     result: { request: 'r.e.q', eid: Uint8Array.from([1, 2]) },
   },
   'auth.pairingReply /api/auth/ext/validate': {
-    run: (c) => c.auth.pairingReply({ pid: new Uint8Array(32).fill(1), reply: 'r.e.p' }),
+    run: (c, o) => c.auth.pairingReply({ pid: new Uint8Array(32).fill(1), reply: 'r.e.p' }, o),
     path: '/api/auth/ext/validate',
     body: { pid: EPK, reply: 'r.e.p' },
     result: { kid: NEW_KID, code: Uint8Array.from([3, 4]) },
   },
   'auth.identityProof /api/auth/ext/mac': {
-    run: (c) => c.auth.identityProof(new Uint8Array(32).fill(1)),
+    run: (c, o) => c.auth.identityProof(new Uint8Array(32).fill(1), o),
     path: '/api/auth/ext/mac',
     body: { epk: EPK },
     result: { nonce: Uint8Array.from([1]), mac: Uint8Array.from([2]), eid: Uint8Array.from([3]) },
   },
   'system.status /api/system/status': {
-    run: (c) => c.system.status(),
+    run: (c, o) => c.system.status(o),
     path: '/api/system/status',
     body: undefined,
     result: { initialised: true, clockSet: false, ctx: 0, uptime: 1, temp: 30, flsState: 0, ccMode: 0, trustedTime: true, fwUpgrade: false, keyStorageLocked: false, keyChainBroken: false },
   },
   'system.version /api/system/version': {
-    run: (c) => c.system.version(),
+    run: (c, o) => c.system.version(o),
     path: '/api/system/version',
     body: undefined,
     result: { hwv: 'h', fwv: 'f', fwk: Uint8Array.from([1, 2]), fws: Uint8Array.from([3, 4]) },
   },
-  'system.getCheckin /api/system/checkin': { run: (c) => c.system.getCheckin(), path: '/api/system/checkin', body: undefined, result: 'chk' },
+  'system.getCheckin /api/system/checkin': { run: (c, o) => c.system.getCheckin(o), path: '/api/system/checkin', body: undefined, result: 'chk' },
   'system.postCheckin /api/system/checkin': {
-    run: (c) => c.system.postCheckin('reply'),
+    run: (c, o) => c.system.postCheckin('reply', o),
     path: '/api/system/checkin',
     body: { checked: 'reply' },
     result: { status: 'OK' },
   },
-  'system.config /api/system/config': { run: (c) => c.system.config(), path: '/api/system/config', body: undefined, result: CONFIG_RESULT },
+  'system.config /api/system/config': { run: (c, o) => c.system.config(o), path: '/api/system/config', body: undefined, result: CONFIG_RESULT },
   'system.updateConfig /api/system/config': {
-    run: (c) => c.system.updateConfig({ origin: '*', trustedTime: true }),
+    run: (c, o) => c.system.updateConfig({ origin: '*', trustedTime: true }, o),
     path: '/api/system/config',
     body: { origin: '*', trusted_ts: true },
     result: { updated: true, rebootRequired: true },
   },
-  'system.generateCsr /api/system/config': { run: (c) => c.system.generateCsr(), path: '/api/system/config', body: { gen_csr: true }, result: { csr: Uint8Array.from([0x30, 0]) } },
+  'system.generateCsr /api/system/config': { run: (c, o) => c.system.generateCsr(o), path: '/api/system/config', body: { gen_csr: true }, result: { csr: Uint8Array.from([0x30, 0]) } },
   'system.importTls /api/system/config': {
-    run: (c) => c.system.importTls({ crt: Uint8Array.from([1, 2]) }),
+    run: (c, o) => c.system.importTls({ crt: Uint8Array.from([1, 2]) }, o),
     path: '/api/system/config',
     body: { tls: { crt: 'AQI=' } },
     result: { rebootRequired: true },
   },
   'system.selftest /api/system/selftest': {
-    run: (c) => c.system.selftest(),
+    run: (c, o) => c.system.selftest(o),
     path: '/api/system/selftest',
     body: undefined,
     result: { flsState: 0, selftestTs: 5, lastSelftestTs: 0, lastFlsState: 0, lastEntropytestTs: 3, lastKatTs: 4, ccMode: 0, flsRaw: 0, repoStats: { total: 1, deleted: 0, invalid: 0, fragmented: 0, freeslots: 9 } },
   },
   'system.attestation /api/system/config/attestation': {
-    run: (c) => c.system.attestation(),
+    run: (c, o) => c.system.attestation(o),
     path: '/api/system/config/attestation',
     body: undefined,
     result: { genuine: GENUINE, crt: Uint8Array.from([1, 2]) },
   },
   'system.attestation /api/system/config/attestation/{nonce}': {
-    run: (c) => c.system.attestation({ nonce: ATT_NONCE }),
+    run: (c, o) => c.system.attestation({ nonce: ATT_NONCE, ...o }),
     path: `/api/system/config/attestation/${ATT_SEGMENT}`,
     body: undefined,
     result: { genuine: `${ATT_SEGMENT}.${GENUINE}`, crt: Uint8Array.from([1, 2]) },
   },
   'system.attestationToken /api/system/config/attestation (device)': {
-    run: (c) => c.system.attestationToken({ nonce: ATT_NONCE, aud: 'aud' }),
+    run: (c, o) => c.system.attestationToken({ nonce: ATT_NONCE, aud: 'aud' }, o),
     path: '/api/system/config/attestation',
     body: { nonce: ATT_NONCE_B64, aud: 'aud' },
     result: { token: ATT_JWS, ...ATT_DEVICE_RESULT },
   },
   'system.attestationToken /api/system/config/attestation (kid)': {
-    run: (c) => c.system.attestationToken({ nonce: ATT_NONCE, aud: 'aud', kid: KID, includeMetadata: true, pop: {} }),
+    run: (c, o) => c.system.attestationToken({ nonce: ATT_NONCE, aud: 'aud', kid: KID, includeMetadata: true, pop: {} }, o),
     path: '/api/system/config/attestation',
     body: { nonce: ATT_NONCE_B64, aud: 'aud', kid: KID, include_metadata: true, pop_args: {} },
     result: { token: ATT_JWS, ...ATT_DEVICE_RESULT },
   },
   'system.writeAttestationCertificate /api/system/config/provisioning': {
-    run: (c) => c.system.writeAttestationCertificate({ genuine: 'tok', crt: Uint8Array.from([1, 2]) }),
+    run: (c, o) => c.system.writeAttestationCertificate({ genuine: 'tok', crt: Uint8Array.from([1, 2]) }, o),
     path: '/api/system/config/provisioning',
     body: { genuine: 'tok', crt: 'AQI=' },
     result: undefined,
   },
   'system.uploadFirmware /api/system/upgrade/upload_fw': {
-    run: (c) => c.system.uploadFirmware(Uint8Array.from([1, 2, 3])),
+    run: (c, o) => c.system.uploadFirmware(Uint8Array.from([1, 2, 3]), o),
     path: '/api/system/upgrade/upload_fw',
     body: { raw: Uint8Array.from([1, 2, 3]) },
     result: undefined,
   },
   'system.uploadDashboard /api/system/upgrade/upload_ui': {
-    run: (c) => c.system.uploadDashboard(Uint8Array.from([4, 5])),
+    run: (c, o) => c.system.uploadDashboard(Uint8Array.from([4, 5]), o),
     path: '/api/system/upgrade/upload_ui',
     body: { raw: Uint8Array.from([4, 5]) },
     result: undefined,
   },
-  'system.checkFirmware /api/system/upgrade/check_fw': { run: (c) => c.system.checkFirmware(), path: '/api/system/upgrade/check_fw', body: undefined, result: { verified: true } },
-  'system.checkDashboard /api/system/upgrade/check_ui': { run: (c) => c.system.checkDashboard(), path: '/api/system/upgrade/check_ui', body: undefined, result: { verified: true } },
-  'system.installFirmware /api/system/upgrade/install_fw': { run: (c) => c.system.installFirmware(), path: '/api/system/upgrade/install_fw', body: undefined, result: { acknowledged: true } },
-  'system.activateDashboard /api/system/upgrade/install_ui': { run: (c) => c.system.activateDashboard(), path: '/api/system/upgrade/install_ui', body: undefined, result: undefined },
-  'system.rebootIntoUsbMode /api/system/upgrade/usbmode': { run: (c) => c.system.rebootIntoUsbMode(), path: '/api/system/upgrade/usbmode', body: undefined, result: { acknowledged: true } },
-  'system.recoverTls /api/system/config': { run: (c) => c.system.recoverTls(), path: '/api/system/config', body: { tls: BUNDLE }, result: { rebootRequired: true } },
-  'system.wipe /api/system/config': { run: (c) => c.system.wipe(), path: '/api/system/config', body: { wipeout: true }, result: { acknowledged: true } },
+  'system.checkFirmware /api/system/upgrade/check_fw': { run: (c, o) => c.system.checkFirmware(o), path: '/api/system/upgrade/check_fw', body: undefined, result: { verified: true } },
+  'system.checkDashboard /api/system/upgrade/check_ui': { run: (c, o) => c.system.checkDashboard(o), path: '/api/system/upgrade/check_ui', body: undefined, result: { verified: true } },
+  'system.installFirmware /api/system/upgrade/install_fw': { run: (c, o) => c.system.installFirmware(o), path: '/api/system/upgrade/install_fw', body: undefined, result: { acknowledged: true } },
+  'system.activateDashboard /api/system/upgrade/install_ui': { run: (c, o) => c.system.activateDashboard(o), path: '/api/system/upgrade/install_ui', body: undefined, result: undefined },
+  'system.rebootIntoUsbMode /api/system/upgrade/usbmode': { run: (c, o) => c.system.rebootIntoUsbMode(o), path: '/api/system/upgrade/usbmode', body: undefined, result: { acknowledged: true } },
+  'system.recoverTls /api/system/config': { run: (c, o) => c.system.recoverTls(o), path: '/api/system/config', body: { tls: BUNDLE }, result: { rebootRequired: true } },
+  'system.wipe /api/system/config': { run: (c, o) => c.system.wipe(o), path: '/api/system/config', body: { wipeout: true }, result: { acknowledged: true } },
   'system.bootstrapEpa /api/system/config': {
-    run: (c) => c.system.bootstrapEpa({ att: { seed: new Uint8Array(32), epoch: 0 } }),
+    run: (c, o) => c.system.bootstrapEpa({ att: { seed: new Uint8Array(32), epoch: 0 } }, o),
     path: '/api/system/config',
     body: { att: { seed: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', epoch: 0 } },
     result: {},
   },
   'auth.changePassphrase /api/system/config': {
-    run: (c) => c.auth.changePassphrase('another passphrase'),
+    run: (c, o) => c.auth.changePassphrase('another passphrase', o),
     path: '/api/system/config',
     body: 'rotation',
     result: undefined,
   },
-  'system.reboot /api/system/reboot': { run: (c) => c.system.reboot(), path: '/api/system/reboot', body: undefined, result: { acknowledged: true } },
-  'system.shutdown /api/system/shutdown': { run: (c) => c.system.shutdown(), path: '/api/system/shutdown', body: undefined, result: { acknowledged: true } },
-  'system.defragCheck /api/system/defrag/check': { run: (c) => c.system.defragCheck(), path: '/api/system/defrag/check', body: undefined, result: DEFRAG_REPORT },
+  'system.reboot /api/system/reboot': { run: (c, o) => c.system.reboot(o), path: '/api/system/reboot', body: undefined, result: { acknowledged: true } },
+  'system.shutdown /api/system/shutdown': { run: (c, o) => c.system.shutdown(o), path: '/api/system/shutdown', body: undefined, result: { acknowledged: true } },
+  'system.defragCheck /api/system/defrag/check': { run: (c, o) => c.system.defragCheck(o), path: '/api/system/defrag/check', body: undefined, result: DEFRAG_REPORT },
   'system.defragStart /api/system/defrag/start': {
-    run: (c) => c.system.defragStart(),
+    run: (c, o) => c.system.defragStart(o),
     path: '/api/system/defrag/start',
     body: undefined,
     result: { started: true, acknowledged: true, report: DEFRAG_REPORT },
   },
   'keys.create /api/keymgmt/create': {
-    run: (c) => c.keys.create({ label: 'k', type: 'AES256' }),
+    run: (c, o) => c.keys.create({ label: 'k', type: 'AES256' }, o),
     path: '/api/keymgmt/create',
     body: { label: 'k', type: 'AES256' },
     result: KID,
   },
   'keys.get /api/keymgmt/get/{kid}': {
-    run: (c) => c.keys.get(UPPER_KID),
+    run: (c, o) => c.keys.get(UPPER_KID, o),
     path: `/api/keymgmt/get/${KID}`,
     body: undefined,
     result: { updated: 5, pubkey: Uint8Array.from([1, 2, 3]) },
   },
-  'keys.list /api/keymgmt/list': { run: (c) => c.keys.list(), path: '/api/keymgmt/list', body: undefined, result: PAGE_RESULT },
-  'keys.list /api/keymgmt/list/{offset}': { run: (c) => c.keys.list({ offset: 3 }), path: '/api/keymgmt/list/3', body: undefined, result: PAGE_RESULT },
+  'keys.list /api/keymgmt/list': { run: (c, o) => c.keys.list(undefined, o), path: '/api/keymgmt/list', body: undefined, result: PAGE_RESULT },
+  'keys.list /api/keymgmt/list/{offset}': { run: (c, o) => c.keys.list({ offset: 3 }, o), path: '/api/keymgmt/list/3', body: undefined, result: PAGE_RESULT },
   'keys.list /api/keymgmt/list/{offset}/{limit}': {
-    run: (c) => c.keys.list({ offset: 3, count: 5 }),
+    run: (c, o) => c.keys.list({ offset: 3, count: 5 }, o),
     path: '/api/keymgmt/list/3/5',
     body: undefined,
     result: PAGE_RESULT,
   },
   'keys.list /api/keymgmt/list/{offset}/{limit}/pubkey': {
-    run: (c) => c.keys.list({ offset: 3, withPubkey: true }),
+    run: (c, o) => c.keys.list({ offset: 3, withPubkey: true }, o),
     path: '/api/keymgmt/list/3/15/pubkey',
     body: undefined,
     result: PAGE_RESULT,
   },
   'keys.search /api/keymgmt/search': {
-    run: (c) => c.keys.search({ descr: Uint8Array.from([1, 2, 3]), match: 'prefix' }),
+    run: (c, o) => c.keys.search({ descr: Uint8Array.from([1, 2, 3]), match: 'prefix' }, o),
     path: '/api/keymgmt/search',
     body: { descr: '^AQID' },
     result: PAGE_RESULT,
   },
-  'keys.delete /api/keymgmt/delete/{kid}': { run: (c) => c.keys.delete(UPPER_KID), path: `/api/keymgmt/delete/${KID}`, body: undefined, result: undefined },
+  'keys.delete /api/keymgmt/delete/{kid}': { run: (c, o) => c.keys.delete(UPPER_KID, o), path: `/api/keymgmt/delete/${KID}`, body: undefined, result: undefined },
   'keys.update /api/keymgmt/update': {
-    run: (c) => c.keys.update({ kid: UPPER_KID, label: 'k', descr: Uint8Array.from([1]) }),
+    run: (c, o) => c.keys.update({ kid: UPPER_KID, label: 'k', descr: Uint8Array.from([1]) }, o),
     path: '/api/keymgmt/update',
     body: { kid: KID, label: 'k', descr: 'AQ==' },
     result: undefined,
   },
   'keys.import /api/keymgmt/import': {
-    run: (c) => c.keys.import({ label: 'k', pubkey: ED_PUB, type: 'ED25519' }),
+    run: (c, o) => c.keys.import({ label: 'k', pubkey: ED_PUB, type: 'ED25519' }, o),
     path: '/api/keymgmt/import',
     body: { label: 'k', pubkey: 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=', type: 'ED25519' },
     result: NEW_KID,
   },
   'keys.derive /api/keymgmt/derive': {
-    run: (c) => c.keys.derive({ kid: UPPER_KID, label: 'k', type: 'AES256', peer: { pubkey: Uint8Array.from([2, 3]) } }),
+    run: (c, o) => c.keys.derive({ kid: UPPER_KID, label: 'k', type: 'AES256', peer: { pubkey: Uint8Array.from([2, 3]) } }, o),
     path: '/api/keymgmt/derive',
     body: { kid: KID, label: 'k', type: 'AES256', pubkey: 'AgM=' },
     result: NEW_KID,
   },
   'crypto.hmac /api/crypto/hmac/hash': {
-    run: (c) => c.crypto.hmac({ kid: UPPER_KID, msg: Uint8Array.from([1]) }),
+    run: (c, o) => c.crypto.hmac({ kid: UPPER_KID, msg: Uint8Array.from([1]) }, o),
     path: '/api/crypto/hmac/hash',
     body: { kid: KID, msg: 'AQ==' },
     result: Uint8Array.from([5, 6]),
   },
   'crypto.wrap /api/crypto/cipher/wrap': {
-    run: (c) => c.crypto.wrap({ kid: UPPER_KID, msg: new Uint8Array(16) }),
+    run: (c, o) => c.crypto.wrap({ kid: UPPER_KID, msg: new Uint8Array(16) }, o),
     path: '/api/crypto/cipher/wrap',
     body: { kid: KID, msg: 'AAAAAAAAAAAAAAAAAAAAAA==' },
     result: Uint8Array.from([7, 8, 9]),
   },
   'crypto.unwrap /api/crypto/cipher/unwrap': {
-    run: (c) => c.crypto.unwrap({ kid: UPPER_KID, msg: new Uint8Array(24) }),
+    run: (c, o) => c.crypto.unwrap({ kid: UPPER_KID, msg: new Uint8Array(24) }, o),
     path: '/api/crypto/cipher/unwrap',
     body: { kid: KID, msg: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' },
     result: Uint8Array.from([10, 11, 12]),
   },
   'crypto.hmacVerify /api/crypto/hmac/verify': {
-    run: (c) => c.crypto.hmacVerify({ kid: UPPER_KID, msg: Uint8Array.from([1]), mac: Uint8Array.from([5, 6]) }),
+    run: (c, o) => c.crypto.hmacVerify({ kid: UPPER_KID, msg: Uint8Array.from([1]), mac: Uint8Array.from([5, 6]) }, o),
     path: '/api/crypto/hmac/verify',
     body: { kid: KID, msg: 'AQ==', mac: 'BQY=' },
     result: true,
   },
   'crypto.sign /api/crypto/exdsa/sign': {
-    run: (c) => c.crypto.sign({ kid: UPPER_KID, msg: Uint8Array.from([1]), alg: 'Ed25519' }),
+    run: (c, o) => c.crypto.sign({ kid: UPPER_KID, msg: Uint8Array.from([1]), alg: 'Ed25519' }, o),
     path: '/api/crypto/exdsa/sign',
     body: { kid: KID, msg: 'AQ==', alg: 'Ed25519' },
     result: Uint8Array.from([13, 14]),
   },
   'crypto.encrypt /api/crypto/cipher/encrypt': {
-    run: (c) => c.crypto.encrypt({ kid: UPPER_KID, msg: Uint8Array.from([1]), alg: 'AES256-GCM' }),
+    run: (c, o) => c.crypto.encrypt({ kid: UPPER_KID, msg: Uint8Array.from([1]), alg: 'AES256-GCM' }, o),
     path: '/api/crypto/cipher/encrypt',
     body: { kid: KID, msg: 'AQ==', alg: 'AES256-GCM' },
     result: { ciphertext: Uint8Array.from([15]), iv: new Uint8Array(12).fill(1), tag: new Uint8Array(16).fill(1) },
   },
   'crypto.decrypt /api/crypto/cipher/decrypt': {
-    run: (c) => c.crypto.decrypt({ kid: UPPER_KID, msg: Uint8Array.from([15]), alg: 'AES256-GCM', iv: new Uint8Array(12).fill(1), tag: new Uint8Array(16).fill(1) }),
+    run: (c, o) => c.crypto.decrypt({ kid: UPPER_KID, msg: Uint8Array.from([15]), alg: 'AES256-GCM', iv: new Uint8Array(12).fill(1), tag: new Uint8Array(16).fill(1) }, o),
     path: '/api/crypto/cipher/decrypt',
     body: { kid: KID, msg: 'Dw==', alg: 'AES256-GCM', iv: IV12, tag: IV16 },
     result: Uint8Array.from([16]),
   },
   'crypto.ecdh /api/crypto/ecdh': {
-    run: (c) => c.crypto.ecdh({ kid: UPPER_KID, peer: { extKid: NEW_KID.toUpperCase() } }),
+    run: (c, o) => c.crypto.ecdh({ kid: UPPER_KID, peer: { extKid: NEW_KID.toUpperCase() } }, o),
     path: '/api/crypto/ecdh',
     body: { kid: KID, ext_kid: NEW_KID },
     result: Uint8Array.from([17, 18]),
   },
   'crypto.ecdhHkdf /api/crypto/ecdh': {
-    run: (c) => c.crypto.ecdhHkdf({ kid: UPPER_KID, peer: { extKid: NEW_KID.toUpperCase() }, alg: 'HKDF-SHA2-384', derivations: [{}, { length: 16 }] }),
+    run: (c, o) => c.crypto.ecdhHkdf({ kid: UPPER_KID, peer: { extKid: NEW_KID.toUpperCase() }, alg: 'HKDF-SHA2-384', derivations: [{}, { length: 16 }] }, o),
     path: '/api/crypto/ecdh',
     body: { kid: KID, ext_kid: NEW_KID, alg: 'HKDF-SHA2-384', hkdf_args: [{}, { hkdf_len: 16 }] },
     result: [new Uint8Array(48).fill(1), new Uint8Array(16).fill(2)],
   },
-  'crypto.random /api/crypto/random': { run: (c) => c.crypto.random(), path: '/api/crypto/random', body: undefined, result: new Uint8Array(32).fill(0x2a) },
-  'crypto.random /api/crypto/random/{n}': { run: (c) => c.crypto.random(8192), path: '/api/crypto/random/8192', body: undefined, result: new Uint8Array(8192).fill(0x2a) },
+  'crypto.random /api/crypto/random': { run: (c, o) => c.crypto.random(undefined, o), path: '/api/crypto/random', body: undefined, result: new Uint8Array(32).fill(0x2a) },
+  'crypto.random /api/crypto/random/{n}': { run: (c, o) => c.crypto.random(8192, o), path: '/api/crypto/random/8192', body: undefined, result: new Uint8Array(8192).fill(0x2a) },
   'crypto.kdf /api/crypto/kdf': {
-    run: (c) => c.crypto.kdf({ kid: UPPER_KID, alg: 'HKDF', length: 16 }),
+    run: (c, o) => c.crypto.kdf({ kid: UPPER_KID, alg: 'HKDF', length: 16 }, o),
     path: '/api/crypto/kdf',
     body: { kid: KID, alg: 'HKDF', len: 16 },
     result: new Uint8Array(16).fill(0x2b),
   },
   'crypto.otpGenerate /api/crypto/hmac/otp': {
-    run: (c) => c.crypto.otpGenerate({ kid: UPPER_KID, mode: 'HOTP', counter: 7 }),
+    run: (c, o) => c.crypto.otpGenerate({ kid: UPPER_KID, mode: 'HOTP', counter: 7 }, o),
     path: '/api/crypto/hmac/otp',
     body: { kid: KID, mode: 'HOTP', counter: 7 },
     result: { code: '000000', step: 7 },
   },
   'crypto.otpVerify /api/crypto/hmac/otp': {
-    run: (c) => c.crypto.otpVerify({ kid: UPPER_KID, mode: 'TOTP', time: 59, code: '287082' }),
+    run: (c, o) => c.crypto.otpVerify({ kid: UPPER_KID, mode: 'TOTP', time: 59, code: '287082' }, o),
     path: '/api/crypto/hmac/otp',
     body: { kid: KID, mode: 'TOTP', time: 59, code: '287082' },
     result: { verified: true, step: 1 },
   },
   'crypto.mlkemEncaps /api/crypto/pqc/mlkem/encaps': {
-    run: (c) => c.crypto.mlkemEncaps({ kid: UPPER_KID }),
+    run: (c, o) => c.crypto.mlkemEncaps({ kid: UPPER_KID }, o),
     path: '/api/crypto/pqc/mlkem/encaps',
     body: { kid: KID },
     result: { alg: 'MLKEM768', sharedSecret: SS, ciphertext: MLKEM768_CT },
   },
   'crypto.mlkemDecaps /api/crypto/pqc/mlkem/decaps': {
-    run: (c) => c.crypto.mlkemDecaps({ kid: UPPER_KID, ct: new Uint8Array(768) }),
+    run: (c, o) => c.crypto.mlkemDecaps({ kid: UPPER_KID, ct: new Uint8Array(768) }, o),
     path: '/api/crypto/pqc/mlkem/decaps',
     body: { kid: KID, ct: btoa(String.fromCharCode(...new Uint8Array(768))) },
     result: { alg: 'MLKEM512', sharedSecret: SS },
   },
   'crypto.xwingEncaps /api/crypto/pqc/xwing/encaps': {
-    run: (c) => c.crypto.xwingEncaps({ kid: UPPER_KID, extKid: NEW_KID.toUpperCase() }),
+    run: (c, o) => c.crypto.xwingEncaps({ kid: UPPER_KID, extKid: NEW_KID.toUpperCase() }, o),
     path: '/api/crypto/pqc/xwing/encaps',
     body: { kid: KID, ext_kid: NEW_KID },
     result: { alg: 'X-Wing', sharedSecret: SS, ciphertext: XWING_CT },
   },
   'crypto.xwingDecaps /api/crypto/pqc/xwing/decaps': {
-    run: (c) => c.crypto.xwingDecaps({ kid: UPPER_KID, extKid: NEW_KID.toUpperCase(), ct: XWING_CT }),
+    run: (c, o) => c.crypto.xwingDecaps({ kid: UPPER_KID, extKid: NEW_KID.toUpperCase(), ct: XWING_CT }, o),
     path: '/api/crypto/pqc/xwing/decaps',
     body: { kid: KID, ext_kid: NEW_KID, ct: b64Of(XWING_CT) },
     result: { alg: 'X-Wing', sharedSecret: SS },
   },
   'crypto.hpkeSeal /api/crypto/hpke/seal (kid)': {
-    run: (c) => c.crypto.hpkeSeal({ kid: UPPER_KID, msg: Uint8Array.from([1, 2]) }),
+    run: (c, o) => c.crypto.hpkeSeal({ kid: UPPER_KID, msg: Uint8Array.from([1, 2]) }, o),
     path: '/api/crypto/hpke/seal',
     body: { kid: KID, msg: 'AQI=' },
     result: { suite: HPKE_SUITE_X25519, enc: new Uint8Array(32).fill(0x2d), ciphertext: new Uint8Array(18).fill(0x2e) },
   },
   'crypto.hpkeSeal /api/crypto/hpke/seal (kid, ext_kid)': {
-    run: (c) => c.crypto.hpkeSeal({ kid: UPPER_KID, extKid: NEW_KID.toUpperCase(), msg: Uint8Array.from([1]) }),
+    run: (c, o) => c.crypto.hpkeSeal({ kid: UPPER_KID, extKid: NEW_KID.toUpperCase(), msg: Uint8Array.from([1]) }, o),
     path: '/api/crypto/hpke/seal',
     body: { kid: KID, ext_kid: NEW_KID, msg: 'AQ==' },
     result: { suite: HPKE_SUITE_XWING, enc: new Uint8Array(1120).fill(0x2d), ciphertext: new Uint8Array(17).fill(0x2e) },
   },
   'crypto.hpkeSeal /api/crypto/hpke/seal (pubkey)': {
-    run: (c) => c.crypto.hpkeSeal({ pubkey: X25519_PUB, kem: 'DHKEM-X25519', msg: Uint8Array.from([1]) }),
+    run: (c, o) => c.crypto.hpkeSeal({ pubkey: X25519_PUB, kem: 'DHKEM-X25519', msg: Uint8Array.from([1]) }, o),
     path: '/api/crypto/hpke/seal',
     body: { pubkey: b64Of(X25519_PUB), kem: 'DHKEM-X25519', msg: 'AQ==' },
     result: { suite: HPKE_SUITE_X25519, enc: new Uint8Array(32).fill(0x2d), ciphertext: new Uint8Array(17).fill(0x2e) },
   },
   'crypto.hpkeOpen /api/crypto/hpke/open (kid)': {
-    run: (c) => c.crypto.hpkeOpen({ kid: UPPER_KID, enc: new Uint8Array(32), ct: new Uint8Array(18) }),
+    run: (c, o) => c.crypto.hpkeOpen({ kid: UPPER_KID, enc: new Uint8Array(32), ct: new Uint8Array(18) }, o),
     path: '/api/crypto/hpke/open',
     body: { kid: KID, enc: b64Of(new Uint8Array(32)), ct: b64Of(new Uint8Array(18)) },
     result: { suite: HPKE_SUITE_X25519, plaintext: Uint8Array.from([0x2c, 0x2c]) },
   },
   'crypto.hpkeOpen /api/crypto/hpke/open (kid, ext_kid)': {
-    run: (c) => c.crypto.hpkeOpen({ kid: UPPER_KID, extKid: NEW_KID.toUpperCase(), enc: new Uint8Array(1120), ct: new Uint8Array(17) }),
+    run: (c, o) => c.crypto.hpkeOpen({ kid: UPPER_KID, extKid: NEW_KID.toUpperCase(), enc: new Uint8Array(1120), ct: new Uint8Array(17) }, o),
     path: '/api/crypto/hpke/open',
     body: { kid: KID, ext_kid: NEW_KID, enc: b64Of(new Uint8Array(1120)), ct: b64Of(new Uint8Array(17)) },
     result: { suite: HPKE_SUITE_XWING, plaintext: Uint8Array.from([0x2c]) },
   },
   'crypto.mldsaSign /api/crypto/pqc/mldsa/sign': {
-    run: (c) => c.crypto.mldsaSign({ kid: UPPER_KID, msg: Uint8Array.from([1]) }),
+    run: (c, o) => c.crypto.mldsaSign({ kid: UPPER_KID, msg: Uint8Array.from([1]) }, o),
     path: '/api/crypto/pqc/mldsa/sign',
     body: { kid: KID, msg: 'AQ==' },
     result: { alg: 'MLDSA65', signature: MLDSA65_SIGNATURE },
   },
   'crypto.mldsaVerify /api/crypto/pqc/mldsa/verify': {
-    run: (c) => c.crypto.mldsaVerify({ kid: UPPER_KID, msg: Uint8Array.from([1]), sign: Uint8Array.from([21]) }),
+    run: (c, o) => c.crypto.mldsaVerify({ kid: UPPER_KID, msg: Uint8Array.from([1]), sign: Uint8Array.from([21]) }, o),
     path: '/api/crypto/pqc/mldsa/verify',
     body: { kid: KID, msg: 'AQ==', sign: 'FQ==' },
     result: true,
   },
   'logger.key /api/logger/key': {
-    run: (c) => c.logger.key(),
+    run: (c, o) => c.logger.key(o),
     path: '/api/logger/key',
     body: undefined,
     result: { key: Uint8Array.from([1]), nonce: Uint8Array.from([2]), nonceSigned: Uint8Array.from([3]) },
   },
   'logger.keyChallenge /api/logger/key/{nonce}': {
-    run: (c) => c.logger.keyChallenge(CHALLENGE),
+    run: (c, o) => c.logger.keyChallenge(CHALLENGE, o),
     path: `/api/logger/key/${bytesToBase64Url(CHALLENGE)}`,
     body: undefined,
     result: { key: Uint8Array.from([1]), nonce: CHALLENGE, nonceSigned: Uint8Array.from([3]) },
   },
-  'logger.list /api/logger/list': { run: (c) => c.logger.list(), path: '/api/logger/list', body: undefined, result: LOG_LIST },
-  'logger.list /api/logger/list/{offset}': { run: (c) => c.logger.list({ offset: 1 }), path: '/api/logger/list/1', body: undefined, result: LOG_LIST },
-  'logger.list /api/logger/list/{offset}/{limit}': { run: (c) => c.logger.list({ offset: 1, limit: 1 }), path: '/api/logger/list/1/1', body: undefined, result: LOG_LIST },
+  'logger.list /api/logger/list': { run: (c, o) => c.logger.list(undefined, o), path: '/api/logger/list', body: undefined, result: LOG_LIST },
+  'logger.list /api/logger/list/{offset}': { run: (c, o) => c.logger.list({ offset: 1 }, o), path: '/api/logger/list/1', body: undefined, result: LOG_LIST },
+  'logger.list /api/logger/list/{offset}/{limit}': { run: (c, o) => c.logger.list({ offset: 1, limit: 1 }, o), path: '/api/logger/list/1/1', body: undefined, result: LOG_LIST },
   'logger.download /api/logger/{file}': {
-    run: async (c) => {
-      const file = await c.logger.download('0000A1B2');
+    run: async (c, o) => {
+      const file = await c.logger.download('0000A1B2', o);
       return { id: file.id, bytes: file.bytes, contentType: file.contentType, text: file.text() };
     },
     path: '/api/logger/0000a1b2',
     body: undefined,
     result: { id: '0000a1b2', bytes: new TextEncoder().encode('a|b\n'), contentType: 'text/plain', text: 'a|b\n' },
   },
-  'storage.lock /api/storage/lock': { run: (c) => c.storage.lock(1), path: '/api/storage/lock', body: undefined, result: undefined },
-  'storage.unlock /api/storage/unlock/ro': { run: (c) => c.storage.unlock(1, 'ro'), path: '/api/storage/unlock/ro', body: undefined, result: undefined },
-  'storage.unlock /api/storage/unlock/rw': { run: (c) => c.storage.unlock(1, 'rw'), path: '/api/storage/unlock/rw', body: undefined, result: undefined },
-  'storage.unlock /api/storage/unlock (ro)': { run: (c) => c.storage.unlock(1, 'ro', { plainPath: true }), path: '/api/storage/unlock', body: undefined, result: undefined },
-  'storage.unlock /api/storage/unlock (rw)': { run: (c) => c.storage.unlock(1, 'rw', { plainPath: true }), path: '/api/storage/unlock', body: undefined, result: undefined },
+  'storage.lock /api/storage/lock': { run: (c, o) => c.storage.lock(1, o), path: '/api/storage/lock', body: undefined, result: undefined },
+  'storage.unlock /api/storage/unlock/ro': { run: (c, o) => c.storage.unlock(1, 'ro', o), path: '/api/storage/unlock/ro', body: undefined, result: undefined },
+  'storage.unlock /api/storage/unlock/rw': { run: (c, o) => c.storage.unlock(1, 'rw', o), path: '/api/storage/unlock/rw', body: undefined, result: undefined },
+  'storage.unlock /api/storage/unlock (ro)': { run: (c, o) => c.storage.unlock(1, 'ro', { plainPath: true, ...o }), path: '/api/storage/unlock', body: undefined, result: undefined },
+  'storage.unlock /api/storage/unlock (rw)': { run: (c, o) => c.storage.unlock(1, 'rw', { plainPath: true, ...o }), path: '/api/storage/unlock', body: undefined, result: undefined },
   'crypto.verify /api/crypto/exdsa/verify': {
-    run: (c) => c.crypto.verify({ kid: UPPER_KID, msg: Uint8Array.from([1]), sign: Uint8Array.from([13, 14]), alg: 'Ed25519' }),
+    run: (c, o) => c.crypto.verify({ kid: UPPER_KID, msg: Uint8Array.from([1]), sign: Uint8Array.from([13, 14]), alg: 'Ed25519' }, o),
     path: '/api/crypto/exdsa/verify',
     body: { kid: KID, msg: 'AQ==', alg: 'Ed25519', sign: 'DQ4=' },
     result: true,
@@ -755,6 +758,9 @@ describe('every operation', () => {
     expect(names.includes('content-type'), `${key}: Content-Type only with a body`).toBe(request.body !== undefined);
     expect(names.includes('authorization'), `${key}: Authorization only with a scope`).toBe(spec.scope !== null);
     const raw = (sample.body as { raw?: Uint8Array } | undefined)?.raw;
+    expect(names.includes('content-disposition'), `${key}: Content-Disposition only on uploads`).toBe(raw instanceof Uint8Array);
+    // Without a requestId no request of the call carries X-Request-ID (REQ-NET-014).
+    for (const sent of fake.requests) expect(sent.headers['x-request-id'], `${key}: ${sent.method} ${sent.path}`).toBeUndefined();
     if (sample.body === 'proof') expect(Object.keys(request.json() as object)).toEqual(['auth']);
     else if (sample.body === 'init') expect(Object.keys(request.json() as object)).toEqual(['init']);
     else if (sample.body === 'rotation') expect(Object.keys(request.json() as object)).toEqual(['userkey', 'userkey_hmac', 'userkey_nonce']);
@@ -764,6 +770,33 @@ describe('every operation', () => {
       expect(request.headers['content-disposition']).toMatch(/^attachment; filename="[a-z.]+"$/);
     } else expect(request.json()).toEqual(sample.body);
     if (!isLoginStep(spec.name)) expect(result).toEqual(sample.result);
+  });
+});
+
+describe('request ID', () => {
+  // verifies: REQ-NET-014, REQ-NET-009
+  it.each(operations)('$key: X-Request-ID on the operation request, never on a login', async ({ spec, key }) => {
+    const sample = samples[key] as Sample;
+    const fake = device();
+    await sample.run(conformanceClient(fake), { requestId: REQUEST_ID });
+    // For the login steps the operation is the key list that needed the login; the login itself carries none.
+    const request = isLoginStep(spec.name) ? requestOf(fake, 'GET', '/api/keymgmt/list', spec.name) : requestOf(fake, spec.method, sample.path, spec.name);
+    expect(request.headers['x-request-id'], key).toBe(REQUEST_ID);
+    for (const sent of fake.requests) {
+      expect(Object.keys(sent.headers).filter((name) => !ALLOWED_HEADERS.includes(name)), `${key}: ${sent.path}`).toEqual([]);
+      // A login (challenge and proof) may serve several calls: it never carries the ID. Any other request of the call carries this one or none.
+      if (sent.path === '/api/auth/token') expect(sent.headers['x-request-id'], `${key}: login ${sent.method}`).toBeUndefined();
+      else expect([undefined, REQUEST_ID], `${key}: ${sent.method} ${sent.path}`).toContain(sent.headers['x-request-id']);
+    }
+  });
+
+  // verifies: REQ-NET-014
+  it.each(operations.filter((o) => !isLoginStep(o.spec.name)))('$key: an invalid request ID is refused before any request', async ({ key }) => {
+    const fake = device();
+    const error = await (samples[key] as Sample).run(conformanceClient(fake), { requestId: 'has space' }).then(() => undefined, (e: unknown) => e);
+    expect(error, key).toBeInstanceOf(HemValidationError);
+    expect((error as HemValidationError).parameter).toBe('requestId');
+    expect(fake.requests, key).toHaveLength(0);
   });
 });
 

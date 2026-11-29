@@ -16,7 +16,7 @@ import { type Scope, asRequested, checkScope, describeScope, scopeClaim } from '
 import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
 import { validateBase64, validateText } from '../codec/validate.js';
 import { HemBadRequestError, HemDeviceError, HemDeviceStateError, HemError, HemForbiddenError, HemOperationFailedError, HemProtocolError, HemUnauthenticatedError, HemUnsupportedError, HemValidationError, copyError } from '../errors.js';
-import type { CallOptions } from '../transport/transport.js';
+import { type CallOptions, validateRequestId } from '../transport/transport.js';
 import {
   AUTH_EXT_INIT,
   AUTH_EXT_MAC,
@@ -784,6 +784,8 @@ export class AuthApiImpl implements AuthApi {
   login(scope: Scope, options?: CallOptions): Promise<SessionInfo> {
     // implements: REQ-AUTH-028 — checked before any request (the session checks again; the check is pure).
     checkScope(scope);
+    // implements: REQ-NET-014 — a login is a token acquisition and carries no request ID, but a bad one is still refused.
+    validateRequestId(options?.requestId);
     return this.#session.login(scope, options);
   }
 
@@ -917,6 +919,8 @@ export class AuthApiImpl implements AuthApi {
   // implements: REQ-SYS-013, REQ-API-009 — neither passphrase reaches a request, an error or a log: only derived public keys and the proof go out.
   async changePassphrase(newPassphrase: string, options?: CallOptions): Promise<void> {
     const passphrase = requireText(newPassphrase, 'newPassphrase');
+    // implements: REQ-NET-014 — the call logs in before its first operation request: refused before that login.
+    validateRequestId(options?.requestId);
     const spec = AUTH_USERKEY_ROTATE;
     if (this.#mobileMode) {
       throw new HemUnsupportedError(`${spec.name}: only a passphrase client can change the passphrase — the device demands the user or master role`, { operation: spec.name });
