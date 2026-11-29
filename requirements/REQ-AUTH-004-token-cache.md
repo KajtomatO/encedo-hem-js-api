@@ -3,7 +3,7 @@ id: REQ-AUTH-004
 title: Token cache keyed by scope set
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point G10; ARCHITECTURE.md §5; user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 224-251, 263-268, 1446-1458, 9209-9226 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (its token cache keyed by scope set, 2.0.0)
 depends_on: ["REQ-AUTH-001"]
 supersedes: null
@@ -48,18 +48,26 @@ decision 2026-11-29 (standing approval).
 **Acceptance criteria:**
 - [x] Two calls needing the same scope cause one login.
 - [x] Calls needing different scopes obtain separate tokens.
-- [ ] Values are compared exactly: an entry for `keymgmt:use:<kid A>` does
-      not serve `keymgmt:use:<kid B>`, and an entry for `keymgmt:list`
-      does not serve `keymgmt:search` (rewritten 2026-11-29 from the
-      exact-string cache key).
-- [ ] An entry for the set {`keymgmt:list`, `keymgmt:gen`} serves a call
+- [x] Values are compared exactly: an entry for `keymgmt:use:<kid A>` does not
+      serve `keymgmt:use:<kid B>`, and an entry for `keymgmt:list` does not
+      serve `keymgmt:search` (rewritten 2026-11-29 from the exact-string cache
+      key). — STEP-M4A-070 (2026-11-29): `tests/unit/scope-sets.test.ts`.
+- [x] An entry for the set {`keymgmt:list`, `keymgmt:gen`} serves a call
       needing `keymgmt:list`, one needing `keymgmt:gen` and one needing the
       set in the other order, with no further login; a call needing
-      `keymgmt:del` obtains an entry of its own.
-- [ ] The expiry is read from the token's own `exp` claim, falling back to
-      the requested expiry when the token cannot be decoded, and to 300
-      seconds after receipt when no expiry was requested (mobile mode)
-      (rewritten 2026-11-29; was "the requested expiry" only).
-- [ ] Dropping a scope (key delete, REQ-KEY-007) drops every entry whose set
-      contains it.
+      `keymgmt:del` obtains an entry of its own. — STEP-M4A-070 (2026-11-29):
+      `tests/unit/scope-sets.test.ts`; live, the set {`keymgmt:list`,
+      `keymgmt:search`} served `keys.list` and `keys.search` with one token
+      (`tests/integration/scopes.test.ts`, run 20261129T055827Z,
+      hem-playground f475f49, both legs).
+- [x] The expiry is read from the token's own `exp` claim, falling back to the
+      requested expiry when the token cannot be decoded, and to 300 seconds
+      after receipt when no expiry was requested (mobile mode) (rewritten
+      2026-11-29; was "the requested expiry" only). — STEP-M4A-070
+      (2026-11-29): `tests/unit/session.test.ts` (requested expiry),
+      `tests/unit/approval-calls.test.ts` (300 s for a redeemed token without
+      `exp`).
+- [x] Dropping a scope (key delete, REQ-KEY-007) drops every entry whose set
+      contains it. — STEP-M4A-070 (2026-11-29):
+      `tests/unit/scope-sets.test.ts` (`keys.delete`).
 - [x] The cache belongs to one client instance and exists only in memory.

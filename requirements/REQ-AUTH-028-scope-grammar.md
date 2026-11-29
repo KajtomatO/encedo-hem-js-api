@@ -3,7 +3,7 @@ id: REQ-AUTH-028
 title: Requested scopes checked against the 1.3.1 scope grammar
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 263-287, 409-410, 719-726, 734-739, 812-817, 1342, 1377-1379, 9199-9226 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (client-side scope grammar, 2.0.0)
 depends_on: ["REQ-API-005", "REQ-API-002"]
 supersedes: null
@@ -49,23 +49,34 @@ for its own bindings are all valid (REQ-AUTH-005); the storage bindings'
 disk range is REQ-SYS-030/031's.
 
 **Acceptance criteria:**
-- [ ] Unit: each of the fourteen fixed names, `keymgmt:use:` with 32
+- [x] Unit: each of the fourteen fixed names, `keymgmt:use:` with 32
       lower-case, upper-case and mixed-case hex digits, and the six storage
       forms are accepted; `keymgmt:use:` with 31 or 33 digits or a non-hex
       digit, `keymgmt:use:`, `storage:disk2`, `storage:disk1:xx`,
       `storage:disk`, `KEYMGMT:LIST`, `keymgmt:list keymgmt:gen` as one
-      string, a 45-character value and `''` are refused.
-- [ ] Unit: a set of eight distinct valid values with one storage value is
+      string, a 45-character value and `''` are refused. — STEP-M4A-070
+      (2026-11-29): `tests/unit/scope.test.ts`.
+- [x] Unit: a set of eight distinct valid values with one storage value is
       accepted; nine values, a duplicate, two storage values and `[]` are
-      refused.
-- [ ] Unit (substituted `fetch`): an invalid scope through each entry point
+      refused. — STEP-M4A-070 (2026-11-29): `tests/unit/scope.test.ts`,
+      `tests/unit/conformance.test.ts`.
+- [x] Unit (substituted `fetch`): an invalid scope through each entry point
       listed above raises `HemValidationError` naming the offending value,
-      with zero requests (no challenge, no relay call).
-- [ ] Unit: a device 400 on the proof raises `HemBadRequestError` whose
-      message names the requested scope.
-- [ ] Live on the local virtual HEM: two raw logins built past the check — scope
-      `storage:disk2` and a nine-value array — are each refused by the
-      device with 400, so the client rule matches the target; a difference
-      is recorded in docs/FW-1.3.1-DIFFERENCES.md.
-- [ ] The TSDoc of `auth.login` and of the approval calls states the
-      grammar once and refers to it.
+      with zero requests (no challenge, no relay call). — STEP-M4A-070
+      (2026-11-29): `tests/unit/scope-sets.test.ts` (login, requestApproval,
+      beginApproval, approve, redeemApproval, a library-chosen scope with and
+      without the initialisation probe, a mobile-mode acquisition).
+- [x] Unit: a device 400 on the proof raises `HemBadRequestError` whose
+      message names the requested scope. — STEP-M4A-070 (2026-11-29):
+      `tests/unit/scope-sets.test.ts`; on `ext/request`
+      `tests/unit/approval-calls.test.ts`.
+- [x] Live on the local virtual HEM: two raw logins built past the check —
+      scope `storage:disk2` and a nine-value array — are each refused by the
+      device with 400, so the client rule matches the target; a difference is
+      recorded in docs/FW-1.3.1-DIFFERENCES.md. — STEP-M4A-070 (2026-11-29):
+      `tests/integration/scopes.test.ts`, run 20261129T055827Z, hem-playground
+      f475f49, both policy legs: 400 for each; no difference.
+- [x] The TSDoc of `auth.login` and of the approval calls states the grammar
+      once and refers to it. — STEP-M4A-070 (2026-11-29): the grammar is
+      stated at the exported type `Scope`; `auth.login`, `requestApproval`,
+      `redeemApproval`, `beginApproval` and `approve` refer to it.

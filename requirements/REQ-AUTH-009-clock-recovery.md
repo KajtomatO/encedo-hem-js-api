@@ -3,7 +3,7 @@ id: REQ-AUTH-009
 title: Login recovery when the device clock is wrong
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: ARCHITECTURE.md §5; https://github.com/KajtomatO/encedo-hem-c-api (uptime-clock rule, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; standing approval); OAS 643-646, 685-687, 741-768, 9387-9389, 9486-9493, 9606-9609 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-001", "REQ-SYS-007"]
 supersedes: null
@@ -55,9 +55,11 @@ The M1B evidence is from firmware 1.2.2. Re-approved: user decision
       challenge.
 - [x] A 401 on the proof without drift evidence raises
       `HemUnauthenticatedError` with zero check-in requests.
-- [ ] A 401 on the proof after a challenge whose `exp` is below 1631050000
+- [x] A 401 on the proof after a challenge whose `exp` is below 1631050000
       raises `HemUnauthenticatedError` with zero check-in requests, whatever
-      the local time.
+      the local time. — STEP-M4A-070 (2026-11-29):
+      `tests/unit/scope-sets.test.ts` (challenge `exp` 101, zero check-ins;
+      `showsDrift` below the floor at any local time).
 - [x] At most one recovery check-in happens per token acquisition; a second
       failure is reported.
 - [x] With recovery switched off, or with no check-in relay configured, the
@@ -73,10 +75,15 @@ The M1B evidence is from firmware 1.2.2. Re-approved: user decision
       (ARCHITECTURE.md §11, risk 4) — 2026-10-12: **yes.** Clock set before
       the soft reboot, unset after it; recovered by one automatic check-in.
       Firmware 1.2.2 evidence.
-- [ ] Live on a disposable local virtual HEM (`trusted_ts` on): after `system.reboot()`
-      the first call recovers through exactly one automatic check-in (or,
-      if the module keeps its clock across the reboot, needs none — the
-      observed behaviour is recorded in docs/FW-1.3.1-DIFFERENCES.md).
+- [x] Live on a disposable local virtual HEM (`trusted_ts` on): after
+      `system.reboot()` the first call recovers through exactly one automatic
+      check-in (or, if the module keeps its clock across the reboot, needs
+      none — the observed behaviour is recorded in
+      docs/FW-1.3.1-DIFFERENCES.md). — STEP-M4A-070 (2026-11-29):
+      `tests/disposable/30-reboot.test.ts`, run 20261129T055827Z,
+      hem-playground f475f49, both policy legs: the module came back with
+      `clockSet` false after 0.9 s; the first login ran exactly one automatic
+      check-in (one proof); recorded as D-02 in docs/FW-1.3.1-DIFFERENCES.md.
 - [ ] (M4B) attended, physical 1.3.1 device: after a power cycle a call
       succeeds through the recovery; with `trusted_ts` off the challenge
       `exp` is observed to be an uptime value until the first login sets the

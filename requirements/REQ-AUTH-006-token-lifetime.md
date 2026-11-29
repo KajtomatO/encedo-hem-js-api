@@ -3,7 +3,7 @@ id: REQ-AUTH-006
 title: Requested token lifetime
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point G11; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 231, 484-489, 741-768, 9474-9493 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-002", "REQ-API-005"]
 supersedes: null
@@ -47,11 +47,13 @@ so. Re-approved: user decision 2026-11-29 (standing approval).
       carries the full lifetime.
 - [x] A lifetime that is zero, negative or not an integer raises
       `HemValidationError`.
-- [ ] A lifetime above 43 200 seconds raises `HemValidationError` with no
-      request; 43 200 itself is accepted.
-- [ ] The TSDoc of the lifetime option states the 12-hour cap and the
+- [x] A lifetime above 43 200 seconds raises `HemValidationError` with no
+      request; 43 200 itself is accepted. — STEP-M4A-070 (2026-11-29):
+      `tests/unit/scope-sets.test.ts`.
+- [x] The TSDoc of the lifetime option states the 12-hour cap and the
       `trusted_ts`-off clock caveat (OAS 741-768), and no longer says the
-      largest accepted value is unknown.
+      largest accepted value is unknown. — STEP-M4A-070 (2026-11-29):
+      `HemClientOptions.tokenLifetimeSeconds`.
 - [x] (M1B) the device issues a token of about 8 hours for the default —
       2026-10-09, clock synced first: `exp − iat` in the issued token was
       exactly 28 800; the device copies the requested `exp`. Firmware 1.2.2
@@ -62,10 +64,15 @@ so. Re-approved: user decision 2026-11-29 (standing approval).
       for 604 799 s. No cap was found up to 7 days; the device copies the
       requested expiry as given. A 90 s lifetime was copied as well.
       Firmware 1.2.2 evidence; superseded on 1.3.1 by the 12-hour cap.
-- [ ] Live on the local virtual HEM: with the default lifetime the issued token's
-      `exp − iat` is 28 800; a raw login built past the client check with a
-      lifetime of 86 400 seconds is issued a token of at most 43 200
+- [x] Live on the local virtual HEM: with the default lifetime the issued
+      token's `exp − iat` is 28 800; a raw login built past the client check
+      with a lifetime of 86 400 seconds is issued a token of at most 43 200
       seconds; a difference from the contract is recorded in
-      docs/FW-1.3.1-DIFFERENCES.md.
+      docs/FW-1.3.1-DIFFERENCES.md. — STEP-M4A-070 (2026-11-29), run
+      20261129T055827Z, hem-playground f475f49, both policy legs: default `exp
+      − iat` 28 800 (`tests/integration/login-session.test.ts`); a raw login
+      for 86 400 s issued 43 200 s, and 43 200 s through the client issued 43
+      200 s (`tests/integration/scopes.test.ts`); no difference from the
+      contract.
 - [ ] (M4B) on the physical 1.3.1 device the default lifetime yields
       `exp − iat` = 28 800 in the issued token.

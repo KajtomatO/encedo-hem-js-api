@@ -3,7 +3,7 @@ id: REQ-AUTH-029
 title: One acquisition for a scope set
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (firmware 1.3.x only; every non-DIAG operation bound; standing approval); OAS 228, 244-251, 263-268, 770-772, 1342, 1446-1448, 7197-7198, 7275-7276, 7376-7377, 7507-7508, 9209-9226 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (scope sets and prefetch, 2.0.0)
 depends_on: ["REQ-AUTH-001", "REQ-AUTH-002", "REQ-AUTH-004", "REQ-AUTH-028"]
 supersedes: null
@@ -43,21 +43,28 @@ as the values joined by single spaces (OAS 1342). Modelled on [C-SDK]
 2.0.0.
 
 **Acceptance criteria:**
-- [ ] Unit: the proof for a one-value set has the claims of REQ-AUTH-002
-      byte for byte (`"scope":"keymgmt:gen"`); for the set
-      {`keymgmt:list`, `keymgmt:gen`} the claim is
-      `"scope":["keymgmt:list","keymgmt:gen"]`.
-- [ ] Unit (substituted `fetch`): `auth.login` with a two-value set performs
+- [x] Unit: the proof for a one-value set has the claims of REQ-AUTH-002 byte
+      for byte (`"scope":"keymgmt:gen"`); for the set {`keymgmt:list`,
+      `keymgmt:gen`} the claim is `"scope":["keymgmt:list","keymgmt:gen"]`. —
+      STEP-M4A-070 (2026-11-29): `tests/unit/scope-sets.test.ts`.
+- [x] Unit (substituted `fetch`): `auth.login` with a two-value set performs
       exactly one challenge and one proof; afterwards calls needing either
-      member perform no login.
-- [ ] Unit: a mobile-mode `approve` with a three-value set sends one
+      member perform no login. — STEP-M4A-070 (2026-11-29):
+      `tests/unit/scope-sets.test.ts`.
+- [x] Unit: a mobile-mode `approve` with a three-value set sends one
       `ext/request` whose `scope` is the JSON array and one relay submit;
-      after approval, calls for each member cause no further approval.
-- [ ] Unit: while a set's acquisition is in flight, a concurrent call for
-      one of its members causes no second challenge.
-- [ ] Live on the local virtual HEM: a login for the set {`keymgmt:list`,
+      after approval, calls for each member cause no further approval. —
+      STEP-M4A-070 (2026-11-29): `tests/unit/scope-sets.test.ts`.
+- [x] Unit: while a set's acquisition is in flight, a concurrent call for one
+      of its members causes no second challenge. — STEP-M4A-070 (2026-11-29):
+      `tests/unit/scope-sets.test.ts`.
+- [x] Live on the local virtual HEM: a login for the set {`keymgmt:list`,
       `keymgmt:search`} is issued a token whose `scope` claim is the array,
-      and that one token serves both `keys.list` and `keys.search`.
+      and that one token serves both `keys.list` and `keys.search`. —
+      STEP-M4A-070 (2026-11-29): `tests/integration/scopes.test.ts`, run
+      20261129T055827Z, hem-playground f475f49, both policy legs: the issued
+      `scope` claim was `["keymgmt:list","keymgmt:search"]`; one bearer for
+      both calls.
 - [ ] (M4B) attended, physical 1.3.1 device: one approval on the real phone
       for a two-value set serves calls for both values, and what the app
       shows for a set is recorded.

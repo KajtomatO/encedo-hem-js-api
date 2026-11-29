@@ -3,7 +3,7 @@ id: REQ-AUTH-030
 title: Operations that accept any valid token
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (firmware 1.3.x only; every non-DIAG operation bound; standing approval); OAS 252-257, 616, 6886-6889 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (any-token rule, 2.0.0); ARCHITECTURE.md §6 quirk 20
 depends_on: ["REQ-AUTH-004", "REQ-AUTH-005", "REQ-AUTH-008"]
 supersedes: null
@@ -39,14 +39,17 @@ whereas it shows `keymgmt:search` as unknown (quirk 20, ARCHITECTURE.md §6);
 2026-11-29 (standing approval)), on the STEP-M4A-290 review list.
 
 **Acceptance criteria:**
-- [ ] Unit (substituted `fetch`): with a `keymgmt:use:<kid>` token cached,
-      an any-token operation sends that token and performs no login.
-- [ ] Unit: with two unexpired tokens cached, the most recently obtained one
-      is sent.
-- [ ] Unit: with an empty cache, one login for `keymgmt:list` is performed
-      and its token is sent; a second any-token call performs no login.
-- [ ] Unit: a 401 on the reused token drops it and the call is repeated once
-      with the next token chosen by this rule.
+- [x] Unit (substituted `fetch`): with a `keymgmt:use:<kid>` token cached, an
+      any-token operation sends that token and performs no login. —
+      STEP-M4A-070 (2026-11-29): `tests/unit/scope-sets.test.ts`.
+- [x] Unit: with two unexpired tokens cached, the most recently obtained one
+      is sent. — STEP-M4A-070 (2026-11-29): `tests/unit/scope-sets.test.ts`.
+- [x] Unit: with an empty cache, one login for `keymgmt:list` is performed and
+      its token is sent; a second any-token call performs no login. —
+      STEP-M4A-070 (2026-11-29): `tests/unit/scope-sets.test.ts`.
+- [x] Unit: a 401 on the reused token drops it and the call is repeated once
+      with the next token chosen by this rule. — STEP-M4A-070 (2026-11-29):
+      `tests/unit/scope-sets.test.ts`.
 - [ ] Unit: the scope table of REQ-AUTH-005 lists these four operations as
       "any token".
 - [ ] Live on the local virtual HEM: `crypto.random` on an initialised module succeeds

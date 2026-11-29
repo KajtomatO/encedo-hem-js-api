@@ -3,7 +3,7 @@ id: REQ-API-007
 title: Every public operation documents its scope and milestone
 status: needs-reverify
 priority: must
-revision: 5
+revision: 6
 source: start_point G23; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 244-257 scope check and any-valid-token endpoints, 263-288 scopes)
 depends_on: []
 supersedes: null
@@ -40,9 +40,13 @@ M1; revised in M4 for firmware 1.3.1 — re-approved: user decision
 - [x] Operations that need no token state the scope as none.
 - [x] The documentation comments are present in the published type
       declarations.
-- [ ] Operations that accept any valid token ([OAS] 252-257) state that
-      instead of a scope name, and an operation that needs more than one
-      scope value in its token names every value; the automated check
-      accepts these two wordings and no other free text.
+- [x] Operations that accept any valid token ([OAS] 252-257) state that
+      instead of a scope name, and an operation that needs more than one scope
+      value in its token names every value; the automated check accepts these
+      two wordings and no other free text. — STEP-M4A-070 (2026-11-29): the
+      wordings "any valid token" and backticked values joined by "and";
+      `tests/support/doc-check.ts`, `tests/unit/doc-check.test.ts` (accepted
+      and refused wordings), `tests/unit/operation-docs.node.test.ts` (each
+      bound operation's wording derived from its description).
 - [ ] Operations added for firmware 1.3.1 state M4 as their milestone;
       operations of 0.2.1 keep their milestone.

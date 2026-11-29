@@ -119,6 +119,30 @@ cancelled: null
 - STEP-M4A-060: one local live run contacts `api.encedo.com` about six
   times per leg (init check-in, re-init after the wipe, reboot recovery,
   the check-in tests, the login-session sync).
+- STEP-M4A-070: no separate `auth.prefetch`: `auth.login(scopes)` with a
+  set is the prefetch, as REQ-AUTH-027 rev 3 says ("a separate prefetch call
+  would duplicate it"), although the step's notes named `prefetch(scopes)`.
+  The alternative is an alias `auth.prefetch(scopes)` with the same result.
+- STEP-M4A-070: `SessionInfo.scope` and `PendingApproval.scope` became
+  `Scope` (`string | readonly string[]`, the scope as asked for), a typed
+  break listed in the migration notes; the new `SessionInfo.scopes` is the
+  serving token's whole set (more than asked when a larger cached set
+  covers the request). The alternative is to keep `scope: string` (space-
+  joined for a set) and add only `scopes`.
+- STEP-M4A-070: the operation-docs check (REQ-API-007) accepts as scope
+  wording `none`, `any valid token`, or backticked values joined by
+  ` and ` (a set) / `, ` with ` for `<variant>`` (path variants), each
+  followed by an optional parenthetical note — existing notes such as
+  "(any scope is accepted)" and "(makes no request)" are kept. A stricter
+  reading of "no other free text" would drop the parenthetical notes.
+- STEP-M4A-070: an any-token operation with nothing cached probes the
+  initialisation state first when it is also a fresh-device operation
+  (bare on an uninitialised device, REQ-SYS-017), otherwise logs in for
+  `keymgmt:list`; a cached token skips the probe.
+- STEP-M4A-070: a scope value in an error message is quoted verbatim (up
+  to 64 characters; longer ones by length) — scopes are not secrets, and
+  REQ-AUTH-028 asks to name the offending value; the codec validators of
+  REQ-API-005 never echo values.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
