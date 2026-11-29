@@ -3,7 +3,7 @@ id: REQ-OPS-023
 title: HPKE seal
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 252-257, 7333-7486, 7347-7397, 7450-7477, 12541-12653); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-AUTH-029", "REQ-AUTH-030", "REQ-API-002", "REQ-API-005", "REQ-API-019", "REQ-NET-003"]
 supersedes: null
@@ -55,28 +55,28 @@ review list for the user): exactly one recipient form; `extKid` only with
 message length + 16; the 403 message names both causes. Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The body carries `kid` (and `ext_kid`) or `pubkey` and `kem`, plus
+- [x] The body carries `kid` (and `ext_kid`) or `pubkey` and `kem`, plus
       `kdf`, `aead`, `info` and `aad` when given, and `msg`; the token is
       for `keymgmt:use:<kid>`, the two-value set, or any valid token for a
       `pubkey` recipient; the result is `{ suite: { mode, suite, kem, kdf,
-      aead }, enc, ciphertext }` with bytes for `enc` and `ciphertext`.
-- [ ] Both or neither recipient forms; `extKid` without `kid` or equal to
+      aead }, enc, ciphertext }` with bytes for `enc` and `ciphertext`. — STEP-M4A-190 (2026-11-29): `tests/unit/crypto-hpke.test.ts`, `tests/unit/conformance.test.ts` (one description per recipient form).
+- [x] Both or neither recipient forms; `extKid` without `kid` or equal to
       it; `kem` missing with `pubkey` or given with `kid`; an unknown KEM,
       KDF or AEAD name; a `pubkey` not of the KEM's size; a message, info or
       AAD that is empty or over its limit raises `HemValidationError` with
-      zero `fetch` calls.
-- [ ] A reply whose `mode` is not `base`, whose `suite` does not match the
+      zero `fetch` calls. — STEP-M4A-190 (2026-11-29): `tests/unit/crypto-hpke.test.ts`, `tests/unit/conformance.test.ts` (boundary vectors).
+- [x] A reply whose `mode` is not `base`, whose `suite` does not match the
       pattern, whose `enc` is not the reported KEM's size or whose `ct` is
-      not the message length + 16 raises `HemProtocolError`.
-- [ ] A 403 raises `HemForbiddenError` whose message names a missing scope
-      and a key pair without the `HPKE` flag as the two causes.
-- [ ] Live on the local virtual HEM: a message sealed to a stored
+      not the message length + 16 raises `HemProtocolError`. — STEP-M4A-190 (2026-11-29): `tests/unit/crypto-hpke.test.ts` (also a suite whose ids differ from the names, or names that differ from the request).
+- [x] A 403 raises `HemForbiddenError` whose message names a missing scope
+      and a key pair without the `HPKE` flag as the two causes. — STEP-M4A-190 (2026-11-29): `tests/unit/crypto-hpke.test.ts`, `tests/unit/hpke-docs.node.test.ts` (a `pubkey` seal's 403 names role `M`).
+- [x] Live on the local virtual HEM: a message sealed to a stored
       `HPKE`-mode key of each KEM (X-Wing with its two keys) opens through
       REQ-OPS-024; a message sealed to a locally generated X25519 key with
       the default suite (`0020-0001-0001`) opens with a test-only RFC 9180
       reference on Web Crypto; a stored `CURVE25519` key pair without the
       `HPKE` flag raises `HemForbiddenError`; a stored `ED25519` key pair
       gives 400 or 403, both accepted and recorded in
-      `docs/FW-1.3.1-DIFFERENCES.md`.
+      `docs/FW-1.3.1-DIFFERENCES.md`. — STEP-M4A-190 (2026-11-29): `tests/integration/hpke.test.ts`, run 20261129T151350Z, hem-playground f475f49, both policy legs (the ED25519 key pair answered 403, D-20).
 - [ ] (M4B) a `DHKEM-X25519` and an `MLKEM768` round trip on the physical
       1.3.1 device, and the status for the `ED25519` key pair recorded.

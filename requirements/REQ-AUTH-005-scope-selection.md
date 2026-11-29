@@ -3,7 +3,7 @@ id: REQ-AUTH-005
 title: Scope chosen and token attached by the library
 status: needs-reverify
 priority: must
-revision: 8
+revision: 9
 source: start_point G9; start_point G10; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-11-29 (firmware 1.3.x only; every non-DIAG operation bound; standing approval); OAS 244-287, 7197-7198, 7275-7276, 7376-7377, 7507-7508 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-004", "REQ-AUTH-028"]
 supersedes: null
@@ -43,10 +43,10 @@ user decision 2026-11-29 (standing approval).
       2026-11-29: the list now covers every non-DIAG 1.3.1 operation).
 - [x] Crypto operations and key get request `keymgmt:use:<kid>` with the key
       id in lower-case hex.
-- [ ] X-Wing encapsulation / decapsulation and HPKE with `ext_kid` request
+- [x] X-Wing encapsulation / decapsulation and HPKE with `ext_kid` request
       the set {`keymgmt:use:<kid>`, `keymgmt:use:<ext_kid>`} in one token.
       X-Wing part done — STEP-M4A-180 (2026-11-29): `tests/unit/crypto-pqc.test.ts`, `tests/unit/conformance.test.ts`; HPKE
-      left (STEP-M4A-190).
+      seal and open with `ext_kid` — STEP-M4A-190 (2026-11-29): `tests/unit/crypto-hpke.test.ts` (proof and bearer `scope` claim the two-value array), `tests/unit/conformance.test.ts`.
 - [x] The token is sent as `Authorization: Bearer <token>`.
 - [x] No device operation has a parameter for passing a token.
 - [x] (M1B) each M1 operation is accepted by the device with the scope the

@@ -3,7 +3,7 @@ id: REQ-OPS-024
 title: HPKE open
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 7488-7588, 7500-7513, 7553-7578, 12655-12701); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-023", "REQ-AUTH-005", "REQ-AUTH-029", "REQ-API-002", "REQ-API-009", "REQ-API-019", "REQ-NET-003"]
 supersedes: null
@@ -38,24 +38,24 @@ the reply check below, on the STEP-M4A-290 review list for the user. The
 plaintext is secret material (REQ-API-009). Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The body is `{kid, enc, ct}` plus `ext_kid`, `kdf`, `aead`, `info` and
+- [x] The body is `{kid, enc, ct}` plus `ext_kid`, `kdf`, `aead`, `info` and
       `aad` when given; the token is for `keymgmt:use:<kid>` or the
       two-value set; the result is `{ suite: { mode, suite, kem, kdf,
-      aead }, plaintext }`.
-- [ ] `pubkey` or `kem` given; an `enc` that is empty or longer than
+      aead }, plaintext }`. — STEP-M4A-190 (2026-11-29): `tests/unit/crypto-hpke.test.ts`, `tests/unit/conformance.test.ts`.
+- [x] `pubkey` or `kem` given; an `enc` that is empty or longer than
       1568 bytes; a `ct` shorter than 17 or longer than 2064 bytes; an info
       or AAD that is empty or over its limit; `extKid` equal to `kid`; or an
       unknown KDF or AEAD name raises `HemValidationError` with zero `fetch`
-      calls.
-- [ ] A reply whose `mode` is not `base` or whose plaintext is not `ct` − 16
+      calls. — STEP-M4A-190 (2026-11-29): `tests/unit/crypto-hpke.test.ts`, `tests/unit/conformance.test.ts`.
+- [x] A reply whose `mode` is not `base` or whose plaintext is not `ct` − 16
       bytes raises `HemProtocolError` that carries neither the plaintext nor
-      its base64 text.
-- [ ] The TSDoc lists the authentication causes of a 406 and the two causes
-      of a 403 (scope, missing `HPKE` flag).
-- [ ] Live on the local virtual HEM: the outputs of REQ-OPS-023 open to the
+      its base64 text. — STEP-M4A-190 (2026-11-29): `tests/unit/crypto-hpke.test.ts`.
+- [x] The TSDoc lists the authentication causes of a 406 and the two causes
+      of a 403 (scope, missing `HPKE` flag). — STEP-M4A-190 (2026-11-29): `tests/unit/hpke-docs.node.test.ts` (the error messages name them too, `tests/unit/crypto-hpke.test.ts`).
+- [x] Live on the local virtual HEM: the outputs of REQ-OPS-023 open to the
       original message; another AAD, another info or one changed `ct` byte
       raises `HemOperationFailedError`; a private key without the `HPKE`
       flag raises `HemForbiddenError`; an imported public key raises
-      `HemBadRequestError`.
+      `HemBadRequestError`. — STEP-M4A-190 (2026-11-29): `tests/integration/hpke.test.ts`, run 20261129T151350Z, hem-playground f475f49, both policy legs.
 - [ ] (M4B) the round trips of REQ-OPS-023 open on the physical 1.3.1
       device.

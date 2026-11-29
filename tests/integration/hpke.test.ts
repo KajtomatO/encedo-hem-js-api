@@ -240,6 +240,7 @@ describeDevice('HPKE seal and open on the device', () => {
   }, 60_000);
 
   // verifies: REQ-OPS-023
+  // docs/FW-1.3.1-DIFFERENCES.md D-20: the reference checks the key type first (400), the virtual HEM the HPKE flag (403); both accepted.
   it('records the status for an ED25519 key pair: 400 (reference) or 403 (virtual HEM)', async () => {
     const kid = await createKey('ED25519');
     const seal = await client.crypto.hpkeSeal({ kid, msg: MSG }).catch((e: unknown) => e);

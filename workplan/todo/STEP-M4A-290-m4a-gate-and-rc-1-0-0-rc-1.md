@@ -397,6 +397,41 @@ cancelled: null
 - STEP-M4A-180: REQ-AUTH-005 box 3 annotated for X-Wing but left open
   until HPKE with `ext_kid` (STEP-M4A-190); REQ-API-009 box 4 now open only
   for HPKE open; REQ-API-019 boxes 1 and 3 only for HPKE info / aad.
+- STEP-M4A-190: HPKE binding shape (REQ-OPS-023 / -024 proposals):
+  `crypto.hpkeSeal(HpkeSealParams)` with a union of the two recipient
+  forms (`kid` [+ `extKid`] or `pubkey` + `kem`) returning
+  `{ suite, enc, ciphertext }`, and `crypto.hpkeOpen` returning
+  `{ suite, plaintext }`; the suite names are typed by the exported lists
+  (`HPKE_KEMS`, `HPKE_KDFS`, `HPKE_AEADS`), the table is
+  `HPKE_KEM_PARAMETERS` (IANA id, `encBytes`, `publicKeyBytes`, compressed
+  NIST size, default KDF / AEAD) with `HPKE_KDF_IDS` / `HPKE_AEAD_IDS` and
+  the `MAX_HPKE_*` / `HPKE_TAG_BYTES` limits; no IANA-id fields in the
+  result (the `suite` string carries them).
+- STEP-M4A-190: one route, three descriptions: the seal is bound as three
+  operation descriptions (kid, kid + ext_kid, pubkey) told apart by a new
+  internal `OperationSpec.variant`, so the conformance and scope tables
+  check each recipient form's token; the TSDoc scope grammar now accepts
+  "any valid token for `pubkey`" as one alternative of a list.
+- STEP-M4A-190: reply checks beyond the REQ text (fail closed): the
+  `suite` string must hold the ids of the reported `kem` / `kdf` / `aead`,
+  the reported names must be in the lists, and they must equal what the
+  request named or implied (`X-Wing` with `extKid`, not `X-Wing` for one
+  key, the given `kem`, `kdf`, `aead`); the KEM defaults are not checked.
+- STEP-M4A-190: local rules: both forms refused naming `pubkey`, neither
+  naming `kid`; `extKid` equal to `kid` compared case-insensitively; open
+  checks `enc` only for 1..1568 bytes (the KEM, and so `Nenc`, is known to
+  the device only after the lookup); no `encedo-` prefix rule for the HPKE
+  `info` (used as it is, OAS 7370-7372). The seal specs are `sensitive`
+  (the request carries the plaintext) although the reply is not secret.
+  The 403 of a stored-key seal and of an open, the 403 of a `pubkey` seal
+  (role `M`) and the open 406 carry the binding's reading in the message.
+- STEP-M4A-190: ARCHITECTURE.md §5.2 corrected: the two-value token is for
+  X-Wing and HPKE with an X-Wing pair (`ext_kid`), not "HPKE with an
+  external key" (a `pubkey` seal takes any valid token); [OAS] 7376-7377,
+  7507-7508 added. New difference D-20 (ED25519 key pair seal: virtual HEM
+  403, reference 400). REQ-AUTH-005 box 3, REQ-API-009 box 4 and
+  REQ-API-019 boxes 1 and 3 closed; REQ-AUTH-030 box 5 still waits for the
+  attestation steps.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

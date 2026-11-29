@@ -3,7 +3,7 @@ id: REQ-API-009
 title: Secrets never logged, stored or put into error messages
 status: needs-reverify
 priority: must
-revision: 7
+revision: 8
 source: start_point G13; ARCHITECTURE.md §1; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 6144, 6435, 6575, 6739, 5572, 6872-7005, 7006-7332, 7488 operations that return secret material)
 depends_on: []
 supersedes: null
@@ -41,11 +41,11 @@ user decision 2026-11-29 (standing approval).
       token.
 - [x] A unit test does the same for a failed authenticated call and finds no
       token.
-- [ ] For every operation whose reply carries secret material (decrypt,
+- [x] For every operation whose reply carries secret material (decrypt,
       unwrap, ECDH, KDF, OTP, random, ML-KEM encapsulate / decapsulate,
       X-Wing encapsulate / decapsulate, HPKE open), a unit test feeds a 200
       reply with a required field missing and a non-JSON 200 reply, and
       finds neither the secret value nor its base64 text in the error's
-      message, properties or JSON form.
+      message, properties or JSON form. — closed by STEP-M4A-190 (2026-11-29) with HPKE open (`tests/unit/crypto-hpke.test.ts`); the others: decrypt, unwrap, ECDH (STEP-M4A-150 / -160), KDF, OTP, random (STEP-M4A-170), ML-KEM and X-Wing (STEP-M4A-180).
 - [x] The passphrase-change call with the current-key proof leaves neither
       the current nor the new passphrase in any error it raises. — STEP-M4A-090 (2026-11-29): `tests/unit/passphrase-change.test.ts` (400, 401, 403, 406, 409, a read without `spk`, a non-JSON reply: message, properties, JSON form, stack and causes).

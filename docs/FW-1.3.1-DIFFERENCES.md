@@ -61,8 +61,41 @@ documentation and not yet exercised by a test, with the step that will.
 | D-17 | `POST /api/system/config` user-key change with a proof that does not check out | 2249-2261, 2464-2466, 10612-10618 | 400 with the body `{"updated":false}` when nothing else in the request changed; the key is not changed. | Observed (run of STEP-M4A-090, both legs): 400 with **no body**; the key is unchanged (the passphrase the other client set still logs in). | adapted: `tests/disposable/25-passphrase-change.test.ts` — the 400 (`HemBadRequestError`) and the unchanged key are asserted; the body is recorded and either `{"updated":false}` or none is accepted. The body is unit-tested in the passphrase-change unit tests. | open |
 | D-18 | `POST /api/keymgmt/search` reply envelope | 11338, 11347-11354 | `KeyListEnvelope` requires `invalid` in the search reply too (unreadable records met from the start of the storage, no page slot). | Observed (run of STEP-M4A-100): the search reply has `offset`, `deleted`, `total`, `listed` and `list` but no `invalid`; the list reply carries `invalid` 0. | recorded: `tests/integration/keys.test.ts` — the member names of a search reply are logged, `invalid` is never asserted there; the library reads `invalid` as optional (0 when absent, REQ-KEY-004) and the list reply's `invalid` is asserted. | open |
 | D-19 | `POST /api/keymgmt/update` — the rewritten record's place in `list` | 4898-4899 | The new record is appended at the end of the storage and the old one wiped, so the updated key moves to the end of `list`. | Observed (run of STEP-M4A-110, both legs): of four records (the two TLS records, key A, key B) key A stayed third and B last after a label-only update — the key keeps its position; the C SDK log of the same commit (https://github.com/KajtomatO/encedo-hem-c-api) saw the same for description and removal updates. | recorded: `tests/integration/keys-m2.test.ts` — the positions before and after a label-only update are logged, never asserted; the library documents "do not rely on the list order" (REQ-KEY-006). | open |
+| D-20 | `POST /api/crypto/hpke/seal` to a stored key pair of a type that is no HPKE KEM (ED25519) | 7390-7397, 7450-7467 | Check order: key lookup (404), then the key type (400 for secp256k1, Edwards, ML-DSA, symmetric), then the `HPKE` flag of a key pair (403), so such a key pair is 400. | Observed (run of STEP-M4A-190, both legs): an ED25519 key pair (default mode) → **403**; the simulator checks the flag of a key pair before the type on seal. `hpke/open` was not probed with it; the C SDK log of the same commit (https://github.com/KajtomatO/encedo-hem-c-api) saw 400 there, the reference order. | adapted: `tests/integration/hpke.test.ts` — the ED25519 seal accepts 400 or 403 and records which (REQ-OPS-023); the library maps both by the status table, no client check. | open |
 
 ## Runs
+
+### Run of STEP-M4A-190 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T151350Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 21 files, 148 tests,
+disposable 5 files, 14 tests; leak check clean. HPKE seal and open against
+OAS 252-257, 7333-7589, 12541-12701; one difference (D-20):
+
+- A stored key of mode `HPKE` of each single-key KEM seals with the default
+  suite and opens to the message: `0010-0001-0001`, `0011-0002-0002`,
+  `0012-0003-0002`, `0020-0001-0001`, `0021-0003-0002`, `0040-0001-0001`,
+  `0041-0001-0002`, `0042-0003-0002`, `enc` 65 / 97 / 133 / 32 / 56 / 768 /
+  1088 / 1568 B, ciphertext message + 16 — as the reference.
+- X-Wing on an `HPKE`-mode MLKEM768 + CURVE25519 pair: `647a-0001-0002`, a
+  1120-byte `enc`; seal and open on one login and one bearer whose `scope`
+  claim is the two-value array.
+- DHKEM-X25519 in the 3 KDF × 3 AEAD suites with a 2048-byte message, a
+  128-byte info and a 256-byte aad together: sealed and opened.
+- A seal to the raw public key of a device key (`keys.get`, 32 B) reused the
+  `keymgmt:use:<kid>` token (any valid token, no further login) and opened
+  with the key; a seal to the 33-byte compressed P-256 key gave a 65-byte
+  `enc` and opened.
+- Interop with the test-only RFC 9180 reference on Web Crypto (proven on
+  RFC 9180 A.1): the device's seal to a local X25519 key (`0020-0001-0001`,
+  info and aad) opens locally; a local seal (`0020-0003-0002`) to a device
+  key opens on the device; a seal by `kid` to an imported CURVE25519 public
+  key (no flag needed) opens locally, and open with that key → 400.
+- Another aad, another info, another aead and one changed ciphertext byte →
+  406; a CURVE25519 key pair of mode `ECDH` → 403 for seal and open; an
+  unknown key → 404 for both.
+- An ED25519 key pair → 403 where the reference says 400 (D-20).
 
 ### Baseline run of STEP-M4A-060 — 2026-11-29
 

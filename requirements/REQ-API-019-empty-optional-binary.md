@@ -3,7 +3,7 @@ id: REQ-API-019
 title: Empty optional binary inputs refused before sending
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 11662-11679 hkdf_ctx / hkdf_salt, 12404 kdf info, 12612 HPKE info, 12617 HPKE aad, 12730 ML-DSA ctx, 11499-11503 and 11573-11574 key descriptions, 478-480 key update)
 depends_on: ["REQ-API-005"]
 supersedes: null
@@ -31,10 +31,10 @@ update, where an empty description removes the stored one [OAS] 478-480
 (its KEY requirement). Introduced in M4.
 
 **Acceptance criteria:**
-- [ ] For every public operation with an optional binary parameter, a unit
+- [x] For every public operation with an optional binary parameter, a unit
       test passes an empty `Uint8Array` and gets `HemValidationError` naming
-      the parameter, with zero `fetch` calls.
+      the parameter, with zero `fetch` calls. — closed by STEP-M4A-190 (2026-11-29) with the HPKE `info` and `aad` of seal and open (`tests/unit/crypto-hpke.test.ts`, `tests/unit/conformance.test.ts`), the last ones open after STEP-M4A-180.
 - [ ] The key-update call is the stated exception: an empty description is
       sent as the removal its requirement defines.
-- [ ] The TSDoc of each such parameter says "omit for none; an empty value
-      is refused".
+- [x] The TSDoc of each such parameter says "omit for none; an empty value
+      is refused". — closed by STEP-M4A-190 (2026-11-29): `HpkeContextParams.info` / `aad` (`tests/unit/hpke-docs.node.test.ts`).
