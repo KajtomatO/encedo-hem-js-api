@@ -27,7 +27,7 @@ const expectAll = (text: string, parts: readonly string[]): void => {
 
 describe('administration and attestation documentation (firmware 1.3.1)', () => {
   // verifies: REQ-SYS-014
-  it('importTls: bundle PPA only, certificate-only needs the stored key, whole-request rejection, reboot, the once-per-power-up bootstrap, wipe survival, check-in renewal', () => {
+  it('importTls: bundle PPA only, certificate-only needs the stored key, whole-request rejection, reboot, the once-per-power-up bootstrap, the not-initialised refusals, wipe survival, check-in renewal', () => {
     expectAll(doc('importTls'), [
       '**PPA only**',
       'TLS private key it already holds as `DNS:<hostname>`',
@@ -39,6 +39,9 @@ describe('administration and attestation documentation (firmware 1.3.1)', () => 
       'survives a classic wipe',
       'certificate delivered by check-in (`newcrt`)',
       'OAS 2170-2189',
+      'on a device that is not initialised it refuses the certificate-only form',
+      '@throws HemDeviceStateError before sending for a certificate alone on a device that is not initialised.',
+      '@throws HemUnsupportedError before sending when an EPA build that is not initialised is given the bundle',
     ]);
   });
 

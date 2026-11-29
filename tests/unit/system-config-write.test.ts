@@ -2,11 +2,13 @@
 // endpoint; the dangerous fields are refused; works on a fresh device and over
 // plain HTTP.
 import { describe, expect, it } from 'vitest';
-import { HemBadRequestError, HemDeviceStateError, HemOperationFailedError, HemProtocolError, HemValidationError, TLS_BUNDLE_KEY_LENGTH } from '../../src/index.js';
+import { HemBadRequestError, HemDeviceStateError, HemOperationFailedError, HemProtocolError, HemUnsupportedError, HemValidationError, TLS_BUNDLE_KEY_LENGTH } from '../../src/index.js';
 import { loggedInClient, loginDevice, loginScopes, operationRequests } from '../support/device.js';
 import { FakeFetch } from '../support/fake-fetch.js';
 
 const STATUS = { ctx: 0, uptime: 1, temp: 30, fls_state: 0, cc_mode: 0 };
+/** The status member only a PPA reports (OAS 10049-10062). */
+const PPA = { storage: ['1000:rw', '0:-'] };
 const configDevice = (reply: Parameters<FakeFetch['on']>[2]): FakeFetch =>
   loginDevice().always('GET', '/api/system/status', { body: STATUS }).on('POST', '/api/system/config', reply);
 /** A canonical bundle key: base64 of a 16-byte IV, `.`, base64 of a 64-byte ciphertext (OAS 10440-10447). */
@@ -269,11 +271,44 @@ describe('system.importTls', () => {
   });
 
   // verifies: REQ-SYS-014
-  it('reports rebootRequired: false on the empty reply of a factory-fresh device, sent without a token', async () => {
-    const fake = loginDevice().always('GET', '/api/system/status', { body: { ...STATUS, inited: false } }).on('POST', '/api/system/config', { status: 200 });
-    expect(await loggedInClient(fake).system.importTls({ crt: Uint8Array.from([1]) })).toEqual({ rebootRequired: false });
+  it('reports rebootRequired: false on the empty reply of a factory-fresh PPA (the bootstrap bundle), sent without a token', async () => {
+    const fake = loginDevice().always('GET', '/api/system/status', { body: { ...STATUS, ...PPA, inited: false } }).on('POST', '/api/system/config', { status: 200 });
+    expect(await loggedInClient(fake).system.importTls({ emp: Uint8Array.from([4]), key: KEY, crt: Uint8Array.from([1]) })).toEqual({ rebootRequired: false });
     expect(loginScopes(fake)).toEqual([]);
     expect(fake.requestsTo('POST', '/api/system/config')[0]?.headers['authorization']).toBeUndefined();
+  });
+
+  // verifies: REQ-SYS-014
+  it('refuses a certificate alone on a device that is not initialised (PPA or EPA) before sending: the bootstrap has no certificate-only mode', async () => {
+    for (const build of [PPA, {}]) {
+      const fake = loginDevice().always('GET', '/api/system/status', { body: { ...STATUS, ...build, inited: false } }).on('POST', '/api/system/config', { status: 200 });
+      const error = await loggedInClient(fake).system.importTls({ crt: Uint8Array.from([1]) }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(HemDeviceStateError);
+      expect((error as Error).message).toContain('not initialised');
+      expect((error as Error).message).toContain('system.bootstrapEpa');
+      expect(fake.requestsTo('POST', '/api/system/config')).toHaveLength(0);
+      expect(loginScopes(fake)).toEqual([]);
+    }
+  });
+
+  // verifies: REQ-SYS-014
+  it('refuses the bundle on an EPA that is not initialised (no storage in the status) before sending, pointing at bootstrapEpa', async () => {
+    const fake = loginDevice().always('GET', '/api/system/status', { body: { ...STATUS, inited: false } }).on('POST', '/api/system/config', { status: 200 });
+    const error = await loggedInClient(fake).system.importTls({ emp: Uint8Array.from([4]), key: KEY, crt: Uint8Array.from([1]) }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemUnsupportedError);
+    expect((error as Error).message).toContain('system.bootstrapEpa');
+    expect(fake.requestsTo('POST', '/api/system/config')).toHaveLength(0);
+  });
+
+  // verifies: REQ-SYS-014
+  it('sends both forms to an initialised device, whatever its build', async () => {
+    for (const build of [PPA, {}]) {
+      for (const material of [{ crt: Uint8Array.from([1]) }, { emp: Uint8Array.from([4]), key: KEY, crt: Uint8Array.from([1]) }]) {
+        const fake = loginDevice().always('GET', '/api/system/status', { body: { ...STATUS, ...build } }).on('POST', '/api/system/config', { body: { updated: true, reboot_required: true } });
+        expect(await loggedInClient(fake).system.importTls(material)).toEqual({ rebootRequired: true });
+        expect(fake.requestsTo('POST', '/api/system/config')).toHaveLength(1);
+      }
+    }
   });
 
   // verifies: REQ-SYS-014, REQ-NET-003
@@ -354,7 +389,7 @@ describe('system.importTls', () => {
   it('maps the whole-request rejection (400, empty body) to HemBadRequestError and a second bootstrap since power-up (409) to HemDeviceStateError', async () => {
     const rejected = configDevice({ status: 400 });
     await expect(loggedInClient(rejected).system.importTls({ crt: Uint8Array.from([1]) })).rejects.toThrow(HemBadRequestError);
-    const fresh = loginDevice().always('GET', '/api/system/status', { body: { ...STATUS, inited: false } }).on('POST', '/api/system/config', { status: 409 });
+    const fresh = loginDevice().always('GET', '/api/system/status', { body: { ...STATUS, ...PPA, inited: false } }).on('POST', '/api/system/config', { status: 409 });
     await expect(loggedInClient(fresh).system.importTls({ emp: Uint8Array.from([4]), key: KEY, crt: Uint8Array.from([1]) })).rejects.toThrow(HemDeviceStateError);
     expect(fresh.requestsTo('POST', '/api/system/config')[0]?.headers['authorization']).toBeUndefined();
   });

@@ -1199,3 +1199,26 @@ the HTTPS bootstrap, accepted once per power-up (409 afterwards,
 OAS 2170-2189).
 
 *What to change:* nothing for a P-256 SubjectPublicKeyInfo (91 bytes).
+
+### `system.importTls`: a device that is not initialised gets the bundle or nothing
+
+**Done (STEP-M4A-220).** On a device that is not initialised the
+configuration write is the bootstrap. A PPA first deletes its startup TLS
+files and then stores the request as the new one, and that file has no
+certificate-only mode (OAS 2178-2189). An EPA counts any `tls` as accepted
+for the power-up, and without its plain `pkey` HTTPS does not start
+(OAS 2191-2203). `system.importTls` now reads the public status first
+(`GET /api/system/status`, one more request) and, when the device reports
+`inited: false`, refuses before sending:
+
+- a certificate alone (`{ crt }`), on any build, with `HemDeviceStateError`;
+- the bundle on a device without `storage` in its status (an EPA build,
+  OAS 10049-10062) with `HemUnsupportedError`.
+
+Before, both were sent and the empty 200 resolved as
+`{ rebootRequired: false }`.
+
+*What to change:* on a PPA that is not initialised, send the bundle
+`{ emp, key, crt }` (or use `system.recoverTls`); on an EPA that is not
+initialised, use `system.bootstrapEpa({ tls })`. On an initialised device
+nothing changes.

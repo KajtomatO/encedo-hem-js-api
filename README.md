@@ -260,7 +260,8 @@ certificate delivered by check-in (`newcrt`) replaces it too. The bundle
 form `{ emp, key, crt }` works only on a PPA. It works over plain HTTP,
 which a device without TLS material needs, and the new material is served
 after a reboot; on a PPA that is not initialised it is the HTTPS bootstrap,
-accepted once per power-up. Changing `storageDisk0Size` reformats the
+accepted once per power-up, and a certificate alone is refused there
+before sending. Changing `storageDisk0Size` reformats the
 storage. An EPA that is not initialised gets its TLS key and its
 attestation-key seed through `hem.system.bootstrapEpa({ tls, att })`.
 

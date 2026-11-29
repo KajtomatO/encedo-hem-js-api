@@ -10,7 +10,7 @@
  */
 import { bytesToBase64, strictBase64ToBytes } from '../codec/base64.js';
 import { validateText } from '../codec/validate.js';
-import { HemAbortError, HemError, HemOperationFailedError, HemProtocolError, HemRemoteLockError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
+import { HemAbortError, HemDeviceStateError, HemError, HemOperationFailedError, HemProtocolError, HemRemoteLockError, HemTimeoutError, HemUnreachableError, HemUnsupportedError, HemValidationError } from '../errors.js';
 import type { CheckinRelay } from '../relay/checkin.js';
 import { type TlsRecoveryRelay, isTlsBundleObject } from '../relay/tls-recovery.js';
 import { guardRelay, isString } from '../relay/http.js';
@@ -1517,15 +1517,22 @@ export interface SystemApi {
    * bundle form, and is accepted **once per power-up** — a second one is 409
    * (`HemDeviceStateError`) until the device is power-cycled
    * (OAS 2170-2189). The call works on an `http:` client, since a device
-   * without TLS material serves only plain HTTP. On firmware 1.3.1 a
+   * without TLS material serves only plain HTTP. The call reads the public
+   * status first: on a device that is not initialised it refuses the
+   * certificate-only form, since the bootstrap has no certificate-only mode
+   * and would delete the startup TLS material, and it refuses an EPA build
+   * (no mass storage), whose bootstrap would use up its once-per-power-up
+   * `tls` without a plain key; both before sending. On firmware 1.3.1 a
    * certificate delivered by check-in (`newcrt`) renews the stored one too,
    * an alternative to this call (OAS 540-543, 1935-1949). An EPA that is
    * not initialised takes its plain key and certificate through
    * {@link SystemApi.bootstrapEpa}.
    *
-   * Device call: `POST /api/system/config` with `tls`.
+   * Device calls: `GET /api/system/status`, then `POST /api/system/config` with `tls`.
    *
    * @throws HemValidationError before sending for an empty `crt` or `emp`, an `emp` over 128 bytes, or a `key` of another shape.
+   * @throws HemDeviceStateError before sending for a certificate alone on a device that is not initialised.
+   * @throws HemUnsupportedError before sending when an EPA build that is not initialised is given the bundle; use {@link SystemApi.bootstrapEpa}.
    * @throws HemBadRequestError (400) when the device refused the material (whole request rejected).
    * @throws HemDeviceStateError (409) for a second bootstrap since power-up, or while a software install or disk format runs.
    * @remarks Token scope: `system:config`. Introduced in M3.
@@ -2065,7 +2072,24 @@ export class SystemApiImpl implements SystemApi {
   // implements: REQ-SYS-014
   async importTls(material: TlsCertificate | TlsBundle, options?: CallOptions): Promise<TlsImportResult> {
     const spec = SYSTEM_TLS_IMPORT;
-    const r = await invoke(this.#context, spec, { body: { tls: tlsBody(material) } }, options);
+    const tls = tlsBody(material);
+    // On a device that is not initialised this write is the bootstrap (OAS 2170-2203): a PPA deletes its startup
+    // TLS files and stores this body, which has no certificate-only mode; an EPA uses up its once-per-power-up
+    // `tls` with no plain key. Both are refused before sending. The public status carries `storage` on a PPA only
+    // (OAS 10049-10062).
+    const status = await this.status(options);
+    if (!status.initialised) {
+      if (tls['emp'] === undefined) {
+        throw new HemDeviceStateError(
+          `${spec.name}: the device is not initialised, where this write is the HTTPS bootstrap and a certificate alone would replace the startup TLS material; send the bundle {emp, key, crt} on a PPA, or use system.bootstrapEpa on an EPA`,
+          { operation: spec.name },
+        );
+      }
+      if (status.storage === undefined) {
+        throw new HemUnsupportedError(`${spec.name}: the device reports no mass storage, an EPA build that is not initialised; its bootstrap is system.bootstrapEpa`, { operation: spec.name });
+      }
+    }
+    const r = await invoke(this.#context, spec, { body: { tls } }, options);
     return { rebootRequired: optional(readBoolean, spec, r, 'reboot_required') === true };
   }
 

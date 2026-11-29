@@ -383,7 +383,9 @@ surface is frozen again and only grows within 1.x.
   certificate over `MAX_ATTESTATION_CERTIFICATE_BYTES` (628) bytes;
   `system.importTls` refuses an `emp` over 128 bytes and documents the bundle
   form as PPA only, the whole-request rejection and the once-per-power-up
-  bootstrap; `system.recoverTls` reads the version first and refuses an EPA
+  bootstrap; it reads the public status first and, on a device that is not
+  initialised, refuses a certificate alone (`HemDeviceStateError`) and an
+  EPA build (`HemUnsupportedError`) before sending; `system.recoverTls` reads the version first and refuses an EPA
   build before any relay request, and needs one token. Migration notes in
   `docs/MIGRATION-1.0.md`.
 - **Added — the EPA bootstrap:** `system.bootstrapEpa({ tls, att })` sends

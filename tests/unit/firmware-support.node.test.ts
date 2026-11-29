@@ -1,5 +1,5 @@
 // The firmware compatibility check is explicit: no other call of the library
-// sends `GET /api/system/version` as a side effect (REQ-SYS-033). Checked on
+// runs it (REQ-SYS-033). Checked on
 // the library source text (comments stripped), plus one behavioural sweep of
 // the client's own start-up and login.
 import { readFileSync, readdirSync } from 'node:fs';
@@ -24,7 +24,7 @@ const files = sources(join(root, 'src')).map((path) => ({ file: relative(root, p
 
 describe('the firmware compatibility check', () => {
   // verifies: REQ-SYS-033
-  it('is the only caller of the version binding: the path, its operation description and version() appear nowhere else', () => {
+  it('is run by checkFirmwareSupport only: the path and the operation description appear nowhere else, and the parsing and the range check have one caller', () => {
     const path = files.filter((f) => f.text.includes('/api/system/version')).map((f) => f.file);
     expect(path).toEqual(['src/api/system.ts']);
     const system = files.find((f) => f.file === 'src/api/system.ts')?.text ?? '';
@@ -32,14 +32,28 @@ describe('the firmware compatibility check', () => {
     expect(system.match(/\bSYSTEM_VERSION\b/g)).toHaveLength(3);
     const elsewhere = files.filter((f) => f.file !== 'src/api/system.ts' && /\bSYSTEM_VERSION\b/.test(f.text) && !f.file.endsWith('operations.ts')).map((f) => f.file);
     expect(elsewhere).toEqual([]);
-    // Inside the library, `.version(` is called twice: by checkFirmwareSupport, and by recoverTls, which
-    // reads the hardware build (`hwv`) to refuse an EPA before any relay request (REQ-SYS-032). Neither
-    // runs the compatibility check of the other, and no other call reads the version.
+    // The check itself (parse fwv, compare with 1.3.0) is called from checkFirmwareSupport alone.
+    const check = system.slice(system.indexOf('async checkFirmwareSupport('));
+    for (const helper of ['parseFirmwareVersion', 'supportedFirmware']) {
+      const uses = files.flatMap((f) => [...f.text.matchAll(new RegExp(`\\b${helper}\\(`, 'g'))].map(() => f.file));
+      // The definition and one call.
+      expect(uses, helper).toEqual(['src/api/system.ts', 'src/api/system.ts']);
+      expect(check, helper).toContain(`${helper}(`);
+    }
+    expect(system).toMatch(/async checkFirmwareSupport\([^)]*\)[^{]*\{[^}]*this\.version\(options\)/);
+  });
+
+  // The version read inside recoverTls (REQ-SYS-032: the EPA refusal by `hwv`) is the one other reader of
+  // `GET /api/system/version`. It conflicts with the wording of REQ-SYS-033 criterion 2, which stays unticked
+  // until the user decides (STEP-M4A-290 review list); this test keeps the reader set exact meanwhile.
+  // verifies: REQ-SYS-032
+  it('has exactly one other version reader inside the library: recoverTls, for the hardware build', () => {
+    const system = files.find((f) => f.file === 'src/api/system.ts')?.text ?? '';
     const calls = files.flatMap((f) => [...f.text.matchAll(/\.version\(/g)].map(() => f.file));
     expect(calls).toEqual(['src/api/system.ts', 'src/api/system.ts']);
-    expect(system).toMatch(/async checkFirmwareSupport\([^)]*\)[^{]*\{[^}]*this\.version\(options\)/);
     const recoverTls = system.slice(system.indexOf('async recoverTls('), system.indexOf('async selftest('));
     expect(recoverTls).toContain('this.version(options)');
+    expect(recoverTls).not.toMatch(/parseFirmwareVersion|supportedFirmware/);
   });
 
   // verifies: REQ-SYS-033

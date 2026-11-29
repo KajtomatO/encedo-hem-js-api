@@ -764,10 +764,13 @@ describe('factory-fresh device', () => {
 
   // verifies: REQ-SYS-017
   it.each(operations.filter((o) => o.spec.freshDevice))('$key goes without a token and without a login when the device is not initialised', async ({ spec, key }) => {
-    // Two probes: an operation made of two fresh-optional calls (TLS recovery) asks twice.
-    const fresh = { body: { ...STATUS, inited: false } };
+    // Two status reads: an operation made of two fresh-optional calls (TLS recovery) probes twice, and the TLS
+    // import reads the status itself before its probe. The status is a PPA's (`storage`): on a device that is not
+    // initialised the TLS import takes only the PPA bootstrap bundle (OAS 2178-2189).
+    const fresh = { body: { ...STATUS, storage: ['1000:rw', '0:-'], inited: false } };
     const fake = device().on('GET', '/api/system/status', fresh, fresh);
-    await (samples[key] as Sample).run(conformanceClient(fake));
+    const client = conformanceClient(fake);
+    await (spec.name === 'system.importTls' ? client.system.importTls({ emp: Uint8Array.from([4]), key: TLS_KEY, crt: Uint8Array.from([1]) }) : (samples[key] as Sample).run(client));
     expect(loginScopes(fake)).toEqual([]);
     const request = requestOf(fake, spec.method, (samples[key] as Sample).path, spec.name);
     expect(request.headers['authorization']).toBeUndefined();
