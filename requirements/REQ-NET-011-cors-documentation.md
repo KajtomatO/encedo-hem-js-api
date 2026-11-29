@@ -3,7 +3,7 @@ id: REQ-NET-011
 title: Browser use and the device's origin allow-list documented
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point §6 Q6; user decision 2026-11-29 (standing approval; M3B cancelled, carried boxes re-labelled); ref/api/hem-api-1.3.1.yaml (OAS 52 DoS protection, 103 Origin length, 168-202 CORS, 351 status 412, 418-420 CORS changes, 9601 / 10378 / 10571 config field `origin`)
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -48,18 +48,25 @@ for firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing
 approval). Introduced in M1.
 
 **Acceptance criteria:**
-- [ ] The README has a section on browser use covering: what 412 means;
+- [x] The README has a section on browser use covering: what 412 means;
       where the allow-list is set (provisioning and configuration write)
       and read; and the 1.3.1 match rules — host[:port] after the scheme,
       case-insensitive, `*`, `*.domain` as exactly one extra label, a port
       only when the entry has it, the `null` origin refused, at most 127
-      characters [OAS] 173-182.
-- [ ] It names the error class a non-browser caller gets for 412
+      characters [OAS] 173-182. — STEP-M4A-260 (2026-11-30): README "Using
+      the library in a browser"; `tests/unit/readme.node.test.ts`.
+- [x] It names the error class a non-browser caller gets for 412
       (REQ-API-002) and says what a browser caller sees instead (the
-      blocked response, reported as a transport failure).
-- [ ] It covers Private Network Access (answered on the PPA build only),
+      blocked response, reported as a transport failure). — STEP-M4A-260
+      (2026-11-30): `HemOriginRejectedError` outside a browser,
+      `HemUnreachableError` in one, marked as following from [OAS] 180-183
+      and confirmed at M4B; `tests/unit/readme.node.test.ts`.
+- [x] It covers Private Network Access (answered on the PPA build only),
       the browser's local-network permission, that no credentials are used,
-      and the 2 s close of an idle connection.
+      and the 2 s close of an idle connection. — STEP-M4A-260
+      (2026-11-30): README "Using the library in a browser" (also the
+      allowed headers and the unreadable `X-Request-ID` echo);
+      `tests/unit/readme.node.test.ts`.
 - [ ] Live on a disposable local virtual HEM module (`EHEM_TEST_DISPOSABLE=1`,
       loopback guard), headless Chromium: with the allow-list narrowed by a
       configuration write to one origin, a call from that origin succeeds

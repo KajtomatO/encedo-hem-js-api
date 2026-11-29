@@ -3,7 +3,7 @@ id: REQ-NET-009
 title: Only headers the device's CORS policy allows
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point §6 Q6; user decision 2026-11-29 (standing approval; optional caller-supplied X-Request-ID is in, the header allow-list grows — a decision taken by Claude under that approval); ref/api/hem-api-1.3.1.yaml (OAS 30-31 builds, 107 uploads, 111 X-Request-ID, 195-202 preflight, 418-420 CORS changes)
 depends_on: []
 supersedes: null
@@ -33,12 +33,21 @@ for firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing
 approval). Introduced in M1.
 
 **Acceptance criteria:**
-- [ ] A unit test records the headers of every binding's request — every
+- [x] A unit test records the headers of every binding's request — every
       operation of the 1.3.1 surface — and finds only names from the list
-      (and the framing headers on the Node.js transport).
-- [ ] `Content-Type` is set only when there is a body, `Authorization` only
+      (and the framing headers on the Node.js transport). — STEP-M4A-260
+      (2026-11-30): `tests/unit/conformance.test.ts` ("every operation",
+      "request ID": every description of `ALL_OPERATIONS`, with and without
+      a request ID, every request of the call including its logins);
+      `tests/unit/node-transport.node.test.ts`: on the wire exactly
+      `Host`, `Connection` (`close`), `Content-Length` with a body, and the
+      listed names.
+- [x] `Content-Type` is set only when there is a body, `Authorization` only
       on authenticated operations, `Content-Disposition` only on uploads,
-      `X-Request-ID` only when the caller supplied one for the call.
+      `X-Request-ID` only when the caller supplied one for the call. —
+      STEP-M4A-260 (2026-11-30): `tests/unit/conformance.test.ts` (per
+      operation, each rule asserted), `tests/unit/transport.test.ts`
+      ("headers", "request ID").
 - [x] (M1B) attended: a request from a browser page whose origin is on the
       device's allow-list passes preflight and succeeds — 2026-10-12,
       headless Chromium 153, allow-list `*`: from `https://app.example` and

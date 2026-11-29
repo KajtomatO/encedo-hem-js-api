@@ -3,7 +3,7 @@ id: REQ-NET-003
 title: Key-management, crypto and key-attestation calls refused over plain HTTP
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point G8; start_point G16; user decision 2026-11-29 (standing approval; every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 289-296 TLS required, 354 status 418); https://github.com/encedo/hem-playground (plain HTTP on the local virtual HEM answers 418 for key management and crypto)
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -36,11 +36,16 @@ with public keys (`/api/keymgmt/list/…/pubkey`). Revised in M4 for firmware
 Introduced in M1.
 
 **Acceptance criteria:**
-- [ ] Every key-management and crypto operation of the 1.3.1 surface
+- [x] Every key-management and crypto operation of the 1.3.1 surface
       (the 1.3.1 additions included) called on an `http:` client raises
       `HemTlsRequiredError` with zero `fetch` calls — the test enumerates
       the operations from the binding table, so a new binding cannot miss
-      it.
+      it. — STEP-M4A-260 (2026-11-30): `tests/unit/conformance.test.ts`
+      ("plain HTTP"): every description of `ALL_OPERATIONS` (random, KDF,
+      OTP, X-Wing, HPKE and the key list with public keys included) on an
+      `http:` client — the TLS-only ones raise `HemTlsRequiredError` with
+      zero requests, the rest are sent; the flag test pins the set to the
+      `keymgmt` and `crypto` groups plus the key attestation.
 - [x] A key attestation (with `kid`, with and without a proof of
       possession) on an `http:` client raises `HemTlsRequiredError` with
       zero `fetch` calls; the device attestation without `kid` and the

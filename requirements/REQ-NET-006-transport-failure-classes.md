@@ -3,7 +3,7 @@ id: REQ-NET-006
 title: Transport failures classified
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point G14; user decision 2026-11-29 (M3B cancelled; carried boxes re-labelled or rewritten); ref/api/hem-api-1.3.1.yaml (OAS 47-48 listener start and TLS handshake failure, 52 no-response cases)
 depends_on: ["REQ-API-002", "REQ-NET-004", "REQ-NET-005"]
 supersedes: null
@@ -54,8 +54,14 @@ that criterion; the statement is unchanged. Introduced in M1.
       M3B is cancelled, and the case is the unit-test criterion below —
       resolved by decision 2026-11-29: the classification is the TLS
       client's, observable without a device.
-- [ ] A local HTTPS server presenting an expired certificate whose issuer
+- [x] A local HTTPS server presenting an expired certificate whose issuer
       is trusted (`createNodeFetch({ ca })`, both generated in the test)
       makes the call raise `HemUnreachableError`; the cause's error code is
       recorded in the test (expected: an expired-certificate code, not an
-      issuer error).
+      issuer error). — STEP-M4A-260 (2026-11-30):
+      `tests/unit/node-transport.node.test.ts` (certificates built in the
+      test by `tests/support/x509.ts`, ECDSA P-256): a leaf of the same CA
+      that is in its validity period is reached; the leaf that expired a
+      day ago raises `HemUnreachableError` (`requestSent: false`) with cause
+      code `CERT_HAS_EXPIRED` (Node 24, OpenSSL) — not
+      `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`.

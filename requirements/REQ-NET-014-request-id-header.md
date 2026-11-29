@@ -3,7 +3,7 @@ id: REQ-NET-014
 title: Caller-supplied request ID sent as X-Request-ID
 status: approved
 priority: should
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; optional caller-supplied X-Request-ID is in — a decision taken by Claude under that approval); ref/api/hem-api-1.3.1.yaml (OAS 111 X-Request-ID, 135 not on 414 / 405, 194 no Expose-Headers, 197 preflight, 331 echo)
 depends_on: ["REQ-NET-009", "REQ-API-005"]
 supersedes: null
@@ -35,19 +35,39 @@ preflight list on both builds [OAS] 197. Introduced in M4 (user decision
 2026-11-29).
 
 **Acceptance criteria:**
-- [ ] `CallOptions` has an optional `requestId`; with a valid value the
+- [x] `CallOptions` has an optional `requestId`; with a valid value the
       operation's request carries `X-Request-ID` with exactly that value
-      (unit test, recorded headers).
-- [ ] The retry after a 401 and re-login carries the same value; the token
-      acquisition requests and requests to the cloud relays carry none.
-- [ ] An empty value, one of 65 characters and one with a character outside
+      (unit test, recorded headers). — STEP-M4A-260 (2026-11-30):
+      `tests/unit/conformance.test.ts` ("request ID", every operation of
+      `ALL_OPERATIONS`), `tests/unit/transport.test.ts`,
+      `tests/unit/node-transport.node.test.ts` (on the wire).
+- [x] The retry after a 401 and re-login carries the same value; the token
+      acquisition requests and requests to the cloud relays carry none. —
+      STEP-M4A-260 (2026-11-30): `tests/unit/request-id.test.ts` (the
+      repeat after a 401, the logins, the check-in of a clock recovery, the
+      check-in and approval relays receive only `signal`; `auth.login`
+      sends none); `tests/unit/conformance.test.ts` (no login of any
+      operation carries it).
+- [x] An empty value, one of 65 characters and one with a character outside
       `[A-Za-z0-9._-]` (a space, `/`, a non-ASCII letter) each raise
       `HemValidationError` with zero `fetch` calls; 1 and 64 characters are
-      sent.
-- [ ] Without `requestId` no request carries `X-Request-ID`.
-- [ ] Live on the local virtual HEM: a call with a request ID succeeds, and
+      sent. — STEP-M4A-260 (2026-11-30): `tests/unit/transport.test.ts`
+      (also a line break, a number, `null`), `tests/unit/request-id.test.ts`
+      (before the login an operation needs), `tests/unit/conformance.test.ts`
+      (every operation, zero requests).
+- [x] Without `requestId` no request carries `X-Request-ID`. —
+      STEP-M4A-260 (2026-11-30): `tests/unit/conformance.test.ts` ("every
+      operation", every request of each call), `tests/unit/transport.test.ts`.
+- [x] Live on the local virtual HEM: a call with a request ID succeeds, and
       whether the reply echoes it is recorded in
-      `docs/FW-1.3.1-DIFFERENCES.md`.
-- [ ] The TSDoc of `requestId` states the format, that the value is sent
+      `docs/FW-1.3.1-DIFFERENCES.md`. — STEP-M4A-260 (2026-11-30):
+      `tests/integration/transport.test.ts`, run 20261129T231410Z,
+      hem-playground f475f49, both policy legs: three calls with IDs of 13,
+      11 and 64 characters succeeded and each reply echoed its ID; the
+      logins and a call without an ID sent and got none; recorded under
+      "Run of STEP-M4A-260" (the echo matches OAS 331, so no new row).
+- [x] The TSDoc of `requestId` states the format, that the value is sent
       in clear and must carry no secret, and that browsers cannot read the
-      echo.
+      echo. — STEP-M4A-260 (2026-11-30): `CallOptions.requestId`
+      (`src/transport/transport.ts`); `tests/unit/transport-docs.node.test.ts`
+      reads it from the emitted declarations.
