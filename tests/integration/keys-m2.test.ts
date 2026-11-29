@@ -6,8 +6,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { KEY_DERIVE } from '../../src/api/keymgmt.js';
 import { invoke } from '../../src/api/core.js';
 import { contextOf } from '../../src/client.js';
-import { HemBadRequestError, type HemClient, HemDeviceStateError, HemOperationFailedError, HemProtocolError } from '../../src/index.js';
-import { describeDevice, deviceClient, itLater } from '../support/integration-env.js';
+import { HemBadRequestError, type HemClient, HemDeviceStateError, HemNotFoundError, HemOperationFailedError, HemProtocolError } from '../../src/index.js';
+import { describeDevice, deviceClient } from '../support/integration-env.js';
 import { TestKeys } from '../support/test-keys.js';
 
 function log(label: string, value: unknown): void {
@@ -55,29 +55,50 @@ describeDevice('key update, import and derive on the device', () => {
 
   const entryOf = async (kid: string) => (await client.keys.listAll()).find((key) => key.kid === kid);
 
-  // (todo: the step that turns this back into it() restores the tag for REQ-KEY-006 — STEP-M4A-110)
-  // Firmware 1.3.1 updates a key field by field; the library follows in STEP-M4A-110.
-  itLater('STEP-M4A-110', 'changes a label and a description, and clears the description, as read back through list', async () => {
-    const label = keys.label();
-    const descr = new TextEncoder().encode('EHEMTEST m2 renamed');
-    await client.keys.update({ kid: aliceKid, label, descr });
-    const renamed = await entryOf(aliceKid);
-    expect(renamed?.label).toBe(label);
-    expect(same(renamed?.descr, descr)).toBe(true);
+  // verifies: REQ-KEY-006
+  it('updates field by field: a label only keeps the description, a description only keeps the label, an empty one removes it (read back through get)', async () => {
+    const original = await client.keys.get(aliceKid);
+    expect(same(original.descr, new TextEncoder().encode('EHEMTEST m2 alice'))).toBe(true);
+    const positionOf = async (kid: string) => (await client.keys.listAll()).findIndex((key) => key.kid === kid);
+    const before = { alice: await positionOf(aliceKid), bob: await positionOf(bobKid) };
 
-    await client.keys.update({ kid: aliceKid, label, descr: new Uint8Array(0) });
-    const cleared = await entryOf(aliceKid);
-    expect(cleared?.label).toBe(label);
-    log('update', { renamedDescr: renamed?.descr?.length, clearedDescr: cleared?.descr?.length ?? null, type: cleared?.type.raw });
-    expect(cleared?.descr === undefined || cleared.descr.length === 0).toBe(true);
+    const label = keys.label();
+    await client.keys.update({ kid: aliceKid, label });
+    const renamed = await client.keys.get(aliceKid);
+    expect(renamed.label).toBe(label);
+    expect(same(renamed.descr, original.descr ?? new Uint8Array(0))).toBe(true);
+    expect(renamed.created).toBe(original.created);
+    // The rewritten record moves to the end of the listing (OAS 4898-4899); the virtual HEM keeps
+    // its position (docs/FW-1.3.1-DIFFERENCES.md D-19). Recorded, never asserted.
+    const after = { alice: await positionOf(aliceKid), bob: await positionOf(bobKid), total: (await client.keys.listAll()).length };
+    log('update position', { before, after, aliceLast: after.alice === after.total - 1 });
+
+    const descr = new TextEncoder().encode('EHEMTEST m2 renamed');
+    await client.keys.update({ kid: aliceKid, descr });
+    const described = await client.keys.get(aliceKid);
+    expect(described.label).toBe(label);
+    expect(same(described.descr, descr)).toBe(true);
+
+    await client.keys.update({ kid: aliceKid, descr: new Uint8Array(0) });
+    const removed = await client.keys.get(aliceKid);
+    expect(removed.label).toBe(label);
+    expect(removed.descr === undefined || removed.descr.length === 0).toBe(true);
+    const listed = await entryOf(aliceKid);
+    expect(listed?.label).toBe(label);
+    expect(listed?.descr === undefined || listed.descr.length === 0).toBe(true);
+    log('update', { renamedDescr: renamed.descr?.length, describedDescr: described.descr?.length, removedDescr: removed.descr?.length ?? null, listedDescr: listed?.descr?.length ?? null });
   }, 60_000);
 
-  // (todo: the step that turns this back into it() restores the tag for REQ-KEY-006 — STEP-M4A-110)
-  // Firmware 1.3.1 answers an unknown KID with 404 (the not-found class); the test follows in STEP-M4A-110.
-  itLater('STEP-M4A-110', 'refuses an update of an unknown key with 406', async () => {
-    const error = await client.keys.update({ kid: 'ffffffffffffffffffffffffffffff00', label: 'EHEMTEST-nope', descr: new Uint8Array(0) }).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(HemOperationFailedError);
-    log('update unknown key', { status: (error as HemOperationFailedError).status });
+  // verifies: REQ-KEY-006, REQ-API-002
+  it('refuses an update of an unknown key with 404 HemNotFoundError, a rename and a removal alike', async () => {
+    const unknown = 'ffffffffffffffffffffffffffffff00';
+    const rename = await client.keys.update({ kid: unknown, label: 'EHEMTEST-nope' }).catch((e: unknown) => e);
+    const removal = await client.keys.update({ kid: unknown, descr: new Uint8Array(0) }).catch((e: unknown) => e);
+    log('update unknown key', { rename: (rename as HemNotFoundError).status, removal: (removal as HemNotFoundError).status });
+    expect(rename).toBeInstanceOf(HemNotFoundError);
+    expect((rename as HemNotFoundError).status).toBe(404);
+    expect(removal).toBeInstanceOf(HemNotFoundError);
+    expect((removal as HemNotFoundError).status).toBe(404);
   }, 60_000);
 
   // verifies: REQ-KEY-008, REQ-API-002
