@@ -407,8 +407,8 @@ and [C-SDK] 2.0.0 logs in with it on the virtual HEM:
   binding declares the scope values it needs; the engine serves the call
   from any unexpired entry whose set contains them all, or obtains one.
   Crypto calls use `keymgmt:use:<kid>` — one token per key [BRIEF G10]; an
-  operation on two keys (X-Wing, HPKE with an external key) needs both
-  values in one token [OAS] 7212, 7288. `GET /api/keymgmt/get/{kid}` uses
+  operation on two keys (X-Wing, HPKE to or from an X-Wing pair) needs both
+  values in one token [OAS] 7212, 7288, 7376-7377, 7507-7508. `GET /api/keymgmt/get/{kid}` uses
   the same per-key scope, so reading a key and using it share a token
   [C-SDK]; 1.3.1 also accepts `keymgmt:get` or `keymgmt:gen` there
   [OAS] 4577.

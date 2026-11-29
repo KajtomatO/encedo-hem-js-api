@@ -306,6 +306,23 @@ surface is frozen again and only grows within 1.x.
   `MlkemDecapsulation` with `alg` `X-Wing`. Equal key ids and a ciphertext
   that is not `XWING_CIPHERTEXT_BYTES` (1120) are refused before sending;
   `XWING_PUBLIC_KEY_BYTES` (1216) is the size of `pk_M || pk_X`.
+- **Added — HPKE seal and open** (RFC 9180, Base mode, single shot;
+  OAS 252-257, 7333-7589, 12541-12701): `crypto.hpkeSeal` to exactly one
+  recipient — a stored key (`kid`, token `keymgmt:use:<kid>`), an X-Wing
+  pair (`kid` + `extKid`, one token holding both scopes) or an external
+  public key (`pubkey` + `kem`, any valid token) — returning
+  `{ suite, enc, ciphertext }`; `crypto.hpkeOpen({ kid, extKid?, enc, ct })`
+  with a stored key of mode `HPKE`, returning `{ suite, plaintext }`. Both
+  take `kdf`, `aead`, `info` (1..128 B) and `aad` (1..256 B). New exports:
+  `HPKE_KEMS`, `HPKE_KDFS`, `HPKE_AEADS` (and their types), the suite table
+  `HPKE_KEM_PARAMETERS` (IANA id, `Nenc`, `Npk`, defaults), `HPKE_KDF_IDS`,
+  `HPKE_AEAD_IDS` and the size limits. Recipient-form, name, length and
+  empty-value errors are refused before sending; the reply is checked
+  (`mode` `base`, a `suite` that holds the ids of the reported names and
+  matches the request, `enc` of the KEM's size, ciphertext = message + 16,
+  plaintext = ciphertext − 16) and an open error never carries the
+  plaintext. The 403 message names both causes (scope, missing `HPKE`
+  flag), the open 406 the authentication causes.
 - **Tests:** the 0.2.1 surface is kept as
   `tests/surface/public-api-0.2.1.txt`; a unit test fails for every removed
   or changed 0.2.1 entry that the migration notes do not name. The surface

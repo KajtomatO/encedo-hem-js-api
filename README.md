@@ -142,6 +142,11 @@ const { signature: hashed } = await hem.crypto.mldsaSign({ kid: dsaKid, msg: sha
 const xwing = await hem.crypto.xwingEncaps({ kid: mlkem768Kid, extKid: x25519Kid });
 const { sharedSecret: xwingSecret } = await hem.crypto.xwingDecaps({ kid: mlkem768Kid, extKid: x25519Kid, ct: xwing.ciphertext });
 
+// HPKE (RFC 9180, Base mode): seal to a stored key of mode HPKE, to an X-Wing pair or to anyone's public key; open with the HPKE-mode key.
+const sealed = await hem.crypto.hpkeSeal({ kid: hpkeKid, msg, info, aad });           // { suite, enc, ciphertext }
+const { plaintext: opened } = await hem.crypto.hpkeOpen({ kid: hpkeKid, enc: sealed.enc, ct: sealed.ciphertext, info, aad });
+const toOutside = await hem.crypto.hpkeSeal({ pubkey: recipientX25519, kem: 'DHKEM-X25519', msg }); // any valid token; opens in any RFC 9180 library
+
 // Random bytes (any valid token), KDF output from an HMAC SHA2 key, HOTP / TOTP on a SHA1 key.
 const nonce = await hem.crypto.random(16);                           // 1..8192 bytes; 32 without a length
 const okm = await hem.crypto.kdf({ kid: hmacKid, alg: 'HKDF', length: 32, salt, info });
@@ -161,6 +166,11 @@ const check = await hem.crypto.otpVerify({ kid: otpKid, mode: 'HOTP', counter: n
 - **ML-KEM and X-Wing decapsulation never fail on a wrong ciphertext.** A
   correctly sized but tampered ciphertext gives another secret (implicit
   rejection); authenticate what you derive from the secret.
+- **HPKE needs keys of mode `HPKE`.** A key pair that seals or opens must
+  be created or derived with `mode: 'HPKE'` (a 403 otherwise; the error
+  names that cause beside a missing scope); an imported public key seals
+  without it. `hpkeOpen` takes the `kdf`, `aead`, `info` and `aad` of the
+  seal, and any difference is `HemOperationFailedError` (406).
 - **Verify operations return `true` or `false` and fail closed.** The
   result is the `verified` field of the device's 200 reply: `true` only for
   `"verified": true`. Every other reply raises — an error status (a missing

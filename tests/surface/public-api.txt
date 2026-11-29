@@ -101,6 +101,8 @@ CryptoApi.ecdhHkdf	ecdhHkdf(params:EcdhHkdfParams,options?:CallOptions):Promise<
 CryptoApi.encrypt	encrypt(params:EncryptParams,options?:CallOptions):Promise<EncryptResult>
 CryptoApi.hmac	hmac(params:HmacParams,options?:CallOptions):Promise<Uint8Array>
 CryptoApi.hmacVerify	hmacVerify(params:HmacVerifyParams,options?:CallOptions):Promise<boolean>
+CryptoApi.hpkeOpen	hpkeOpen(params:HpkeOpenParams,options?:CallOptions):Promise<HpkeOpened>
+CryptoApi.hpkeSeal	hpkeSeal(params:HpkeSealParams,options?:CallOptions):Promise<HpkeSealed>
 CryptoApi.kdf	kdf(params:KdfParams,options?:CallOptions):Promise<Uint8Array>
 CryptoApi.mldsaSign	mldsaSign(params:MldsaSignParams,options?:CallOptions):Promise<MldsaSignature>
 CryptoApi.mldsaVerify	mldsaVerify(params:MldsaVerifyParams,options?:CallOptions):Promise<boolean>
@@ -249,7 +251,14 @@ FirmwareVersion.minor	readonly minor:number
 FirmwareVersion.patch	readonly patch:number
 HASH_ALGORITHMS	export declare const HASH_ALGORITHMS:readonly["SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512"]
 HEM_API_VERSION	export declare const HEM_API_VERSION="1.3.1"
+HPKE_AEADS	export declare const HPKE_AEADS:readonly["AES128-GCM","AES256-GCM","CHACHA20-POLY1305"]
+HPKE_AEAD_IDS	export declare const HPKE_AEAD_IDS:Readonly<Record<HpkeAead,number>>
+HPKE_KDFS	export declare const HPKE_KDFS:readonly["HKDF-SHA256","HKDF-SHA384","HKDF-SHA512"]
+HPKE_KDF_IDS	export declare const HPKE_KDF_IDS:Readonly<Record<HpkeKdf,number>>
+HPKE_KEMS	export declare const HPKE_KEMS:readonly["DHKEM-P256","DHKEM-P384","DHKEM-P521","DHKEM-X25519","DHKEM-X448","MLKEM512","MLKEM768","MLKEM1024","X-Wing"]
+HPKE_KEM_PARAMETERS	export declare const HPKE_KEM_PARAMETERS:Readonly<Record<HpkeKem,HpkeKemParameters>>
 HPKE_KEY_TYPES	export declare const HPKE_KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","CURVE25519","CURVE448","MLKEM512","MLKEM768","MLKEM1024"]
+HPKE_TAG_BYTES	export declare const HPKE_TAG_BYTES=16
 HashAlgorithm	export type HashAlgorithm=(typeof HASH_ALGORITHMS)[number]
 HealthReport	export interface HealthReport
 HealthReport.clockSet	readonly clockSet:boolean
@@ -390,6 +399,54 @@ HotpParams.kid	kid:string
 HotpParams.mode	mode:'HOTP'
 HotpParams.period	period?:undefined
 HotpParams.time	time?:undefined
+HpkeAead	export type HpkeAead=(typeof HPKE_AEADS)[number]
+HpkeContextParams	export interface HpkeContextParams
+HpkeContextParams.aad	aad?:Uint8Array|undefined
+HpkeContextParams.aead	aead?:HpkeAead|undefined
+HpkeContextParams.info	info?:Uint8Array|undefined
+HpkeContextParams.kdf	kdf?:HpkeKdf|undefined
+HpkeKdf	export type HpkeKdf=(typeof HPKE_KDFS)[number]
+HpkeKem	export type HpkeKem=(typeof HPKE_KEMS)[number]
+HpkeKemParameters	export interface HpkeKemParameters
+HpkeKemParameters.compressedPublicKeyBytes	readonly compressedPublicKeyBytes?:number
+HpkeKemParameters.defaultAead	readonly defaultAead:HpkeAead
+HpkeKemParameters.defaultKdf	readonly defaultKdf:HpkeKdf
+HpkeKemParameters.encBytes	readonly encBytes:number
+HpkeKemParameters.id	readonly id:number
+HpkeKemParameters.publicKeyBytes	readonly publicKeyBytes:number
+HpkeOpenParams	export interface HpkeOpenParams extends HpkeContextParams
+HpkeOpenParams.ct	ct:Uint8Array
+HpkeOpenParams.enc	enc:Uint8Array
+HpkeOpenParams.extKid	extKid?:string|undefined
+HpkeOpenParams.kem	kem?:undefined
+HpkeOpenParams.kid	kid:string
+HpkeOpenParams.pubkey	pubkey?:undefined
+HpkeOpened	export interface HpkeOpened
+HpkeOpened.plaintext	readonly plaintext:Uint8Array
+HpkeOpened.suite	readonly suite:HpkeSuite
+HpkeSealParams	export type HpkeSealParams=HpkeSealToKeyParams|HpkeSealToPublicKeyParams
+HpkeSealToKeyParams	export interface HpkeSealToKeyParams extends HpkeContextParams
+HpkeSealToKeyParams.extKid	extKid?:string|undefined
+HpkeSealToKeyParams.kem	kem?:undefined
+HpkeSealToKeyParams.kid	kid:string
+HpkeSealToKeyParams.msg	msg:Uint8Array
+HpkeSealToKeyParams.pubkey	pubkey?:undefined
+HpkeSealToPublicKeyParams	export interface HpkeSealToPublicKeyParams extends HpkeContextParams
+HpkeSealToPublicKeyParams.extKid	extKid?:undefined
+HpkeSealToPublicKeyParams.kem	kem:HpkeKem
+HpkeSealToPublicKeyParams.kid	kid?:undefined
+HpkeSealToPublicKeyParams.msg	msg:Uint8Array
+HpkeSealToPublicKeyParams.pubkey	pubkey:Uint8Array
+HpkeSealed	export interface HpkeSealed
+HpkeSealed.ciphertext	readonly ciphertext:Uint8Array
+HpkeSealed.enc	readonly enc:Uint8Array
+HpkeSealed.suite	readonly suite:HpkeSuite
+HpkeSuite	export interface HpkeSuite
+HpkeSuite.aead	readonly aead:HpkeAead
+HpkeSuite.kdf	readonly kdf:HpkeKdf
+HpkeSuite.kem	readonly kem:HpkeKem
+HpkeSuite.mode	readonly mode:'base'
+HpkeSuite.suite	readonly suite:string
 IMPORTABLE_KEY_TYPES	export declare const IMPORTABLE_KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","SECP256K1","CURVE25519","CURVE448","ED25519","ED448","MLKEM512","MLKEM768","MLKEM1024","MLDSA44","MLDSA65","MLDSA87"]
 IMPORT_KEY_MODES	export declare const IMPORT_KEY_MODES:readonly["ECDH","ExDSA","ECDH,ExDSA"]
 IMPORT_PUBKEY_BYTES	export declare const IMPORT_PUBKEY_BYTES:Readonly<Record<ImportableKeyType,number>>
@@ -502,6 +559,11 @@ MAX_FIRMWARE_BYTES	export declare const MAX_FIRMWARE_BYTES:number
 MAX_HKDF_CONTEXT_BYTES	export declare const MAX_HKDF_CONTEXT_BYTES=128
 MAX_HKDF_OUTPUT_BYTES	export declare const MAX_HKDF_OUTPUT_BYTES=128
 MAX_HKDF_SALT_BYTES	export declare const MAX_HKDF_SALT_BYTES=128
+MAX_HPKE_AAD_BYTES	export declare const MAX_HPKE_AAD_BYTES=256
+MAX_HPKE_CIPHERTEXT_BYTES	export declare const MAX_HPKE_CIPHERTEXT_BYTES=2064
+MAX_HPKE_ENC_BYTES	export declare const MAX_HPKE_ENC_BYTES=1568
+MAX_HPKE_INFO_BYTES	export declare const MAX_HPKE_INFO_BYTES=128
+MAX_HPKE_MESSAGE_BYTES	export declare const MAX_HPKE_MESSAGE_BYTES=2048
 MAX_KDF_OUTPUT_BYTES	export declare const MAX_KDF_OUTPUT_BYTES=128
 MAX_LOG_IDS_PER_PAGE	export declare const MAX_LOG_IDS_PER_PAGE=128
 MAX_MAC_BYTES	export declare const MAX_MAC_BYTES=64

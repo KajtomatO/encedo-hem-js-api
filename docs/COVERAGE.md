@@ -101,8 +101,8 @@ builds are out of scope (see the end).
 | `postCryptoPqcMlkemDecaps` | `POST /api/crypto/pqc/mlkem/decaps` | `crypto.mlkemDecaps` | M2 | Returns `{ alg, sharedSecret }` since 1.0.0 (M4). |
 | `postCryptoPqcXwingEncaps` | `POST /api/crypto/pqc/xwing/encaps` | `crypto.xwingEncaps` | M4 | X-Wing (ML-KEM-768 + X25519) to two stored keys; one token holding both key scopes. |
 | `postCryptoPqcXwingDecaps` | `POST /api/crypto/pqc/xwing/decaps` | `crypto.xwingDecaps` | M4 | X-Wing decapsulation of a 1120-byte ciphertext; one token holding both key scopes. |
-| `postCryptoHpkeSeal` | `POST /api/crypto/hpke/seal` | pending (STEP-M4A-190) | M4 | HPKE seal. |
-| `postCryptoHpkeOpen` | `POST /api/crypto/hpke/open` | pending (STEP-M4A-190) | M4 | HPKE open. |
+| `postCryptoHpkeSeal` | `POST /api/crypto/hpke/seal` | `crypto.hpkeSeal` | M4 | HPKE (RFC 9180) Base-mode seal to a stored key (`keymgmt:use:<kid>`), an X-Wing pair (both key scopes in one token) or a `pubkey` with its `kem` (any valid token). |
+| `postCryptoHpkeOpen` | `POST /api/crypto/hpke/open` | `crypto.hpkeOpen` | M4 | HPKE open with a stored `HPKE`-mode key (or an X-Wing pair); the plaintext is secret material. |
 | `postCryptoPqcMldsaSign` | `POST /api/crypto/pqc/mldsa/sign` | `crypto.mldsaSign` | M2 | The `mode` parameter (HashML-DSA, external mu) since 1.0.0 (M4). |
 | `postCryptoPqcMldsaVerify` | `POST /api/crypto/pqc/mldsa/verify` | `crypto.mldsaVerify` | M2 |  |
 
