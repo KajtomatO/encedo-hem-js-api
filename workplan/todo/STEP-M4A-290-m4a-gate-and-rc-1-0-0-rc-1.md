@@ -54,6 +54,17 @@ cancelled: null
   without Ed25519, the plain unlock path).
 - Gate recorded in ARCHITECTURE.md §10 M4A and reported. Size M.
 
+**Review list** (choices appended by the steps for the user):
+- STEP-M4A-020: every device 503 is `HemRemoteLockError` (code
+  `REMOTE_LOCK`, extends `HemDeviceStateError`) at the status level,
+  including the `defrag/*` "work buffers not available" 503 ([OAS] 357);
+  the defrag calls of STEP-M4A-240 decide how they report theirs.
+- STEP-M4A-020: a 404 of a PPA-only operation stays `HemUnsupportedError`
+  (the device's `HemNotFoundError` as `cause`) also where, on a PPA, it most
+  likely means "not found" — an unknown log file id, nothing staged for
+  `check_fw` — as REQ-API-011 states; the alternative is to raise
+  `HemNotFoundError` there and accept a misleading class on an EPA.
+
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
 - [ ] Surface frozen at the RC build; migration notes re-checked.
