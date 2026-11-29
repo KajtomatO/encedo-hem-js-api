@@ -3,7 +3,7 @@ id: REQ-AUTH-014
 title: Mobile approval step 1 — authorization request
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point M1.2; https://github.com/KajtomatO/encedo-hem-c-api (strict epk, byte limits, ctx binding, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 362-372, 413-414, 1298-1402, 9844-9873 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-API-005", "REQ-API-018", "REQ-API-020", "REQ-AUTH-028", "REQ-AUTH-029"]
 supersedes: null
@@ -39,26 +39,26 @@ unless the caller sets one. Re-approved: user decision 2026-11-29 (standing
 approval).
 
 **Acceptance criteria:**
-- [ ] The body is `{epk, scope}` plus `ctx` and `note` when given, with
+- [x] The body is `{epk, scope}` plus `ctx` and `note` when given, with
       `scope` a JSON string for one value and a JSON array for a set; no
       `Authorization` header is sent; the result is `{authreq, epk}` as
-      opaque strings (rewritten 2026-11-29: `scope` may be a set).
-- [ ] `HemValidationError` is raised with no request when `epk` is not
+      opaque strings (rewritten 2026-11-29: `scope` may be a set). — STEP-M4A-200 (2026-11-29): `tests/unit/approval-calls.test.ts`, `tests/unit/sim-authenticator.test.ts` (the whole cycle against an in-memory 1.3.1 device).
+- [x] `HemValidationError` is raised with no request when `epk` is not
       canonical padded standard base64 of exactly 32 bytes (a URL-safe,
       unpadded or non-canonical form included), the scope fails
       REQ-AUTH-028, `ctx` is not 1 to 64 UTF-8 bytes or `note` is not 1 to
       128 UTF-8 bytes (rewritten 2026-11-29; was: lenient `epk`, scope up to
-      1023 characters, lengths in characters).
+      1023 characters, lengths in characters). — STEP-M4A-200 (2026-11-29): `tests/unit/approval-calls.test.ts`, `tests/unit/conformance.test.ts`, `tests/unit/approval-engine.test.ts` (STEP-M4A-040 / 070 for `epk` and scope; multi-byte `ctx` / `note` at and past the limit here).
 - [x] A 403 (clock not set) leads to the same single check-in recovery as a
       login (REQ-AUTH-009).
-- [ ] The TSDoc of the `ctx` parameter (approval details and mobile-login
+- [x] The TSDoc of the `ctx` parameter (approval details and mobile-login
       options) states the byte limit and that the app's reply must carry the
-      same `ctx` or the redeem fails with 401.
+      same `ctx` or the redeem fails with 401. — STEP-M4A-200 (2026-11-29): `ApprovalDetails.ctx`, `ApprovalRequestParams.ctx`, `MobileApprovalOptions.ctx`; `tests/unit/ext-auth-docs.node.test.ts`.
 - [x] (M1B) the device returns an authorization request for the scope
       `keymgmt:list` — 2026-10-20 [device]: `authreq` of 529 characters
       (a three-part JWS), `epk` echoed unchanged. Firmware 1.2.2 evidence.
-- [ ] Live on the local virtual HEM: the device returns an authorization request for
+- [x] Live on the local virtual HEM: the device returns an authorization request for
       `keymgmt:list`, for the set {`keymgmt:list`, `keymgmt:gen`} and with a
-      `ctx` and a `note` of the maximum byte length.
+      `ctx` and a `note` of the maximum byte length. — STEP-M4A-200 (2026-11-29): `tests/integration/ext-auth.test.ts`, run 20261129T160017Z, hem-playground f475f49, both policy legs: each `authreq` verified with X25519(relay key, EID); `ctx` (64 bytes) and `note` (128 bytes) of multi-byte UTF-8 echoed; lifetime 3600 s.
 - [ ] (M4B) attended: whether the real Encedo app echoes a requested `ctx`
       in its reply, so that the approval is redeemed, is recorded.

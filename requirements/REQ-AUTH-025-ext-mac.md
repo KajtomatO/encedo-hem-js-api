@@ -3,7 +3,7 @@ id: REQ-AUTH-025
 title: Proof that the device holds its identity key
 status: verified
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled); OAS 1233-1296, 9706-9714, 9827-9842 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-005"]
 supersedes: null
@@ -31,9 +31,9 @@ needs no phone (user decision 2026-11-29).
 - [x] The body is `{epk}`; the scope used is `auth:ext:pair`; the result
       contains `nonce`, `mac` and `eid` as bytes.
 - [x] An `epk` that does not decode to 32 bytes raises `HemValidationError`.
-- [ ] Live on the local virtual HEM: the device's reply verifies against a
+- [x] Live on the local virtual HEM: the device's reply verifies against a
       locally generated key pair (HMAC-SHA256 over `nonce`, keyed with
       X25519(local private key, `eid`)). Rewritten 2026-11-29 from the
       (M3B) box "the device's reply verifies against a locally generated key
       pair"; the virtual HEM settles it (M3B cancelled, user decision
-      2026-11-29).
+      2026-11-29). — STEP-M4A-200 (2026-11-29): `tests/integration/ext-auth.test.ts`, run 20261129T160017Z, hem-playground f475f49, both policy legs; a low-order key → 400 where the reference says 500 (D-21).

@@ -3,7 +3,7 @@ id: REQ-TEST-013
 title: A simulated authenticator makes pairing and mobile approval testable unattended
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; decision 4 — unattended live runs in M4A); ref/api/hem-api-1.3.1.yaml (OAS 1058-1132 ext/init, 1133-1232 ext/validate, 1233-1297 ext/mac, 1298-1403 ext/request, 1404-1543 ext/token, 1318-1323 and 1432-1438 the `ctx` binding, 1328-1342 lifetime and per-app sealing, 9970-9988 the sealed authreply scope); https://github.com/encedo/hem-playground (implements pairing and the sealed scopes device-side); https://github.com/KajtomatO/encedo-hem-c-api (its simulated authenticator, verified on the virtual HEM for 2.0.0)
 depends_on: ["REQ-TEST-006", "REQ-AUTH-014", "REQ-AUTH-015", "REQ-AUTH-016", "REQ-AUTH-023", "REQ-AUTH-024", "REQ-AUTH-025", "REQ-AUTH-026"]
 supersedes: null
@@ -51,16 +51,16 @@ virtual HEM for firmware 1.3.1 [C-SDK]. Introduced in M4. Approved: user
 decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] Unit: the simulated authenticator's sealing and opening round-trip,
+- [x] Unit: the simulated authenticator's sealing and opening round-trip,
       with tamper cases (a flipped ciphertext byte, a wrong scheme letter,
       a truncated value, a wrong key) refused; its reply and authreply
-      tokens verify with the library's own codec.
-- [ ] Unit: an `authreq` captured from the virtual HEM (with a `ctx`, a
+      tokens verify with the library's own codec. — STEP-M4A-200 (2026-11-29): `tests/unit/sim-authenticator.test.ts`.
+- [x] Unit: an `authreq` captured from the virtual HEM (with a `ctx`, a
       `note` and a two-value scope) is committed as a fixture, verified and
-      decrypted offline to the space-joined scope set.
-- [ ] Live on the local virtual HEM: pairing through the library's pairing
+      decrypted offline to the space-joined scope set. — STEP-M4A-200 (2026-11-29): `tests/fixtures/ext-auth/authreq-1.3.1-sim.ts`, `tests/unit/sim-authenticator-fixture.test.ts` (`keymgmt:list keymgmt:gen`).
+- [x] Live on the local virtual HEM: pairing through the library's pairing
       call with the simulated relay, then a mobile-approval login with a
       `ctx`, then one authenticated call with the issued token — unattended,
-      with no request to `api.encedo.com`'s broker paths (request log).
-- [ ] Live: a rejected approval surfaces as the library's rejected outcome.
-- [ ] Live: no `EHEMTEST` pairing record remains after the run.
+      with no request to `api.encedo.com`'s broker paths (request log). — STEP-M4A-200 (2026-11-29): `tests/disposable/40-ext-authenticator.test.ts`, run 20261129T160017Z, hem-playground f475f49, both policy legs: no request through the global `fetch` during the file.
+- [x] Live: a rejected approval surfaces as the library's rejected outcome. — STEP-M4A-200 (2026-11-29): `HemApprovalRejectedError`, nothing redeemed; run 20261129T160017Z, hem-playground f475f49, both policy legs.
+- [x] Live: no `EHEMTEST` pairing record remains after the run. — STEP-M4A-200 (2026-11-29): asserted in the file's teardown after the delete; run 20261129T160017Z, hem-playground f475f49, both policy legs.

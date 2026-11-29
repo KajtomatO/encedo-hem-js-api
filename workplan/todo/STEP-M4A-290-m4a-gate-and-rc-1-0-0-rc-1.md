@@ -440,6 +440,15 @@ cancelled: null
   attestation `pop_args` fields ([OAS] 10783-10817) were added to
   STEP-M4A-230 under REQ-API-019 so boxes 1 and 3 stay true. Alternative
   for the user: narrow REQ-API-019 to variable-length fields.
+- STEP-M4A-200: a 403 of `ext/token` (device clock not set) is not answered
+  with a check-in and a repeated redeem, as the C SDK does; the error says to
+  run a check-in and begin a new approval (an unset clock after a valid
+  `ext/request` means a new boot, whose nonces are dead). Conservative
+  choice: no automatic recovery. Alternative for the user: one check-in and
+  one repeated redeem, as for `ext/request`.
+- STEP-M4A-200: the `ctx` and `note` of `mobileApproval` are now checked when
+  the client is constructed (`new HemClient` raises `HemValidationError`),
+  not at the first approval; listed in the migration notes.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

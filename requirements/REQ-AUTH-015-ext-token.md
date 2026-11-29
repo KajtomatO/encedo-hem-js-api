@@ -3,7 +3,7 @@ id: REQ-AUTH-015
 title: Mobile approval step 2 — redeem the reply
 status: needs-reverify
 priority: must
-revision: 6
+revision: 7
 source: start_point M1.2; https://github.com/KajtomatO/encedo-hem-c-api (seed under the requested set, 300 s fallback, 2.0.0); criterion 1 rewording approved by the user 2026-10-12; user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; standing approval); OAS 157-166, 228-231, 1404-1538, 9942-10006 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-004", "REQ-AUTH-029", "REQ-API-002"]
 supersedes: null
@@ -41,27 +41,27 @@ narrows a set is an (M4B) observation. The M1B evidence is from firmware
       token is cached under the requested scope, and the call resolves with
       `{ scope, role, expiresAt }` — the token itself is never returned
       (reworded 2026-10-12, STEP-M1B-130; was "the result is the token").
-- [ ] The token is cached under the scope or scope set that was originally
+- [x] The token is cached under the scope or scope set that was originally
       requested, normalised as in REQ-AUTH-004, with the expiry taken from
       its `exp` claim, or 300 seconds after receipt when the claim cannot be
-      read (rewritten 2026-11-29: sets and the fallback added).
-- [ ] A 401 raises `HemUnauthenticatedError` naming the causes "invalid,
+      read (rewritten 2026-11-29: sets and the fallback added). — STEP-M4A-200 (2026-11-29): `tests/unit/approval-calls.test.ts` (the `exp` claim; a set without a readable `exp` kept 300 s, STEP-M4A-070), `tests/unit/sim-authenticator.test.ts` (a set approved through the simulated relay).
+- [x] A 401 raises `HemUnauthenticatedError` naming the causes "invalid,
       expired or already used, or its `ctx` differs from the request's"; a
       406 raises `HemOperationFailedError` naming "unknown pairing, key
       mismatch, undecryptable scope, or an approved scope that breaks the
       scope rules"; a 409 raises `HemDeviceStateError` (rewritten
-      2026-11-29; was 401 and 406 with the 1.2.2 causes).
+      2026-11-29; was 401 and 406 with the 1.2.2 causes). — STEP-M4A-200 (2026-11-29): `EXT_TOKEN_MEANINGS` (`src/api/auth.ts`), also through the approval engine; `tests/unit/approval-calls.test.ts`, `tests/unit/sim-authenticator.test.ts`.
 - [x] (M1B) attended: a token obtained through approval on the real phone is
       accepted by the device; its lifetime is recorded ([C-SDK] observed 15
       minutes with the Encedo app) — 2026-10-20 [device]: `keys.list` with
       the approved token succeeded; the token's `exp` was 3597 s ahead
       (about 1 hour, not 15 minutes); the role reported is
       `{kind: "app", id: …}`. Firmware 1.2.2 evidence.
-- [ ] Live on a disposable local virtual HEM (simulated authenticator): a reply built
+- [x] Live on a disposable local virtual HEM (simulated authenticator): a reply built
       by the simulated authenticator for a module the run paired is
       redeemed, and the token serves `keys.list`; a reply with a `ctx` that
       differs from the request's is refused with `HemUnauthenticatedError`,
-      and the right reply is redeemed afterwards.
+      and the right reply is redeemed afterwards. — STEP-M4A-200 (2026-11-29): `tests/disposable/40-ext-authenticator.test.ts`, run 20261129T160017Z, hem-playground f475f49, both policy legs: the redeemed token served `keys.list`; replies with another `ctx` and with none → `HemUnauthenticatedError` 401, the right reply redeemed afterwards, the same reply again 401.
 - [ ] (M4B) attended, physical 1.3.1 device: a token obtained through
       approval on the real phone is accepted, its lifetime is recorded, and
       whether the app approves a two-value set unchanged is recorded.

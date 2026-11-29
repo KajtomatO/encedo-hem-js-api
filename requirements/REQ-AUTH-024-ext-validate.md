@@ -3,7 +3,7 @@ id: REQ-AUTH-024
 title: Mobile-app pairing step 2
 status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; https://github.com/KajtomatO/encedo-hem-c-api (ext/validate status texts, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; virtual HEM policy; standing approval); OAS 1133-1231, 1337-1344, 9758-9825 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-005", "REQ-API-002"]
 supersedes: null
@@ -39,20 +39,20 @@ user decision 2026-11-29 (standing approval).
 - [x] The body is `{pid, reply}`; the scope used is `auth:ext:pair`; the
       result is `{kid, code}`.
 - [x] A `pid` that does not decode to 32 bytes raises `HemValidationError`.
-- [ ] A 409 raises `HemDeviceStateError` naming "already paired, key storage
+- [x] A 409 raises `HemDeviceStateError` naming "already paired, key storage
       full or not ready, or the device busy, uninitialised or in a
       self-test failure state"; a 406 raises `HemOperationFailedError`
       naming "storing the app's key failed" (rewritten 2026-11-29; was one
-      406 naming a full table or an already-paired app).
-- [ ] A 400 and a 500 raise errors whose message says the app key may
-      already be stored and names the `EXTAID` key records to check.
-- [ ] The TSDoc no longer states a limit of 8 pairings; it says that only
-      the first 8 pairings receive approval requests.
-- [ ] Live on a disposable local virtual HEM (simulated authenticator): an app is
+      406 naming a full table or an already-paired app). — STEP-M4A-200 (2026-11-29): `EXT_VALIDATE_MEANINGS` (`src/api/auth-api.ts`); `tests/unit/pairing-calls.test.ts`.
+- [x] A 400 and a 500 raise errors whose message says the app key may
+      already be stored and names the `EXTAID` key records to check. — STEP-M4A-200 (2026-11-29): `tests/unit/pairing-calls.test.ts`; live the 400 of a low-order `epk` claim (D-22: the virtual HEM stores nothing first).
+- [x] The TSDoc no longer states a limit of 8 pairings; it says that only
+      the first 8 pairings receive approval requests. — STEP-M4A-200 (2026-11-29): `tests/unit/ext-auth-docs.node.test.ts`.
+- [x] Live on a disposable local virtual HEM (simulated authenticator): an app is
       paired, its record appears in the key list with an `EXTAID`
       description, pairing the same app key again raises
       `HemDeviceStateError`, and the record is deleted afterwards. Rewritten
       2026-11-29 from the (M3B) box "attended: a real phone is paired and
-      appears in the key list" (M3B cancelled, user decision 2026-11-29).
+      appears in the key list" (M3B cancelled, user decision 2026-11-29). — STEP-M4A-200 (2026-11-29): `tests/disposable/40-ext-authenticator.test.ts`, run 20261129T160017Z, hem-playground f475f49, both policy legs: the record listed with the description `EXTAID` + pid and the `EHEMTEST` label, the same app key again → `HemDeviceStateError` 409 with no second record, the record deleted in teardown.
 - [ ] (M4B) attended, physical 1.3.1 device: a real phone is paired and
       appears in the key list — carried from M3B — user decision 2026-11-29.
