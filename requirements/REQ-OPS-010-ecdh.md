@@ -3,7 +3,7 @@ id: REQ-OPS-010
 title: ECDH shared secret
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval; policy matrix 0x0 / 0x7 on the virtual HEM); ref/api/hem-api-1.3.1.yaml (OAS 345, 380-384, 472-477, 6575-6737, 6582-6599, 6685-6715, 11642-11660, 12276-12356); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -57,14 +57,14 @@ re-approved: user decision 2026-11-29 (standing approval).
       the secret as bytes — `crypto.ecdh`, STEP-M2A-040 (2026-10-27).
 - [x] Giving both peers or neither raises `HemValidationError` (the shared
       `peer: { extKid } | { pubkey }` parameter of `src/api/peer.ts`).
-- [ ] An `alg` outside the six hash names (in particular an `HKDF-SHA2-*`
+- [x] An `alg` outside the six hash names (in particular an `HKDF-SHA2-*`
       name), or a raw peer key that is empty or longer than 70 bytes, raises
-      `HemValidationError` with zero `fetch` calls.
-- [ ] A 403 to a request without `alg` raises `HemForbiddenError` whose
+      `HemValidationError` with zero `fetch` calls. — STEP-M4A-160 (2026-11-29): `tests/unit/crypto-ecdh.test.ts` (the three `HKDF-SHA2-*` names, `HKDF-SHA3-256`, `SHA1`, lower case, empty, a number; 70 bytes sent, 71 refused) and `tests/unit/conformance.test.ts` (70 / 71 boundary).
+- [x] A 403 to a request without `alg` raises `HemForbiddenError` whose
       message names the `raw_ecdh_enabled` policy and the `ECDH_RAW` key
-      mode; a 404 raises the not-found class.
-- [ ] The TSDoc states the full raw length per curve, the raw-secret rule
-      and its 403 (rewritten 2026-11-29 from the 1.2.2 truncation note).
+      mode; a 404 raises the not-found class. — STEP-M4A-160 (2026-11-29): `tests/unit/crypto-ecdh.test.ts` (403 without `alg`: status, operation, both names and `crypto.ecdhHkdf` in the message; 403 with `alg` without the hint; 400 / 404 / 406 / 409 classes).
+- [x] The TSDoc states the full raw length per curve, the raw-secret rule
+      and its 403 (rewritten 2026-11-29 from the 1.2.2 truncation note). — STEP-M4A-160 (2026-11-29): `CryptoApi.ecdh` and `EcdhParams.alg` in `src/api/crypto.ts` (lengths per curve, the rule, the 403 after the agreement, the 400 / 404 / 406 / 409 meanings).
 - [x] (M2B) for an X25519 key on the test device and a locally generated
       peer, the device's raw secret equals the one computed locally with Web
       Crypto — firmware 1.2.2 record, kept as history. Live 2026-10-27
@@ -79,15 +79,15 @@ re-approved: user decision 2026-11-29 (standing approval).
       with it is 406 (quirk 11 corrected); a `SECP*` peer given raw must be
       compressed X9.63 (uncompressed → 406); a `SECP*` peer imported without
       `mode` cannot serve as `ext_kid` either (406).
-- [ ] Live on the local virtual HEM, policy leg 0x0: raw ECDH with an X25519
+- [x] Live on the local virtual HEM, policy leg 0x0: raw ECDH with an X25519
       key of mode `ECDH` raises `HemForbiddenError`; with an X25519 key of
       mode `ECDH_RAW` the raw secret equals the one computed locally with
       Web Crypto (32 bytes), also through the peer imported as a stored key;
       P-384 and P-521 keys of mode `ECDH_RAW` give 48 and 66 bytes, equal to
       the local secrets; `alg: SHA2-384` on the mode-`ECDH` key gives the
-      48-byte digest of the local secret.
-- [ ] Live on the local virtual HEM, policy leg 0x7 (`raw_ecdh_enabled`
-      set): raw ECDH with an X25519 key of mode `ECDH` returns the secret.
+      48-byte digest of the local secret. — STEP-M4A-160 (2026-11-29): `tests/integration/ecdh.test.ts`, run 20261129T123819Z (hem-playground f475f49), leg `none`: the 403 (message naming both remedies) also for a stored peer and a mode-`ECDH` P-384 key; every equality above held.
+- [x] Live on the local virtual HEM, policy leg 0x7 (`raw_ecdh_enabled`
+      set): raw ECDH with an X25519 key of mode `ECDH` returns the secret. — STEP-M4A-160 (2026-11-29): run 20261129T123819Z, leg `all`: equal to the local secret (32 bytes), also through a stored peer, and a mode-`ECDH` P-384 key gives the local 48-byte secret; the `ECDH_RAW` and digest results as on leg 0x0.
 - [ ] (M4B) on the physical 1.3.1 device: raw ECDH with a key of mode `ECDH`
       gives the 403 or the secret as the device's provisioned policy says,
       and the raw secret of an `ECDH_RAW` X25519 key equals the local one.

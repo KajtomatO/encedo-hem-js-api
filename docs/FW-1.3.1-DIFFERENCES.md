@@ -301,3 +301,25 @@ Encrypt, decrypt, wrap and unwrap against OAS 5988-6574, 11662-11722,
   the KEK derived with `encedo-wrap:v1:aes256:`, and on the device; another
   context is 406. The HMAC in this mode equals the local HMAC-SHA256 with
   the raw secret, on both legs (the policy does not matter here).
+
+### Run of STEP-M4A-160 — 2026-11-29
+
+`npm run live:local -- --policy both` (run `20261129T123819Z`), the same pin
+`f475f49f0d85c915977a7e0544720f994b75ea17` (`manager` `171dde8`,
+`manager/sdk` `612d14c`): both legs passed — integration 19 files, 114 tests,
+disposable 5 files, 14 tests; leak check clean. ECDH against OAS 474-477,
+6575-6737, 12250-12362; no difference from the reference:
+
+- Raw ECDH (no `alg`) with an X25519 key of mode `ECDH`: leg `none` 403,
+  also with a stored peer and for a P-384 key of mode `ECDH`; leg `all` the
+  secret, equal to the local Web Crypto one (32 B; P-384 48 B). A key of mode
+  `ECDH_RAW` returns the raw secret on both legs: X25519 32 B (by `pubkey`
+  and by stored peer), P-384 48 B and P-521 66 B, each equal to the local
+  secret — the full length, no 32-byte truncation. The device reports the
+  `SECP*` public keys compressed (49 and 67 B) and takes compressed peers.
+- `alg: 'SHA2-384'` on the mode-`ECDH` X25519 key gives the 48-byte SHA-384
+  of the local secret on both legs.
+- `hkdf_args` on the mode-`ECDH` X25519 key, both legs, no 403:
+  `HKDF-SHA2-256` with three items (salt + info, `hkdf_len` 16, none) gives
+  32 / 16 / 32 B equal to Web Crypto HKDF over the local secret; one
+  `HKDF-SHA2-512` item of 128 B through a stored peer equals the local one.

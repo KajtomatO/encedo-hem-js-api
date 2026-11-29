@@ -3,7 +3,7 @@ id: REQ-OPS-016
 title: ECDH followed by HKDF on the device
 status: approved
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 385-387, 441, 6575-6737, 6597-6599, 12250-12274, 12276-12362); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-010", "REQ-AUTH-005", "REQ-API-005", "REQ-API-009", "REQ-API-019", "REQ-NET-003"]
 supersedes: null
@@ -42,22 +42,22 @@ anything [OAS] 12336-12346. The outputs are secrets (REQ-API-009).
 Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] The body is `{kid, alg, hkdf_args}` plus `ext_kid` or `pubkey`, each
+- [x] The body is `{kid, alg, hkdf_args}` plus `ext_kid` or `pubkey`, each
       item carrying only the fields the caller gave; the scope used is
       `keymgmt:use:<kid>`; the result is an array of byte arrays in item
-      order.
-- [ ] An algorithm other than the three `HKDF-SHA2-*` names; zero or more
+      order. — STEP-M4A-160 (2026-11-29): `crypto.ecdhHkdf`; `tests/unit/crypto-ecdh.test.ts` (bodies with `ext_kid` and `pubkey`, items `{hkdf_salt, hkdf_ctx}`, `{hkdf_len}`, `{}`, never the single fields; scope; outputs in order; default lengths 32 / 48 / 64; eight full items within the body limits; RFC 5869 A.1 reproduced with Web Crypto from the fields sent) and `tests/unit/conformance.test.ts`.
+- [x] An algorithm other than the three `HKDF-SHA2-*` names; zero or more
       than 8 derivations; a salt or info that is empty or longer than
       128 bytes; an info beginning with the bytes of `encedo-`; a length
       that is not an integer in 16..128; or a peer error of REQ-OPS-010
-      raises `HemValidationError` with zero `fetch` calls.
-- [ ] A reply whose `hkdf` is not an array of exactly as many outputs as
+      raises `HemValidationError` with zero `fetch` calls. — STEP-M4A-160 (2026-11-29): `tests/unit/crypto-ecdh.test.ts` (28 refusals with zero requests, the parameter named, e.g. `derivations[1].info`) and the boundary vectors of `tests/unit/conformance.test.ts` (8 / 9 and 1 / 0 derivations, length 16 / 15 and 128 / 129, info 128 / 129 and `encedo` / `encedo-`, salt 1 / 0 and 128 / 129).
+- [x] A reply whose `hkdf` is not an array of exactly as many outputs as
       requested, each of the requested or default length, or that carries
-      `ecdh`, raises `HemProtocolError` that carries none of the outputs.
-- [ ] Live on the local virtual HEM, policy leg 0x0: for a device X25519 key
+      `ecdh`, raises `HemProtocolError` that carries none of the outputs. — STEP-M4A-160 (2026-11-29): `tests/unit/crypto-ecdh.test.ts` (missing, not an array, fewer, more, another length than the default and than the one requested, a non-string, not base64, `ecdh` beside `hkdf`; message, properties, JSON form, stack and cause free of the outputs).
+- [x] Live on the local virtual HEM, policy leg 0x0: for a device X25519 key
       of mode `ECDH` and a locally generated peer, three derivations (one
       with salt and info, one of 16 bytes, one with defaults) under
       `HKDF-SHA2-256` equal the outputs computed locally with Web Crypto
-      HKDF from the locally computed secret, with no 403.
+      HKDF from the locally computed secret, with no 403. — STEP-M4A-160 (2026-11-29): `tests/integration/ecdh.test.ts`, run 20261129T123819Z (hem-playground f475f49), both legs: 32 / 16 / 32 bytes, all equal; also one `HKDF-SHA2-512` derivation of 128 bytes through a stored peer equal to the local one.
 - [ ] (M4B) one derivation on the physical 1.3.1 device equals the local
       one.
