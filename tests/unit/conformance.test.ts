@@ -67,6 +67,22 @@ const MLKEM768_CT = new Uint8Array(1088).fill(20);
 const XWING_CT = new Uint8Array(1120).fill(22);
 const MLDSA65_SIGNATURE = new Uint8Array(3309).fill(21);
 
+/** HPKE replies (OAS 12624-12701): DHKEM-X25519 with the requested or default KDF and AEAD, a 32-byte enc, ct = msg + 16, plaintext = ct - 16; X-Wing for an ext_kid pair. */
+const HPKE_IDS: Record<string, string> = { 'DHKEM-X25519': '0020', 'X-Wing': '647a', 'HKDF-SHA256': '0001', 'HKDF-SHA384': '0002', 'HKDF-SHA512': '0003', 'AES128-GCM': '0001', 'AES256-GCM': '0002', 'CHACHA20-POLY1305': '0003' };
+function hpkeReply(request: RecordedRequest): { body: Record<string, unknown> } {
+  const body = request.json() as { ext_kid?: string; kdf?: string; aead?: string; msg?: string; ct?: string };
+  const kem = body.ext_kid === undefined ? 'DHKEM-X25519' : 'X-Wing';
+  const kdf = body.kdf ?? 'HKDF-SHA256';
+  const aead = body.aead ?? (kem === 'X-Wing' ? 'AES256-GCM' : 'AES128-GCM');
+  const suite = { mode: 'base', suite: `${HPKE_IDS[kem]}-${HPKE_IDS[kdf]}-${HPKE_IDS[aead]}`, kem, kdf, aead };
+  if (request.path.endsWith('/open')) return { body: { ...suite, plaintext: b64Of(new Uint8Array((strictBase64ToBytes(body.ct ?? '')?.length ?? 16) - 16).fill(0x2c)) } };
+  const enc = new Uint8Array(kem === 'X-Wing' ? 1120 : 32).fill(0x2d);
+  return { body: { ...suite, enc: b64Of(enc), ct: b64Of(new Uint8Array((strictBase64ToBytes(body.msg ?? '')?.length ?? 0) + 16).fill(0x2e)) } };
+}
+const HPKE_SUITE_X25519 = { mode: 'base', suite: '0020-0001-0001', kem: 'DHKEM-X25519', kdf: 'HKDF-SHA256', aead: 'AES128-GCM' };
+const HPKE_SUITE_XWING = { mode: 'base', suite: '647a-0001-0002', kem: 'X-Wing', kdf: 'HKDF-SHA256', aead: 'AES256-GCM' };
+const X25519_PUB = new Uint8Array(32).fill(0x2f);
+
 /** `POST /api/crypto/pqc/mlkem/decaps`: the parameter set of the ciphertext's size (OAS 12486-12491). */
 function mlkemDecapsReply(request: RecordedRequest): { body: Record<string, unknown> } {
   const size = strictBase64ToBytes((request.json() as { ct: string }).ct)?.length;
@@ -143,6 +159,7 @@ function device(): FakeFetch {
     .always('POST', '/api/crypto/pqc/mlkem/decaps', mlkemDecapsReply)
     .always('POST', '/api/crypto/pqc/xwing/encaps', { body: { alg: 'X-Wing', ss: b64Of(SS), ct: b64Of(XWING_CT) } })
     .always('POST', '/api/crypto/pqc/xwing/decaps', { body: { alg: 'X-Wing', ss: b64Of(SS) } })
+    .always('POST', /^\/api\/crypto\/hpke\/(seal|open)$/, hpkeReply)
     .always('POST', '/api/crypto/pqc/mldsa/sign', { body: { alg: 'MLDSA65', sign: b64Of(MLDSA65_SIGNATURE) } })
     .always('POST', '/api/crypto/pqc/mldsa/verify', { body: { verified: true } })
     .always('GET', '/api/logger/key', { body: { key: 'AQ==', nonce: 'Ag==', nonce_signed: 'Aw==' } })
@@ -434,6 +451,36 @@ const samples: Record<string, Sample> = {
     body: { kid: KID, ext_kid: NEW_KID, ct: b64Of(XWING_CT) },
     result: { alg: 'X-Wing', sharedSecret: SS },
   },
+  'crypto.hpkeSeal /api/crypto/hpke/seal (kid)': {
+    run: (c) => c.crypto.hpkeSeal({ kid: UPPER_KID, msg: Uint8Array.from([1, 2]) }),
+    path: '/api/crypto/hpke/seal',
+    body: { kid: KID, msg: 'AQI=' },
+    result: { suite: HPKE_SUITE_X25519, enc: new Uint8Array(32).fill(0x2d), ciphertext: new Uint8Array(18).fill(0x2e) },
+  },
+  'crypto.hpkeSeal /api/crypto/hpke/seal (kid, ext_kid)': {
+    run: (c) => c.crypto.hpkeSeal({ kid: UPPER_KID, extKid: NEW_KID.toUpperCase(), msg: Uint8Array.from([1]) }),
+    path: '/api/crypto/hpke/seal',
+    body: { kid: KID, ext_kid: NEW_KID, msg: 'AQ==' },
+    result: { suite: HPKE_SUITE_XWING, enc: new Uint8Array(1120).fill(0x2d), ciphertext: new Uint8Array(17).fill(0x2e) },
+  },
+  'crypto.hpkeSeal /api/crypto/hpke/seal (pubkey)': {
+    run: (c) => c.crypto.hpkeSeal({ pubkey: X25519_PUB, kem: 'DHKEM-X25519', msg: Uint8Array.from([1]) }),
+    path: '/api/crypto/hpke/seal',
+    body: { pubkey: b64Of(X25519_PUB), kem: 'DHKEM-X25519', msg: 'AQ==' },
+    result: { suite: HPKE_SUITE_X25519, enc: new Uint8Array(32).fill(0x2d), ciphertext: new Uint8Array(17).fill(0x2e) },
+  },
+  'crypto.hpkeOpen /api/crypto/hpke/open (kid)': {
+    run: (c) => c.crypto.hpkeOpen({ kid: UPPER_KID, enc: new Uint8Array(32), ct: new Uint8Array(18) }),
+    path: '/api/crypto/hpke/open',
+    body: { kid: KID, enc: b64Of(new Uint8Array(32)), ct: b64Of(new Uint8Array(18)) },
+    result: { suite: HPKE_SUITE_X25519, plaintext: Uint8Array.from([0x2c, 0x2c]) },
+  },
+  'crypto.hpkeOpen /api/crypto/hpke/open (kid, ext_kid)': {
+    run: (c) => c.crypto.hpkeOpen({ kid: UPPER_KID, extKid: NEW_KID.toUpperCase(), enc: new Uint8Array(1120), ct: new Uint8Array(17) }),
+    path: '/api/crypto/hpke/open',
+    body: { kid: KID, ext_kid: NEW_KID, enc: b64Of(new Uint8Array(1120)), ct: b64Of(new Uint8Array(17)) },
+    result: { suite: HPKE_SUITE_XWING, plaintext: Uint8Array.from([0x2c]) },
+  },
   'crypto.mldsaSign /api/crypto/pqc/mldsa/sign': {
     run: (c) => c.crypto.mldsaSign({ kid: UPPER_KID, msg: Uint8Array.from([1]) }),
     path: '/api/crypto/pqc/mldsa/sign',
@@ -533,6 +580,9 @@ const ARCHITECTURE_SCOPES: Record<string, string | readonly string[] | null> = {
   'crypto.xwingDecaps': [`keymgmt:use:${KID}`, `keymgmt:use:${NEW_KID}`],
   'crypto.mldsaSign': `keymgmt:use:${KID}`,
   'crypto.mldsaVerify': `keymgmt:use:${KID}`,
+  // HPKE: per recipient form (SCOPES_BY_KEY); a kid recipient as listed here (OAS 7376-7386, 7507-7508).
+  'crypto.hpkeSeal': `keymgmt:use:${KID}`,
+  'crypto.hpkeOpen': `keymgmt:use:${KID}`,
   // Any valid token (REQ-AUTH-030): with an empty cache the session logs in for keymgmt:list.
   'crypto.random': 'keymgmt:list',
   'crypto.kdf': `keymgmt:use:${KID}`,
@@ -567,15 +617,25 @@ const FRESH_DEVICE_OPERATIONS = new Set([
   'crypto.random',
 ]);
 
-// Operations that take any valid token and no particular scope (REQ-AUTH-030, OAS 252-257).
-// Grows with the attestation (STEP-M4A-220 / -230) and HPKE seal (STEP-M4A-190) steps.
-const ANY_TOKEN_OPERATIONS = new Set(['crypto.random']);
+// Scopes of the descriptions whose scope differs from their operation's entry above: a path variant
+// (the read-write unlock) or a request variant (the HPKE recipient forms, OAS 7374-7386, 7507-7508).
+const SCOPES_BY_KEY: Record<string, string | readonly string[]> = {
+  'storage.unlock /api/storage/unlock/rw': 'storage:disk1:rw',
+  'crypto.hpkeSeal /api/crypto/hpke/seal (kid, ext_kid)': [`keymgmt:use:${KID}`, `keymgmt:use:${NEW_KID}`],
+  'crypto.hpkeSeal /api/crypto/hpke/seal (pubkey)': 'keymgmt:list',
+  'crypto.hpkeOpen /api/crypto/hpke/open (kid, ext_kid)': [`keymgmt:use:${KID}`, `keymgmt:use:${NEW_KID}`],
+};
+
+// Descriptions that take any valid token and no particular scope (REQ-AUTH-030, OAS 252-257).
+// Grows with the attestation steps (STEP-M4A-220 / -230).
+const ANY_TOKEN_OPERATIONS = new Set(['crypto.random /api/crypto/random', 'crypto.random /api/crypto/random/{n}', 'crypto.hpkeSeal /api/crypto/hpke/seal (pubkey)']);
 
 // Operations after which the device closes the connection and restarts
 // (REQ-API-013): firmware install, reboot, shutdown, wipe, USB mode.
 const RESTART_OPERATIONS = new Set(['system.wipe', 'system.installFirmware', 'system.rebootIntoUsbMode', 'system.reboot', 'system.shutdown']);
 
-const operations = ALL_OPERATIONS.map((spec) => ({ spec, key: `${spec.name} ${spec.path}` }));
+// A request variant (the HPKE recipient forms) is part of the key: one route, one public method, several scopes.
+const operations = ALL_OPERATIONS.map((spec) => ({ spec, key: `${spec.name} ${spec.path}${spec.variant === undefined ? '' : ` (${spec.variant})`}` }));
 const isLoginStep = (name: string): boolean => name === 'auth.challenge' || name === 'auth.login';
 
 /** The request of the operation under test. */
@@ -622,8 +682,7 @@ describe('scopes', () => {
   it.each(operations.filter((o) => o.spec.scope !== null))('$key requests the scope listed in ARCHITECTURE.md §6', async ({ spec, key }) => {
     const fake = device();
     await (samples[key] as Sample).run(conformanceClient(fake));
-    // The read-write unlock is the one path variant whose scope differs from its sibling's.
-    const expected = key === 'storage.unlock /api/storage/unlock/rw' ? 'storage:disk1:rw' : ARCHITECTURE_SCOPES[spec.name];
+    const expected = SCOPES_BY_KEY[key] ?? ARCHITECTURE_SCOPES[spec.name];
     expect(loginScopes(fake)).toEqual([expected]);
     const request = requestOf(fake, spec.method, (samples[key] as Sample).path, spec.name);
     expect(claimsOf((request.headers['authorization'] as string).replace('Bearer ', ''))['scope']).toEqual(expected);
@@ -631,7 +690,7 @@ describe('scopes', () => {
 
   // verifies: REQ-AUTH-030
   it('declares "any token" for exactly the operations that take any valid token', () => {
-    for (const { spec } of operations) expect(spec.scope === 'any', spec.name).toBe(ANY_TOKEN_OPERATIONS.has(spec.name));
+    for (const { spec, key } of operations) expect(spec.scope === 'any', key).toBe(ANY_TOKEN_OPERATIONS.has(key));
   });
 
   // verifies: REQ-AUTH-005
@@ -754,8 +813,8 @@ describe('plain HTTP', () => {
 // Request-body fields that carry base64 (strict on firmware 1.3.1, OAS 362-366), and the
 // fields that carry text or an opaque token. Every string field a binding sends must be in
 // one of the two lists, so a new field has to be classified here.
-const BASE64_FIELDS = new Set(['msg', 'descr', 'pubkey', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'aad', 'iv', 'tag', 'mac', 'sign', 'epk', 'pid', 'ct', 'crt', 'emp', 'userkey', 'userkey_hmac', 'userkey_nonce']);
-const TEXT_FIELDS = new Set(['kid', 'ext_kid', 'label', 'type', 'mode', 'alg', 'code', 'scope', 'auth', 'init', 'authreply', 'reply', 'origin', 'user', 'email', 'genuine']);
+const BASE64_FIELDS = new Set(['msg', 'descr', 'pubkey', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'aad', 'iv', 'tag', 'mac', 'sign', 'epk', 'pid', 'ct', 'enc', 'crt', 'emp', 'userkey', 'userkey_hmac', 'userkey_nonce']);
+const TEXT_FIELDS = new Set(['kid', 'ext_kid', 'label', 'type', 'mode', 'alg', 'kem', 'kdf', 'aead', 'code', 'scope', 'auth', 'init', 'authreply', 'reply', 'origin', 'user', 'email', 'genuine']);
 /** Fields made of `.`-separated base64 segments, each strict: the TLS bundle's `"<IV>.<ciphertext>"` (OAS 10440-10447). */
 const DOTTED_BASE64_FIELDS = new Set(['key']);
 /** A canonical TLS bundle key: base64 of a 16-byte IV, `.`, base64 of a 64-byte ciphertext — 113 characters. */
@@ -777,6 +836,8 @@ const OPTIONAL_FIELD_RUNS: ((client: HemClient) => Promise<unknown>)[] = [
   (c) => c.crypto.mldsaSign({ kid: KID, msg: Uint8Array.from([1]), ctx: Uint8Array.from([3]) }),
   (c) => c.crypto.mldsaSign({ kid: KID, msg: new Uint8Array(32).fill(0xfb), ctx: Uint8Array.from([0xff]), mode: 'HashML-DSA-SHA256' }),
   (c) => c.crypto.wrap({ kid: KID, msg: new Uint8Array(16).fill(0xff), iv: new Uint8Array(8).fill(0xfb) }),
+  (c) => c.crypto.hpkeSeal({ pubkey: new Uint8Array(32).fill(0xfb), kem: 'DHKEM-X25519', kdf: 'HKDF-SHA512', aead: 'CHACHA20-POLY1305', info: Uint8Array.from([0xff]), aad: Uint8Array.from([0xfb, 0xfe]), msg: Uint8Array.from([0xff]) }),
+  (c) => c.crypto.hpkeOpen({ kid: KID, aead: 'AES256-GCM', info: Uint8Array.from([0xfb]), aad: Uint8Array.from([0xff]), enc: new Uint8Array(32).fill(0xfb), ct: new Uint8Array(17).fill(0xff) }),
   (c) => c.system.importTls({ emp: Uint8Array.from([1]), key: TLS_KEY, crt: Uint8Array.from([0xfb]) }),
   (c) => c.auth.requestApproval({ epk: EPK, scope: 'keymgmt:list', ctx: 'c', note: 'n' }),
 ];
@@ -824,7 +885,7 @@ describe('base64 in request bodies', () => {
     for (const run of OPTIONAL_FIELD_RUNS) await run(client);
     expect(base64Problems(fake)).toEqual([]);
     const sent = new Set(fake.requests.flatMap((r) => (r.body !== undefined && r.headers['content-type'] === 'application/json' ? stringFields(r.json()).map(([name]) => name) : [])));
-    for (const name of ['descr', 'aad', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'iv', 'emp', 'key', 'crt', 'pubkey', 'msg', 'epk']) expect(sent, name).toContain(name);
+    for (const name of ['descr', 'aad', 'ctx', 'hkdf_ctx', 'hkdf_salt', 'salt', 'info', 'iv', 'emp', 'key', 'crt', 'pubkey', 'msg', 'epk', 'enc', 'kdf', 'aead']) expect(sent, name).toContain(name);
   });
 
   // verifies: REQ-API-018
@@ -966,6 +1027,23 @@ const LIMITS: Limit[] = [
   { name: 'xwingDecaps ct: 1120 bytes, not 1121', parameter: 'ct', atLimit: (c) => c.crypto.xwingDecaps({ kid: KID, extKid: NEW_KID, ct: bytes(1120) }), pastLimit: (c) => c.crypto.xwingDecaps({ kid: KID, extKid: NEW_KID, ct: bytes(1121) }) },
   { name: 'xwingEncaps extKid: another key, not kid', parameter: 'extKid', atLimit: (c) => c.crypto.xwingEncaps({ kid: KID, extKid: NEW_KID }), pastLimit: (c) => c.crypto.xwingEncaps({ kid: KID, extKid: UPPER_KID }) },
   { name: 'xwingEncaps extKid: 32 hex characters, not 33', parameter: 'extKid', atLimit: (c) => c.crypto.xwingEncaps({ kid: KID, extKid: NEW_KID }), pastLimit: (c) => c.crypto.xwingEncaps({ kid: KID, extKid: `${NEW_KID}0` }) },
+  // OAS 12559-12622, 12655-12690: the HPKE inputs.
+  { name: 'hpkeSeal msg: 2048 bytes, not 2049', parameter: 'msg', atLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(2048) }), pastLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(2049) }) },
+  { name: 'hpkeSeal msg: 1 byte, not 0', parameter: 'msg', atLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(1) }), pastLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(0) }) },
+  { name: 'hpkeSeal info: 128 bytes, not 129', parameter: 'info', atLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(1), info: bytes(128) }), pastLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(1), info: bytes(129) }) },
+  { name: 'hpkeSeal info: 1 byte, not 0', parameter: 'info', atLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(1), info: bytes(1) }), pastLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(1), info: bytes(0) }) },
+  { name: 'hpkeSeal aad: 256 bytes, not 257', parameter: 'aad', atLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(1), aad: bytes(256) }), pastLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(1), aad: bytes(257) }) },
+  { name: 'hpkeSeal aad: 1 byte, not 0', parameter: 'aad', atLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(1), aad: bytes(1) }), pastLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(1), aad: bytes(0) }) },
+  { name: 'hpkeSeal pubkey: 32 bytes for DHKEM-X25519, not 33', parameter: 'pubkey', atLimit: (c) => c.crypto.hpkeSeal({ pubkey: bytes(32), kem: 'DHKEM-X25519', msg: bytes(1) }), pastLimit: (c) => c.crypto.hpkeSeal({ pubkey: bytes(33), kem: 'DHKEM-X25519', msg: bytes(1) }) },
+  { name: 'hpkeSeal kem: required with pubkey', parameter: 'kem', atLimit: (c) => c.crypto.hpkeSeal({ pubkey: bytes(32), kem: 'DHKEM-X25519', msg: bytes(1) }), pastLimit: (c) => c.crypto.hpkeSeal({ pubkey: bytes(32), msg: bytes(1) } as never) },
+  { name: 'hpkeSeal recipient: one form, not both', parameter: 'pubkey', atLimit: (c) => c.crypto.hpkeSeal({ kid: KID, msg: bytes(1) }), pastLimit: (c) => c.crypto.hpkeSeal({ kid: KID, pubkey: bytes(32), kem: 'DHKEM-X25519', msg: bytes(1) } as never) },
+  { name: 'hpkeSeal extKid: another key, not kid', parameter: 'extKid', atLimit: (c) => c.crypto.hpkeSeal({ kid: KID, extKid: NEW_KID, msg: bytes(1) }), pastLimit: (c) => c.crypto.hpkeSeal({ kid: KID, extKid: UPPER_KID, msg: bytes(1) }) },
+  { name: 'hpkeOpen ct: 17 bytes, not 16', parameter: 'ct', atLimit: (c) => c.crypto.hpkeOpen({ kid: KID, enc: bytes(32), ct: bytes(17) }), pastLimit: (c) => c.crypto.hpkeOpen({ kid: KID, enc: bytes(32), ct: bytes(16) }) },
+  { name: 'hpkeOpen ct: 2064 bytes, not 2065', parameter: 'ct', atLimit: (c) => c.crypto.hpkeOpen({ kid: KID, enc: bytes(32), ct: bytes(2064) }), pastLimit: (c) => c.crypto.hpkeOpen({ kid: KID, enc: bytes(32), ct: bytes(2065) }) },
+  { name: 'hpkeOpen enc: 1568 bytes, not 1569', parameter: 'enc', atLimit: (c) => c.crypto.hpkeOpen({ kid: KID, enc: bytes(1568), ct: bytes(17) }), pastLimit: (c) => c.crypto.hpkeOpen({ kid: KID, enc: bytes(1569), ct: bytes(17) }) },
+  { name: 'hpkeOpen enc: 1 byte, not 0', parameter: 'enc', atLimit: (c) => c.crypto.hpkeOpen({ kid: KID, enc: bytes(1), ct: bytes(17) }), pastLimit: (c) => c.crypto.hpkeOpen({ kid: KID, enc: bytes(0), ct: bytes(17) }) },
+  { name: 'hpkeOpen aad: 256 bytes, not 257', parameter: 'aad', atLimit: (c) => c.crypto.hpkeOpen({ kid: KID, enc: bytes(32), ct: bytes(17), aad: bytes(256) }), pastLimit: (c) => c.crypto.hpkeOpen({ kid: KID, enc: bytes(32), ct: bytes(17), aad: bytes(257) }) },
+  { name: 'hpkeOpen info: 1 byte, not 0', parameter: 'info', atLimit: (c) => c.crypto.hpkeOpen({ kid: KID, enc: bytes(32), ct: bytes(17), info: bytes(1) }), pastLimit: (c) => c.crypto.hpkeOpen({ kid: KID, enc: bytes(32), ct: bytes(17), info: bytes(0) }) },
   { name: 'mldsaSign HashML-DSA-SHA256 msg: 32 bytes, not 33', parameter: 'msg', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(32), mode: 'HashML-DSA-SHA256' }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(33), mode: 'HashML-DSA-SHA256' }) },
   { name: 'mldsaSign HashML-DSA-SHA384 msg: 48 bytes, not 47', parameter: 'msg', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(48), mode: 'HashML-DSA-SHA384' }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(47), mode: 'HashML-DSA-SHA384' }) },
   { name: 'mldsaSign HashML-DSA-SHA512 msg: 64 bytes, not 65', parameter: 'msg', atLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(64), mode: 'HashML-DSA-SHA512' }), pastLimit: (c) => c.crypto.mldsaSign({ kid: KID, msg: bytes(65), mode: 'HashML-DSA-SHA512' }) },
@@ -1061,6 +1139,6 @@ describe('documented limits', () => {
 
   it('covers every validated parameter at least once', () => {
     const parameters = new Set(LIMITS.map((limit) => limit.parameter));
-    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'authreply', 'body', 'code', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'counter', 'crt', 'ct', 'ctx', 'derivations', 'derivations[0].info', 'derivations[0].length', 'derivations[0].salt', 'descr', 'dosProtectionMode', 'email', 'epk', 'extKid', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'info', 'iv', 'key', 'kid', 'label', 'length', 'limit', 'mac', 'masterPassphrase', 'mode', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'period', 'pid', 'pubkey', 'reply', 'salt', 'scope', 'settings', 'sign', 'slot', 'tag', 'time', 'user', 'userPassphrase', 'window', 'wipeout']);
+    expect([...parameters].sort()).toEqual(['aad', 'access', 'alg', 'archive', 'authreply', 'body', 'code', 'config.ctx', 'config.email', 'config.hostname', 'config.origin', 'config.user', 'count', 'counter', 'crt', 'ct', 'ctx', 'derivations', 'derivations[0].info', 'derivations[0].length', 'derivations[0].salt', 'descr', 'dosProtectionMode', 'email', 'enc', 'epk', 'extKid', 'file', 'filename', 'genuine', 'hkdfCtx', 'hkdfSalt', 'image', 'info', 'iv', 'kem', 'key', 'kid', 'label', 'length', 'limit', 'mac', 'masterPassphrase', 'mode', 'msg', 'newPassphrase', 'note', 'offset', 'origin', 'peer', 'peer.extKid', 'peer.pubkey', 'period', 'pid', 'pubkey', 'reply', 'salt', 'scope', 'settings', 'sign', 'slot', 'tag', 'time', 'user', 'userPassphrase', 'window', 'wipeout']);
   });
 });

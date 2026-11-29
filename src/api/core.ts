@@ -36,7 +36,7 @@ export interface OperationSpec {
   readonly path: string;
   /**
    * Token scope template; an array when the operation needs several values
-   * in one token (X-Wing, HPKE with an external key, OAS 7197-7198,
+   * in one token (X-Wing, HPKE with `ext_kid`, OAS 7197-7198,
    * 7376-7377); {@link ANY_TOKEN} for an operation that accepts any valid
    * token (OAS 252-257); `null` for an operation that takes no token.
    */
@@ -81,6 +81,13 @@ export interface OperationSpec {
    * (REQ-AUTH-008).
    */
   readonly singleUse?: boolean;
+  /**
+   * Tells apart the descriptions of one public operation on one route whose
+   * token scope depends on the request (the HPKE recipient forms: `kid`,
+   * `kid, ext_kid`, `pubkey`, OAS 7374-7386); the public method's TSDoc
+   * lists each form's scope.
+   */
+  readonly variant?: string;
 }
 
 /** Runs a request with a bearer token for a scope (supplied by the session engine). */

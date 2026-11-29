@@ -23,12 +23,13 @@ export function documentedMethods(declarations: string): DocumentedMethod[] {
 }
 
 // The scope line (REQ-API-007): "none", "any valid token", or backticked values — the values one token
-// needs joined by " and ", path variants separated by ", " with " for `<variant>`" — then an optional
-// parenthetical note and the full stop. No other wording takes the place of a scope.
+// needs joined by " and ", path or request variants separated by ", " with " for `<variant>`" (a variant
+// may also be "any valid token", as for the HPKE seal to a public key) — then an optional parenthetical
+// note and the full stop. No other wording takes the place of a scope.
 const CODE = '`[^`]+`';
-const SET = `${CODE}(?: and ${CODE})*`;
+const SET = `(?:any valid token|${CODE}(?: and ${CODE})*)`;
 const ALTERNATIVE = `${SET}(?: for ${CODE})?`;
-const SCOPE_EXPRESSION = `(?:none|any valid token|${ALTERNATIVE}(?:, ${ALTERNATIVE})*)`;
+const SCOPE_EXPRESSION = `(?:none|${ALTERNATIVE}(?:, ${ALTERNATIVE})*)`;
 const SCOPE_LINE = new RegExp(`Token scope: ${SCOPE_EXPRESSION}(?: \\([^)]*\\))?\\.(?:\\s|$)`);
 
 /** A doc block as one line of text: the comment markers and line breaks removed. */

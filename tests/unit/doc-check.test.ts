@@ -56,10 +56,12 @@ describe('documentation checker', () => {
       '`keymgmt:use:<kid>` and `keymgmt:use:<extKid>`',
       '`storage:disk<slot>` for `ro`, `storage:disk<slot>:rw` for `rw`',
       '`system:config` (any scope is accepted)',
+      // The HPKE seal: request variants, one of them any valid token.
+      'any valid token for `pubkey`, `keymgmt:use:<kid>` for `kid`, `keymgmt:use:<kid>` and `keymgmt:use:<ext_kid>` for `extKid` (one token holding both)',
     ]) {
       expect(docProblems(line(accepted)), accepted).toEqual([]);
     }
-    for (const refused of ['any token', 'whatever the device wants', '`keymgmt:list` or anything else', 'keymgmt:list', 'any valid token or none']) {
+    for (const refused of ['any token', 'whatever the device wants', '`keymgmt:list` or anything else', 'keymgmt:list', 'any valid token or none', 'any valid token and `keymgmt:list`', 'none for `pubkey`']) {
       expect(docProblems(line(refused)), refused).toEqual(['token scope not in an accepted wording']);
     }
     // A wording split over two comment lines is read as one line.

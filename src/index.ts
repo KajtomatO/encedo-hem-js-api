@@ -223,3 +223,31 @@ export {
   XWING_CIPHERTEXT_BYTES,
   XWING_PUBLIC_KEY_BYTES,
 } from './api/crypto.js';
+export type {
+  HpkeAead,
+  HpkeContextParams,
+  HpkeKdf,
+  HpkeKem,
+  HpkeKemParameters,
+  HpkeOpened,
+  HpkeOpenParams,
+  HpkeSealed,
+  HpkeSealParams,
+  HpkeSealToKeyParams,
+  HpkeSealToPublicKeyParams,
+  HpkeSuite,
+} from './api/hpke.js';
+export {
+  HPKE_AEAD_IDS,
+  HPKE_AEADS,
+  HPKE_KDF_IDS,
+  HPKE_KDFS,
+  HPKE_KEM_PARAMETERS,
+  HPKE_KEMS,
+  HPKE_TAG_BYTES,
+  MAX_HPKE_AAD_BYTES,
+  MAX_HPKE_CIPHERTEXT_BYTES,
+  MAX_HPKE_ENC_BYTES,
+  MAX_HPKE_INFO_BYTES,
+  MAX_HPKE_MESSAGE_BYTES,
+} from './api/hpke.js';

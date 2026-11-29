@@ -5,19 +5,38 @@
  * encapsulation and decapsulation, ML-DSA sign and verify (M2);
  * ChaCha20-Poly1305, the HKDF-SHA512 agreed-key derivation, ECDH
  * followed by HKDF on the device, random bytes, KDF output, HOTP / TOTP
- * codes, the ML-DSA modes and X-Wing encapsulation and decapsulation, of
- * firmware 1.3.1 (M4). Every operation needs an `https:` device URL and,
- * except random bytes (any valid token, none on a device that is not
- * initialised), uses the exact per-key scope `keymgmt:use:<kid>`; X-Wing
- * needs the scopes of both its keys in one token.
+ * codes, the ML-DSA modes, X-Wing encapsulation and decapsulation, and
+ * HPKE seal and open, of firmware 1.3.1 (M4). Every operation needs an
+ * `https:` device URL and, except random bytes (any valid token, none on a
+ * device that is not initialised) and an HPKE seal to a public key (any
+ * valid token), uses the exact per-key scope `keymgmt:use:<kid>`; X-Wing
+ * and HPKE with an X-Wing pair need the scopes of both keys in one token.
  *
  * @packageDocumentation
  */
 import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
 import { MAX_CIPHERTEXT_BYTES, MAX_JSON_BODY_BYTES, validateKid, validateMessage, validateOptionalBytes } from '../codec/validate.js';
-import { HemDeviceStateError, HemForbiddenError, HemProtocolError, HemValidationError, copyError } from '../errors.js';
+import { HemDeviceStateError, HemForbiddenError, HemOperationFailedError, HemProtocolError, HemValidationError, copyError } from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { ANY_TOKEN, type BindingContext, type OperationSpec, type ResponseObject, invoke, readBase64, readInteger, readString } from './core.js';
+import {
+  HPKE_KEM_PARAMETERS,
+  HPKE_OPEN_403,
+  HPKE_OPEN_406,
+  HPKE_OPERATIONS,
+  HPKE_SEAL_KEY_403,
+  HPKE_SEAL_PUBKEY_403,
+  HPKE_TAG_BYTES,
+  type HpkeOpenParams,
+  type HpkeOpened,
+  type HpkeSealParams,
+  type HpkeSealed,
+  CRYPTO_HPKE_SEAL_PUBKEY,
+  hpkeOpenRequest,
+  hpkeSealRequest,
+  readHpkeBytes,
+  readHpkeSuite,
+} from './hpke.js';
 import { type KeyPeer, MAX_PEER_PUBKEY_BYTES, peerFields } from './peer.js';
 import { invokeVerify } from './verify.js';
 
@@ -284,6 +303,7 @@ export const CRYPTO_OPERATIONS: readonly OperationSpec[] = [
   CRYPTO_XWING_DECAPS,
   CRYPTO_MLDSA_SIGN,
   CRYPTO_MLDSA_VERIFY,
+  ...HPKE_OPERATIONS,
   CRYPTO_ECDH,
   CRYPTO_ECDH_HKDF,
   CRYPTO_HMAC,
@@ -1841,6 +1861,88 @@ export interface CryptoApi {
   xwingDecaps(params: XwingDecapsParams, options?: CallOptions): Promise<MlkemDecapsulation>;
 
   /**
+   * HPKE seal (RFC 9180, Base mode, single shot): encrypts `msg` (1 to 2048
+   * bytes) to one recipient, so that it opens in any RFC 9180
+   * implementation with the same suite (OAS 7339-7345). The recipient is
+   * exactly one of:
+   *
+   * - `kid`: a key stored in the HEM — `SECP256R1`, `SECP384R1`,
+   *   `SECP521R1`, `CURVE25519`, `CURVE448`, `MLKEM512`, `MLKEM768` or
+   *   `MLKEM1024`, its KEM taken from the type. A public key stored by
+   *   `keys.import` needs no flag; a key pair must have been created or
+   *   derived with mode `HPKE`, otherwise 403 (OAS 7376-7380).
+   * - `kid` with `extKid`: an X-Wing recipient, an `MLKEM768` key and a
+   *   `CURVE25519` key (KEM `X-Wing`); one token holds both scopes.
+   * - `pubkey` with `kem`: a recipient outside the HEM, its HPKE serialized
+   *   public key of the KEM's size ({@link HPKE_KEM_PARAMETERS}; NIST curves
+   *   also compressed). No HEM key is used, so any valid token serves
+   *   (OAS 7381-7386).
+   *
+   * `kdf` and `aead` default to the KEM's ({@link HPKE_KEM_PARAMETERS});
+   * `info` (1 to 128 bytes) is the key-schedule info as it is, `aad` (1 to
+   * 256 bytes) the associated data. Both or neither recipient form, `extKid`
+   * without `kid` or equal to it, `kem` missing with `pubkey` or given with
+   * `kid`, an unknown name, a `pubkey` not of the KEM's size and an empty or
+   * oversized message, info or AAD are refused before sending.
+   *
+   * The reply is checked: `mode` `base`, `suite` the ids
+   * `kkkk-dddd-aaaa` of the reported KEM, KDF and AEAD, which must be those
+   * of the request where it named or implied them, `enc` of the KEM's
+   * `encBytes` and the ciphertext the message length + 16; otherwise
+   * `HemProtocolError`.
+   *
+   * A field error, a stored key that is no HPKE KEM type (secp256k1,
+   * Edwards, ML-DSA, symmetric) or has no public part, or an X-Wing pair of
+   * other types raises `HemBadRequestError` (400). `HemForbiddenError`
+   * (403) has two causes for a stored recipient — a token without the key
+   * scope (or of role `M`), or a key pair without the `HPKE` mode flag —
+   * and the message names both; a `pubkey` seal refuses a token of role
+   * `M`. An unknown key raises `HemNotFoundError` (404), a failed
+   * encapsulation (a `pubkey` that is not a valid point, a low-order X25519
+   * or X448 key, an ML-KEM key that does not decode)
+   * `HemOperationFailedError` (406), a device state `HemDeviceStateError`
+   * (409) (OAS 7450-7477).
+   *
+   * Device call: `POST /api/crypto/hpke/seal`. HTTPS only.
+   *
+   * @remarks Token scope: any valid token for `pubkey`, `keymgmt:use:<kid>` for `kid`, `keymgmt:use:<kid>` and `keymgmt:use:<ext_kid>` for `extKid` (one token holding both). Introduced in M4.
+   */
+  hpkeSeal(params: HpkeSealParams, options?: CallOptions): Promise<HpkeSealed>;
+
+  /**
+   * HPKE open (RFC 9180, Base mode, single shot): the plaintext of a message
+   * sealed to a key of the HEM, by {@link CryptoApi.hpkeSeal} or any RFC 9180
+   * implementation with the same suite (OAS 7494-7505). `kid` (with
+   * `extKid` for X-Wing: `MLKEM768` and `CURVE25519`) must be private keys
+   * created or derived with mode `HPKE`; `kdf`, `aead`, `info` and `aad`
+   * must be the values of the seal. `pubkey` and `kem` are seal parameters
+   * and are refused here, as are an `enc` that is empty or longer than 1568
+   * bytes, a `ct` shorter than 17 or longer than 2064 bytes, an empty or
+   * oversized info or AAD, `extKid` equal to `kid` and an unknown name.
+   *
+   * `HemOperationFailedError` (406) means the message did not
+   * authenticate: `ct`, `info`, `aad`, `kdf`, `aead` or the key differ from
+   * the sealing side, or a DHKEM `enc` is not a valid or is a low-order
+   * point; ML-KEM and X-Wing use implicit rejection, so a changed `enc`
+   * fails here as well (OAS 7569-7577). `HemForbiddenError` (403) has two
+   * causes — a token without the key scope (or of role `M`), or a private
+   * key without the `HPKE` mode flag — and the message names both. A
+   * public-only key, a type that is no HPKE KEM, an X-Wing pair of other
+   * types or an `enc` that is not the KEM's `encBytes` raises
+   * `HemBadRequestError` (400), an unknown key `HemNotFoundError` (404), a
+   * device state `HemDeviceStateError` (409) (OAS 7553-7578).
+   *
+   * The reply is checked like a seal's suite, and the plaintext must be
+   * `ct` − 16 bytes; otherwise `HemProtocolError`, which never carries the
+   * plaintext.
+   *
+   * Device call: `POST /api/crypto/hpke/open`. HTTPS only.
+   *
+   * @remarks Token scope: `keymgmt:use:<kid>` for `kid`, `keymgmt:use:<kid>` and `keymgmt:use:<ext_kid>` for `extKid` (one token holding both). Introduced in M4.
+   */
+  hpkeOpen(params: HpkeOpenParams, options?: CallOptions): Promise<HpkeOpened>;
+
+  /**
    * ML-DSA signature (FIPS 204, hedged: fresh device randomness each time)
    * with a stored ML-DSA private key made in the device: 2420, 3309 or 4627
    * bytes for ML-DSA-44, -65 and -87. `mode` selects pure ML-DSA (the
@@ -2131,6 +2233,45 @@ export class CryptoApiImpl implements CryptoApi {
     const r = await invoke(this.#context, spec, { params: { kid, ext_kid: extKid }, body: { kid, ext_kid: extKid, ct: bytesToBase64(ct) } }, options);
     const alg = readAlg(spec, r, [XWING_ALG]);
     return { alg, sharedSecret: readExactBytes(spec, r, 'ss', MLKEM_SHARED_SECRET_BYTES) };
+  }
+
+  // implements: REQ-OPS-023, REQ-AUTH-005, REQ-AUTH-030
+  async hpkeSeal(params: HpkeSealParams, options?: CallOptions): Promise<HpkeSealed> {
+    const request = hpkeSealRequest(params);
+    const { spec } = request;
+    let r: ResponseObject;
+    try {
+      r = await invoke(this.#context, spec, { params: request.params, body: request.body }, options);
+    } catch (error) {
+      // The device's 403 has no body (OAS 327); a 403 of the login this call ran keeps its own message.
+      if (error instanceof HemForbiddenError && error.status === 403 && error.operation === spec.name) {
+        throw copyError(error, {}, `${error.message}: ${spec === CRYPTO_HPKE_SEAL_PUBKEY ? HPKE_SEAL_PUBKEY_403 : HPKE_SEAL_KEY_403}`);
+      }
+      throw error;
+    }
+    const suite = readHpkeSuite(spec, r, request.expected);
+    return {
+      suite,
+      enc: readHpkeBytes(spec, r, 'enc', HPKE_KEM_PARAMETERS[suite.kem].encBytes, `the enc of ${suite.kem}`),
+      ciphertext: readHpkeBytes(spec, r, 'ct', request.msgBytes + HPKE_TAG_BYTES, 'the message length + 16'),
+    };
+  }
+
+  // implements: REQ-OPS-024, REQ-AUTH-005, REQ-API-009
+  async hpkeOpen(params: HpkeOpenParams, options?: CallOptions): Promise<HpkeOpened> {
+    const request = hpkeOpenRequest(params);
+    const { spec } = request;
+    let r: ResponseObject;
+    try {
+      r = await invoke(this.#context, spec, { params: request.params, body: request.body }, options);
+    } catch (error) {
+      if ((error instanceof HemForbiddenError || error instanceof HemOperationFailedError) && error.operation === spec.name && (error.status === 403 || error.status === 406)) {
+        throw copyError(error, {}, `${error.message}: ${error.status === 403 ? HPKE_OPEN_403 : HPKE_OPEN_406}`);
+      }
+      throw error;
+    }
+    const suite = readHpkeSuite(spec, r, request.expected);
+    return { suite, plaintext: readHpkeBytes(spec, r, 'plaintext', request.ctBytes - HPKE_TAG_BYTES, 'the ct length − 16') };
   }
 
   // implements: REQ-OPS-013
