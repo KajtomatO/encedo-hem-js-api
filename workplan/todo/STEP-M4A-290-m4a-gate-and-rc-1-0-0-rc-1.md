@@ -473,6 +473,45 @@ cancelled: null
   whose body is cut off, as `fetch` does. Alternative: let
   `HemUnreachableError` through and document it (review finding of
   STEP-M4A-210).
+- STEP-M4A-220: `system.recoverTls` reads `system.version()` first to refuse
+  an EPA (REQ-SYS-032 says so), which conflicts with the wording of
+  REQ-SYS-033 criterion 2 ("no other public call sends `GET
+  /api/system/version`"); `tests/unit/firmware-support.node.test.ts` now
+  admits exactly that second caller. Proposal: reword REQ-SYS-033 to "no
+  other call runs the firmware check; only calls that need the hardware
+  build read the version". The user decides the wording.
+- STEP-M4A-220: `system.bootstrapEpa` (name and result `{ att?: { csr,
+  match? } }` chosen by Claude) reads the public status first and refuses a
+  device that reports `storage` (a PPA, OAS 10049-10062) before sending,
+  because on a PPA the same request would replace its startup TLS file
+  (OAS 2178-2189). REQ-SYS-042 does not ask for the guard; the status is
+  used rather than the version so as not to widen the REQ-SYS-033 conflict.
+  Alternative: no guard, documentation only.
+- STEP-M4A-220: the attestation leg of `system.recoverTls` uses the
+  `system:config` token of the write that follows (one login, one phone
+  approval in mobile mode), not the any-token rule; the public
+  `system.attestation` follows REQ-AUTH-030 (`keymgmt:list` fallback).
+- STEP-M4A-220: the factory form is `system.wipe({ mode: 'factory' })`,
+  `WipeOptions extends CallOptions` with `mode` from `WIPE_MODES`
+  (`classic`, `factory`); `mode: null` or any other value is refused.
+  Alternative: a positional argument.
+- STEP-M4A-220: the attestation `genuine` is checked against the OAS reply
+  pattern (three non-empty segments of base64 characters, OAS 10697-10698),
+  stricter than REQ-SYS-018's "three non-empty dot-separated segments"; the
+  CSR's `genuine` is passed through unchecked, as REQ-SYS-015 says.
+- STEP-M4A-220: new exports `MAX_PROVISIONING_GENUINE_LENGTH` (150),
+  `MAX_ATTESTATION_CERTIFICATE_BYTES` (628), `WIPE_MODES`, `WipeMode`,
+  `WipeOptions` and the `EpaBootstrap*` types; `system.importTls` also
+  refuses an `emp` over 128 bytes (OAS 10432-10438), which REQ-SYS-014 does
+  not name.
+- STEP-M4A-220: REQ-API-004 criterion 5 ticked counting the `genuine` tokens
+  and the TLS bundle `key` string `<IV>.<ciphertext>` (forwarded as the
+  Encedo tooling issues it) as opaque tokens, beside the stated exceptions.
+- STEP-M4A-220: the step's live plan names "status over `http:`" after the
+  wipes; the harness publishes HTTPS only (D-15), so the plain-HTTP status
+  is not shown — the `https` member is recorded as the module sends it over
+  the proxy. Publishing a loopback plain-HTTP port is a harness decision for
+  the user (REQ-TEST-007).
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
