@@ -508,6 +508,20 @@ surface is frozen again and only grows within 1.x.
   `EHEM_TEST_DISPOSABLE=1` on a loopback module. Differences between the
   virtual HEM and the reference are logged in
   `docs/FW-1.3.1-DIFFERENCES.md`; `tests/README.md` documents the rules.
+- **CI — live job on a virtual HEM** (no library change):
+  `.github/workflows/live.yml` runs the integration and disposable suites on
+  `workflow_dispatch` and `v*` tag pushes only (`ci.yml` stays unit-only),
+  on `ubuntu-24.04` for both policy legs (`none`, `all`), each against a
+  fresh hem-playground module at the commit of `scripts/hem-playground.pin`,
+  published on the runner's `127.0.0.1` only and initialised by the init
+  helper with passphrases generated in the job; no repository secret,
+  `contents: read`, a fixed-string leak check of the logs before they are
+  uploaded (7 days), the commit, image digests and timings in the job
+  summary, the module removed in an `always()` step. `npm run live:replay`
+  replays the committed job step by step on a development machine.
+  `scripts/playground.sh` gains `EHEM_PLAYGROUND_LOOPBACK=127.0.0.1`, a data
+  key in the generated `.env` and a `digests` command; the port check also
+  refuses `network_mode: host`.
 - **Documentation for 1.0.0** (no library change): `docs/COVERAGE.md` has
   no pending row — each of the 73 bound operations names its public calls
   and each call's milestone as its documentation states it, the calls that
