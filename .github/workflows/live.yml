@@ -205,9 +205,11 @@ jobs:
             echo '```'
             grep -E 'hem-playground commit|submodules:|published on loopback|images:|app base' "$RUNNER_TEMP/live-logs/playground.log" 2>/dev/null | sed 's/^\[playground\] [0-9:Z]* //' || true
             scripts/playground.sh digests 2>&1 || true
-            grep -hE 'policy read back|refused the initialised' "$RUNNER_TEMP"/live-logs/init.log "$RUNNER_TEMP"/live-logs/reinit.log 2>/dev/null || true
+            grep -hE 'policy read back|not a fresh module' "$RUNNER_TEMP"/live-logs/init.log "$RUNNER_TEMP"/live-logs/reinit.log 2>/dev/null || true
             for suite in integration disposable; do
-              counts="$(grep -E '^\s+(Test Files|Tests)\s' "$RUNNER_TEMP/live-logs/$suite.log" 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g; s/^\s+//' | tr '\n' ' ')"
+              # vitest colours its output on the runner: strip the colour codes before
+              # matching, and never fail the step on a log without counts.
+              counts="$(sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/live-logs/$suite.log" 2>/dev/null | grep -E '^\s*(Test Files|Tests)\s' | sed -E 's/^\s+//' | tr '\n' ' ' || true)"
               echo "$suite: ${counts:-not run}"
             done
             cat "$RUNNER_TEMP/live-leak.txt" 2>/dev/null || echo 'leak check not run'

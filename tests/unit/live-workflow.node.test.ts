@@ -4,7 +4,8 @@
 // evidence) and as text for what its scripts do. ci.yml stays unit-only
 // (tests/unit/ci.node.test.ts).
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -250,6 +251,46 @@ describe('live.yml: passphrases, suites, leak check, upload, teardown', () => {
     const script = read('scripts/playground.sh');
     expect(script).toContain('digests) cmd_digests ;;');
     expect(script).toContain('{{json .RepoDigests}}');
+  });
+
+  // verifies: REQ-BUILD-008
+  it('runs the job summary under bash -eo pipefail on coloured vitest logs and on a log without counts', () => {
+    // The first tag run (v1.0.0-rc.1, 2026-11-30) failed only here: vitest colours its
+    // output on the runner, so the count lines start with escape codes, the grep matched
+    // nothing and pipefail ended the step. The local replay logs are not coloured.
+    const summary = steps[steps.length - 2] as Step;
+    const root = mkdtempSync(join(tmpdir(), 'live-summary-'));
+    try {
+      const temp = join(root, 'runner-temp');
+      const work = join(root, 'work');
+      mkdirSync(join(temp, 'live-logs'), { recursive: true });
+      mkdirSync(join(work, 'scripts'), { recursive: true });
+      writeFileSync(join(work, 'scripts', 'playground.sh'), '#!/bin/sh\necho "digests stub"\n');
+      chmodSync(join(work, 'scripts', 'playground.sh'), 0o755);
+      const esc = '\x1b';
+      writeFileSync(
+        join(temp, 'live-logs', 'integration.log'),
+        ` ${esc}[32m✓${esc}[39m tests/integration/a.test.ts\n\n${esc}[2m Test Files ${esc}[22m ${esc}[1m${esc}[32m26 passed${esc}[39m${esc}[22m${esc}[90m (26)${esc}[39m\n${esc}[2m      Tests ${esc}[22m ${esc}[1m${esc}[32m170 passed${esc}[39m${esc}[22m${esc}[90m (170)${esc}[39m\n`,
+      );
+      writeFileSync(join(temp, 'live-logs', 'disposable.log'), 'the suite stopped before vitest printed its counts\n');
+      writeFileSync(join(temp, 'live-logs', 'init.log'), '[init] policy read back [], requested []\n');
+      writeFileSync(join(temp, 'live-logs', 'reinit.log'), '[init] FAILED: not a fresh module: it is initialised already\n');
+      const out = join(root, 'summary.md');
+      const run = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', summary.run as string], {
+        cwd: work,
+        env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin', RUNNER_TEMP: temp, GITHUB_STEP_SUMMARY: out, LEG: 'none' },
+        encoding: 'utf8',
+      });
+      expect(run.status, run.stderr).toBe(0);
+      const text = readFileSync(out, 'utf8');
+      expect(text).toMatch(/integration: Test Files +26 passed \(26\) Tests +170 passed \(170\)/);
+      expect(text).toContain('disposable: not run');
+      expect(text).toContain('policy read back [], requested []');
+      expect(text).toContain('not a fresh module');
+      expect(text).toContain('leak check not run');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   // verifies: REQ-BUILD-008

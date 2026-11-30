@@ -41,6 +41,17 @@ cancelled: null
   `rc` and `live.yml` runs on the tag (the first CI live evidence); the
   user approves; Claude verifies the install from the registry. Never
   push, never touch a tag.
+- First tag run of `live.yml` (v1.0.0-rc.1, run 46443152183, 2026-11-30):
+  on both legs every suite passed (integration 26 files / 170 tests,
+  disposable 12 files / 42 passed and 2 skipped, policy read back as
+  requested, re-init refused, leak check clean); only the always() "Job
+  summary" step failed: vitest colours its output on the runner, the count
+  grep matched nothing and `-eo pipefail` ended the step. The local replay
+  did not show it (its logs are not coloured). Fixed in `live.yml` with a
+  regression test that runs the step on coloured logs; the reinit line it
+  greps is now "not a fresh module". The rc.1 package is unaffected
+  (live.yml is not in it). A green run of the fixed workflow:
+  `gh workflow run live.yml --ref development` after the user pushes.
 - Review list for the user (in the step evidence and in chat): every REQ
   created, revised (`needs-reverify`) or superseded under "user decision
   2026-11-29 (standing approval)", with its status — flagging REQ-OPS-016…
