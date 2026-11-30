@@ -47,5 +47,5 @@
     "typescript": "7.0.2",
     "vitest": "5.0.3"
   },
-  "//": "implements: REQ-BUILD-001, REQ-BUILD-002, REQ-BUILD-004, REQ-BUILD-006, REQ-TEST-003 — version 0.2.1 cut at the M2B gate after its release candidate (0.2.0 was tagged but never published); ESM with types, no runtime dependencies or install scripts, Node >= 24; device tests run only through test:integration, test:disposable and test:attended; live:local runs the integration and disposable suites on a fresh local virtual HEM per policy leg (REQ-TEST-007); live:replay replays the CI live job of .github/workflows/live.yml step by step on this machine (REQ-BUILD-008)"
+  "//": "implements: REQ-BUILD-001, REQ-BUILD-002, REQ-BUILD-004, REQ-BUILD-006, REQ-TEST-003 — version 1.0.0-rc.1, the first release candidate of 1.0.0, cut at the M4A gate (STEP-M4A-290); 1.0.0 follows the M4B gate; ESM with types, no runtime dependencies or install scripts, Node >= 24; device tests run only through test:integration, test:disposable and test:attended; live:local runs the integration and disposable suites on a fresh local virtual HEM per policy leg (REQ-TEST-007); live:replay replays the CI live job of .github/workflows/live.yml step by step on this machine (REQ-BUILD-008)"
 }
