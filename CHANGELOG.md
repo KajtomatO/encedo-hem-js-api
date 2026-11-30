@@ -19,8 +19,8 @@ surface is frozen again and only grows within 1.x.
 
 - **Contract baseline:** `HEM_API_VERSION` is `'1.3.1'`; source comments
   cite the 1.3.1 contract (`OAS <line>`). `docs/COVERAGE.md` maps the 94
-  operations of the contract (21 DIAG-only ones out of scope); operations
-  not yet bound are marked with the step that binds them.
+  operations of the contract: 73 to public calls, the 21 DIAG-only ones out
+  of scope.
 - **Breaking:** `DeviceConfig.devid` removed — firmware 1.3.x no longer
   sends it, and 0.2.1 fails with `HemProtocolError` on every 1.3.x device
   because it requires the field. Use `instanceid`.
@@ -508,6 +508,26 @@ surface is frozen again and only grows within 1.x.
   `EHEM_TEST_DISPOSABLE=1` on a loopback module. Differences between the
   virtual HEM and the reference are logged in
   `docs/FW-1.3.1-DIFFERENCES.md`; `tests/README.md` documents the rules.
+- **Documentation for 1.0.0** (no library change): `docs/COVERAGE.md` has
+  no pending row — each of the 73 bound operations names its public calls
+  and each call's milestone as its documentation states it, the calls that
+  cover several operations are listed with all of them (`keys.listAll` now
+  named for its pages, `system.checkin` for the two check-in steps), and
+  the firmware's lack of a private-key export is noted (OAS 437).
+  `docs/MIGRATION-1.0.md` describes 1.0.0 as built, without done or
+  planned markers, and gives the upgrade path from firmware 1.2.2 (wipe
+  over plain HTTP, provision, TLS recovery; 1.2.x-derived keys and
+  agreed-key ciphertexts do not come back). The README states the 1.0.0
+  status, the 1.3.1 meaning of 404, 406, 409 and 503 with every error
+  class, the PPA and EPA builds, the append-only key storage and its
+  reclaim, HSTS and the plain-HTTP wipe after the upgrade, and the local
+  virtual-HEM run. `KNOWN-ISSUES.md` has the firmware 1.3.1 behaviours
+  callers trip over: the ML-DSA lock against the 30 s default timeout,
+  ML-KEM and X-Wing implicit rejection, the append-only store, the 2 s idle
+  close, the login delays. ARCHITECTURE.md marks the 1.2.2 quirks 1.3.1
+  retired as history. Tests check that each operation added for firmware
+  1.3.1 states M4 and each 0.2.1 operation keeps its milestone, and that
+  ARCHITECTURE.md §6 lists every bound operation's scope.
 
 ### Milestone M3, the full specification
 
