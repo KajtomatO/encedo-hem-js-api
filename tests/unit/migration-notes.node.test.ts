@@ -56,6 +56,24 @@ describe('docs/MIGRATION-1.0.md', () => {
   });
 
   // verifies: REQ-API-016
+  it('describes the 1.0.0 build as it is: no done or planned state markers and no workplan steps', () => {
+    expect(notes).not.toMatch(/\*\*(done|planned)\b/i);
+    expect(notes).not.toMatch(/\b(done|planned) \(STEP-/i);
+    expect(notes).not.toMatch(/STEP-M\d/);
+  });
+
+  // verifies: REQ-API-016
+  it('gives the upgrade path from firmware 1.2.2 and what does not come back', () => {
+    const item = notes.slice(notes.indexOf('\n### A device upgraded from 1.2.2'), notes.indexOf('\n## Removed or changed exports'));
+    for (const step of ['system.wipe()', 'auth.provision', 'system.recoverTls()', 'system.importTls()', 'OAS 452-463', 'OAS 330', 'OAS 5155-5162', 'OAS 497-501']) {
+      expect(item, step).toContain(step);
+    }
+    expect(item).toMatch(/plain HTTP/);
+    expect(item).toMatch(/keys derived by `keys\.derive` under 1\.2\.x/);
+    expect(item).toMatch(/ECDH-agreed key mode/);
+  });
+
+  // verifies: REQ-API-016
   it('is linked from the README and the CHANGELOG', () => {
     expect(read('README.md')).toContain('docs/MIGRATION-1.0.md');
     expect(read('CHANGELOG.md')).toContain('docs/MIGRATION-1.0.md');

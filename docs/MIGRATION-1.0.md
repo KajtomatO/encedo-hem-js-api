@@ -20,35 +20,64 @@ surface of 0.2.1. A unit test compares it with the surface of the current
 build and fails for every removed or changed entry that this document does
 not name in backticks (for example `DeviceConfig.devid`). Changed outcomes
 under an unchanged signature are not visible in the surface and are listed
-by hand. While 1.0.0 is in development, each item carries its state:
-**done** (in the code on the `development` branch) or **planned** with the
-step that makes the change.
+by hand. The calls of milestone M3 (provisioning, configuration write,
+pairing, attestation, upgrades, power control, storage) were built after
+0.2.1 and never released; where an item says how they behaved "in the
+unreleased M3 code", it matters only to a caller who used the `development`
+branch.
 
 ## Firmware and device
 
 ### Firmware 1.3.x only; `HEM_API_VERSION` is `'1.3.1'`
 
-**Done.** `HEM_API_VERSION` changes from `'1.2.2'` to `'1.3.1'`
+`HEM_API_VERSION` changes from `'1.2.2'` to `'1.3.1'`
 (`info.version`, OAS 11). The library is written against firmware 1.3.1 and
 is not tested against 1.2.2 any more.
 
 *What to change:* keep 0.2.1 for devices that stay on firmware 1.2.2. A
 compatibility check that compares `HEM_API_VERSION` with `system.version()`
-works unchanged; the new `system.checkFirmwareSupport()` (STEP-M4A-080)
-does it for you: it raises `HemUnsupportedError` for a firmware older than
-1.3.0. Call it once before a session's real work: on firmware 1.2.2 the
+works unchanged; the new `system.checkFirmwareSupport()` does it for you:
+it raises `HemUnsupportedError` for a firmware older than 1.3.0. Call it once before a session's real work: on firmware 1.2.2 the
 1.0.0 `system.status()` and `system.config()` fail with `HemProtocolError`
 (items below).
 
 ### A device upgraded from 1.2.2 must be wiped and initialised again
 
-**Done** (device behaviour, nothing in the library changes). Firmware 1.3.1
-cannot read a key storage written by an earlier firmware: after the upgrade
-the stored keys, the TLS key and certificate included, are unreadable, so
-HTTPS does not start (OAS 452-463). There is no migration. Wipe the device
-over plain HTTP (`auth/token` and `POST /api/system/config` work without
-TLS; `system.wipe()` on an `http:` client) and initialise it again
-(`auth.provision`), then restore TLS.
+A device behaviour; nothing in the library changes. Firmware 1.3.1 cannot
+read a key storage written by an earlier firmware: after the upgrade the
+stored keys, the TLS key and certificate included, are unreadable, so HTTPS
+does not start (OAS 452-463). There is no migration. The upgrade path:
+
+1. Before the upgrade, on firmware 1.2.2 with 0.2.1: decrypt or unwrap
+   whatever you still need in the clear. Nothing made with a device key
+   comes back.
+2. Upgrade the firmware to 1.3.x.
+3. Wipe the device over plain HTTP: `auth/token` and
+   `POST /api/system/config` work without TLS (OAS 452-463), so
+   `system.wipe()` on a client with an `http:` URL does it; since 1.3.1 the
+   wipe also works in a self-test failure state (OAS 452-463). If the 1.2.2
+   device had HSTS on (factory default off, OAS 330), a browser that saw the header
+   for that host name turns `http://` requests to it into `https://` until
+   the header's `max-age` runs out, so run the wipe from Node.js (which
+   keeps no HSTS state) or address the device by its IP address.
+4. Initialise it again: `system.checkin()` (provisioning needs a set clock,
+   OAS 863), then `auth.provision` with the user and master passphrases and
+   the device policy, which is set once (OAS 437).
+5. Restore TLS: on a PPA `system.recoverTls()` fetches a bundle from the
+   Encedo provisioning cloud and installs it, or `system.importTls()`
+   writes your own; a reboot brings HTTPS back. An EPA that is not
+   initialised gets its TLS key through `system.bootstrapEpa()`.
+6. Create, import or derive the keys again; new keys get new key ids.
+
+What does not come back, even with the same inputs:
+
+- keys derived by `keys.derive` under 1.2.x: 1.3.x derives with
+  HKDF-SHA512 and another input length, so the same parent and peer give
+  another key (OAS 5155-5162; item "Key derive" below);
+- ciphertexts and wrapped keys made in the ECDH-agreed key mode of encrypt
+  and wrap under 1.2.2 or 1.3.0: the derivation changed (OAS 497-501;
+  item "Agreed-key derivation input" below);
+- ECB ciphertexts: ECB is gone (OAS 11708-11709).
 
 *What to change:* plan the upgrade as a re-initialisation; keys derived or
 data encrypted under 1.2.2 are not recoverable through the device.
@@ -57,15 +86,14 @@ data encrypted under 1.2.2 are not recoverable through the device.
 
 ### `DeviceConfig.devid` removed
 
-**Done.** Firmware 1.3.x no longer sends `devid` in `GET /api/system/config`
+Firmware 1.3.x no longer sends `devid` in `GET /api/system/config`
 (OAS 437, 2062-2063; the required list is OAS 10325). 0.2.1 requires the
 field and therefore fails with `HemProtocolError` on every 1.3.x device. In
 1.0.0 `system.config()` no longer reads it and `DeviceConfig` has no
 `devid` member.
 
 In its place 1.0.0 reads the device policy, required since firmware 1.3.0
-(OAS 10325, 10373-10377), as `DeviceConfig.policy` (**done,
-STEP-M4A-080**): a reply without `policy` — every firmware 1.2.2 reply —
+(OAS 10325, 10373-10377), as `DeviceConfig.policy`: a reply without `policy` — every firmware 1.2.2 reply —
 raises `HemProtocolError`.
 
 *What to change:* identify the device by `DeviceConfig.instanceid` (present
@@ -73,7 +101,7 @@ on an initialised device), or by the identity keys `eid` / `eidSign`.
 
 ### `CheckinResult.status` is typed `CheckinStatus`
 
-**Done (STEP-M4A-080).** `CheckinResult.status` changes from `string` to
+`CheckinResult.status` changes from `string` to
 `CheckinStatus | (string & {})`: the seven values of the reference
 (`CHECKIN_STATUSES`: `OK`, `L`, `W`, `R`, `B`, `U`, `???`, OAS 10295-10303)
 plus any other string, so the value is what the device sent, as before.
@@ -83,7 +111,7 @@ values offered by the editor.
 
 ### ECB cipher algorithms removed
 
-**Done (STEP-M4A-150).** Firmware 1.3.1 is built without ECB
+Firmware 1.3.1 is built without ECB
 (`AES*-ECB` → 400, OAS 11708-11709) and adds ChaCha20-Poly1305 (OAS 439-441,
 11694-11709). `CIPHER_ALGORITHMS` (and so `CipherAlgorithm`) is now the seven
 algorithms of the contract, in its order: `AES128-CBC`, `AES192-CBC`,
@@ -104,7 +132,7 @@ decrypt it on firmware 1.2.2 before the upgrade.
 
 ### Encrypt and decrypt: 12-byte GCM IV, AAD up to 256 bytes, ciphertexts up to 2064 bytes
 
-**Done (STEP-M4A-150).** Firmware 1.3.1 returns a 12-byte GCM IV
+Firmware 1.3.1 returns a 12-byte GCM IV
 (SP 800-38D) instead of 16 bytes, and decrypt takes 12, or 16 for a
 ciphertext made by firmware before 1.3.x (OAS 5993-5999, 12073-12078,
 12108-12115). 0.2.1 refused the 12-byte IV and so could not decrypt what
@@ -138,7 +166,7 @@ you caught `HemOperationFailedError` for a key of the wrong size.
 
 ### Wrap and unwrap: the KEK size of `alg`, unwrap input 24 to 2064 bytes
 
-**Done (STEP-M4A-150).** With a stored key, the key must have the KEK size
+With a stored key, the key must have the KEK size
 of `alg`, which defaults to `AES256`: an `AES128` or `AES192` key needs `alg`
 sent, otherwise 400, `HemBadRequestError` (OAS 497-499, 6306-6309,
 11718-11722); 1.2.2 used the first bytes of a larger key. `crypto.unwrap`
@@ -151,7 +179,7 @@ stored KEK, for wrap and unwrap alike.
 
 ### Agreed-key derivation input: `hkdfCtx` and `hkdfSalt` instead of `ctx`
 
-**Done (STEP-M4A-150).** In the ECDH-agreed key mode of encrypt, decrypt,
+In the ECDH-agreed key mode of encrypt, decrypt,
 wrap and unwrap, firmware 1.3.1 derives the working key with HKDF-SHA512:
 the ECDH secret as input key material, `hkdf_salt` as salt (none when
 absent), and as info `encedo-encrypt:v1:<alg in lower case>:` or
@@ -189,7 +217,7 @@ the upgrade, if it must survive.
 
 ### Scopes follow the 1.3.1 grammar and may be sets
 
-**Done (STEP-M4A-070).** Firmware 1.3.1 validates every requested scope
+Firmware 1.3.1 validates every requested scope
 and refuses anything outside a fixed grammar with 400 — after consuming the
 login nonce and counting a failed login device-wide (OAS 263-288, 734-739,
 812-817, 9199-9226) — and matches the required scope exactly (no prefix
@@ -224,7 +252,7 @@ space-separated list — pass an array instead). Code that reads
 
 ### Key vocabulary: `KEY_TYPES`, `KEY_MODES` and `KEY_FLAGS` grow; `ImportKeyParams.mode` is `ImportKeyMode`
 
-**Done (STEP-M4A-100).** The readonly tuples follow firmware 1.3.1:
+The readonly tuples follow firmware 1.3.1:
 
 - `KEY_TYPES` (and so `KeyType`) gains `SHA1`, the 20-byte HOTP / TOTP
   seed that only the OTP operation uses (OAS 4757-4759, 11417-11420): 24
@@ -250,7 +278,7 @@ compiler checks for exhaustiveness needs the new cases; code that expected
 
 ### Key derive: the peer is optional, `hkdfSalt`, `SHA1` and `SECP*` targets, a reproducible KDF
 
-**Done (STEP-M4A-120).** Firmware 1.3.1 redesigned `POST /api/keymgmt/derive`
+Firmware 1.3.1 redesigned `POST /api/keymgmt/derive`
 (OAS 5132-5290, 11576-11640):
 
 - `DeriveKeyParams.peer` is optional (`peer?: KeyPeer | undefined`). With a
@@ -294,7 +322,7 @@ derived again; re-derive and re-distribute them after the upgrade.
 
 ### `KeysApi.listAll` takes `ListAllKeysOptions`
 
-**Done (STEP-M4A-130).** Firmware 1.3.1 lists keys with their public keys
+Firmware 1.3.1 lists keys with their public keys
 (`GET /api/keymgmt/list/{offset}/{limit}/pubkey`, policy `pubkey_in_list`,
 OAS 4331-4351). `keys.listAll(options?)` now takes `ListAllKeysOptions`,
 which is `CallOptions` plus `withPubkey`; `keys.list` takes the same
@@ -314,7 +342,7 @@ the key id string.
 
 ### `CryptoApi.mlkemDecaps` returns `MlkemDecapsulation`
 
-**Done (STEP-M4A-180).** Firmware 1.2.2 put an unrelated string (the token
+Firmware 1.2.2 put an unrelated string (the token
 scope) into the `alg` field of the decapsulation reply, so 0.2.1 returned
 only the secret, as a bare `Uint8Array`. Firmware 1.3.1 requires `alg` and
 sets it to the key's parameter set (OAS 12486-12491). In 1.0.0
@@ -331,7 +359,7 @@ result itself (`const { sharedSecret } = await hem.crypto.mlkemDecaps(…)`).
 
 ### `StorageApi.unlock` takes `UnlockOptions`
 
-**Done (STEP-M4A-210).** Firmware 1.3.1 serves the plain
+Firmware 1.3.1 serves the plain
 `GET /api/storage/unlock` next to `/unlock/ro` and `/unlock/rw`; on it the
 device takes the mode from the token scope (OAS 7866-7873).
 `storage.unlock(slot, access, options?)` now takes `UnlockOptions`, which is
@@ -348,7 +376,7 @@ option the suffixed paths of 0.2.1 are sent.
 
 ### Key search: a 404 is an error, no match is the device's empty page
 
-**Done (STEP-M4A-100).** Firmware 1.3.1 answers a search that matches
+Firmware 1.3.1 answers a search that matches
 nothing with 200 and an empty page; a 404 means only a route mismatch
 (OAS 4529-4530). 0.2.1 turned a 404 of `keys.search` into an empty page
 (for older firmware); 1.0.0 raises `HemNotFoundError` for it, also from
@@ -362,7 +390,7 @@ records in the storage, not the number of matches (OAS 4450-4451).
 
 ### Key listing: the `invalid` counter, offsets capped, the walk advances by `listed`
 
-**Done (STEP-M4A-100).** The 1.3.1 envelope carries `invalid`, the records
+The 1.3.1 envelope carries `invalid`, the records
 that fail their flash CRC (OAS 11347-11354), read as `KeyPage.invalid` (0
 when absent). In a listing such a record takes a page slot: `listed` is the
 number of slots used (entries plus `invalid`), so `KeyPage.listed` can be
@@ -382,7 +410,7 @@ of paired apps (OAS 4127-4132).
 
 ### `keys.get` returns the stored record
 
-**Done (STEP-M4A-100).** Firmware 1.3.1 returns the label, description and
+Firmware 1.3.1 returns the label, description and
 creation time from `GET /api/keymgmt/get/{kid}` (OAS 4546-4566), and the
 type in the flag form of the listing (`ATT,PKEY,ECDH,SECP256R1`, not the
 bare name). `KeyDetails` gains `label` and `created`; `KeyDetails.der` is
@@ -397,7 +425,7 @@ a bare name compares `type.algorithm` instead.
 
 ### Key import: exact key length, a duplicate is 409, a refused key is 400
 
-**Done (STEP-M4A-100).** Firmware 1.3.1 takes a public key only of the exact
+Firmware 1.3.1 takes a public key only of the exact
 length of its type (OAS 5021-5031), checks the point and answers a wrong
 length, an uncompressed or invalid point and a weak X25519 key with 400
 (OAS 5088-5099); importing a key that is already stored is 409
@@ -416,7 +444,7 @@ compressed points of the exact size.
 
 ### Reserved description prefix `EXTAID`
 
-**Done (STEP-M4A-100).** Firmware 1.3.1 reserves descriptions starting with
+Firmware 1.3.1 reserves descriptions starting with
 the six bytes `EXTAID` for paired authenticator apps and refuses them with
 400 in create, import, derive and update (OAS 478-483, 4767-4768, 4915,
 5038-5040, 5170-5172). 1.0.0 refuses such a `descr` of `keys.create`,
@@ -429,7 +457,7 @@ description and may start with `EXTAID`.
 
 ### `system.status()` requires `cc_mode`; `system.health()` checks the key storage
 
-**Done (STEP-M4A-080).** Firmware 1.3.x always sends `cc_mode` in
+Firmware 1.3.x always sends `cc_mode` in
 `GET /api/system/status` (required, OAS 10011, 10104-10108); 1.0.0 reads it
 as `SystemStatus.ccMode` and raises `HemProtocolError` naming it when it is
 missing, as for the other required fields — so `system.status()` fails on a
@@ -455,7 +483,7 @@ keys reads `keyChainBroken`.
 
 ### A check-in that reports the lock action `L` drops the cached tokens
 
-**Done (STEP-M4A-080).** On firmware 1.3.1 the check-in lock action
+On firmware 1.3.1 the check-in lock action
 generates a new session key, so every token the device issued is dead
 (OAS 216-221, 1914-1922). When `system.postCheckin` or `system.checkin`
 returns `status: 'L'`, 1.0.0 drops every cached token before returning —
@@ -469,7 +497,7 @@ the user account until power-up).
 
 ### Token lifetime at most 12 hours; a token without `exp` is kept 5 minutes
 
-**Done (STEP-M4A-070).** Firmware 1.3.1 issues a token for at most 12 hours
+Firmware 1.3.1 issues a token for at most 12 hours
 and would cut a longer request silently (OAS 231, 484-489, 9474-9482);
 0.2.1 accepted any `tokenLifetimeSeconds` (firmware 1.2.2 issued up to 7
 days). `new HemClient({ tokenLifetimeSeconds })` now raises
@@ -483,7 +511,7 @@ mobile approval) was kept until the device refused it; it is now kept for
 
 ### Mobile approval: `ctx` is bound into the request; redeem errors with the 1.3.1 causes
 
-**Done (STEP-M4A-200).** Firmware 1.3.x binds an approval request's `ctx`
+Firmware 1.3.x binds an approval request's `ctx`
 into its nonce: the app's reply must carry exactly the same `ctx`, and a
 reply with another `ctx`, none, or one the request did not have is refused
 by `ext/token` with 401 — the reply's nonce is then not consumed, so the
@@ -510,7 +538,7 @@ mobile-mode client.
 
 ### Tokens are cached per scope set; any-token operations reuse a cached token
 
-**Done (STEP-M4A-070).** The session caches one token per scope set and
+The session caches one token per scope set and
 serves a call from any unexpired token whose set contains the value it
 needs; a 401 drops that token and obtains its whole set again in one login;
 a deleted key's value drops every token whose set contains it. Operations
@@ -523,7 +551,7 @@ is unchanged.
 
 ### Clock recovery ignores an uptime challenge
 
-**Done (STEP-M4A-070).** With the `trusted_ts` policy off and the device
+With the `trusted_ts` policy off and the device
 clock not set, firmware 1.3.1 sends a challenge `exp` of uptime + 60
 (OAS 9387-9389). A 401 on the proof after such a challenge is now always a
 wrong passphrase: no recovery check-in runs, whatever the local time
@@ -534,7 +562,7 @@ it as drift and run a check-in.
 
 ### `HemErrorCode` has two new members
 
-**Done (STEP-M4A-020).** The union `HemErrorCode` gains `'NOT_FOUND'` (the
+The union `HemErrorCode` gains `'NOT_FOUND'` (the
 new `HemNotFoundError`) and `'REMOTE_LOCK'` (the new `HemRemoteLockError`),
 the two items below. Both classes are exported from the package root.
 
@@ -544,7 +572,7 @@ exhaustiveness needs the two cases; an unchecked `switch` falls into its
 
 ### A missing key or KID is `HemNotFoundError` (404)
 
-**Done (STEP-M4A-020).** Firmware 1.3.1 answers "object not found" with
+Firmware 1.3.1 answers "object not found" with
 404 (OAS 346, 434); 1.2.2 answered 406. 1.0.0 maps 404 to the new
 `HemNotFoundError` (code `NOT_FOUND`), which extends `HemDeviceError`. Under
 0.2.1 a missing key was `HemOperationFailedError` (code `OPERATION_FAILED`)
@@ -561,7 +589,7 @@ HemDeviceError` for a 404 does not.
 
 ### A remotely locked device is `HemRemoteLockError` (503)
 
-**Done (STEP-M4A-020).** A soft-bricked device (FLS 0x80, check-in action
+A soft-bricked device (FLS 0x80, check-in action
 `B`) answers every call except check-in with 503 (OAS 357). 1.0.0 maps it to
 the new `HemRemoteLockError` (code `REMOTE_LOCK`), which extends
 `HemDeviceStateError`; under 0.2.1 a 503 was `HemDeviceError` with code
@@ -573,10 +601,7 @@ the new `HemRemoteLockError` (code `REMOTE_LOCK`), which extends
 
 ### "Already exists" and the open log file are `HemDeviceStateError` (409)
 
-**Done (STEP-M4A-020)** for the status mapping; the binding documentation of
-`keys.import` is done (STEP-M4A-100), that of `keys.derive` too
-(STEP-M4A-120). Firmware 1.3.1
-narrows 406 to "operation failed" (OAS 348) and reports every state conflict
+Firmware 1.3.1 narrows 406 to "operation failed" (OAS 348) and reports every state conflict
 with 409 (OAS 349, 434-435): importing or deriving a key that already
 exists, and downloading the audit-log file of the current session
 (OAS 8329), were 406 on 1.2.2 and are 409 now. 0.2.1 raised
@@ -589,7 +614,7 @@ file.
 
 ### Verify calls: a failed check is the device's `verified: false`
 
-**Done (STEP-M4A-030).** Firmware 1.3.1 answers a failed HMAC, ExDSA or
+Firmware 1.3.1 answers a failed HMAC, ExDSA or
 ML-DSA verification with 200 and `"verified": false` (OAS 339). In 1.0.0
 `CryptoApi.hmacVerify`, `CryptoApi.verify` and `CryptoApi.mldsaVerify`
 return `true` only for a 200 reply whose `verified` is the JSON boolean
@@ -618,7 +643,7 @@ each call's TSDoc).
 
 ### ML-KEM and ML-DSA: the 1.3.1 key rules and checked replies
 
-**Done (STEP-M4A-180).** On firmware 1.3.1:
+On firmware 1.3.1:
 
 - ML-KEM encapsulation accepts any ML-KEM key with a public part, imported
   public keys and keys of mode `HPKE` included (OAS 7021-7025); a key of
@@ -651,7 +676,7 @@ caught `HemOperationFailedError` for a wrong or missing key; pass a
 
 ### ECDSA signatures are raw `r || s`, not DER
 
-**Done (STEP-M4A-140).** Firmware 1.3.1 produces and expects ECDSA
+Firmware 1.3.1 produces and expects ECDSA
 signatures as raw `r || s` (IEEE P1363, OAS 436, 11943-11953), each half
 zero-padded to the curve size. `crypto.sign` with an ECDSA algorithm
 returns `r || s` — 64 bytes for P-256 and secp256k1, 96 for P-384, 132 for
@@ -670,7 +695,7 @@ must be converted to `r || s` before `crypto.verify` checks them.
 
 ### ExDSA sign and verify: `SIGNATURE_ALGORITHMS` gains `ECDSA`, `det`, and the 1.3.1 rules
 
-**Done (STEP-M4A-140).** Firmware 1.3.1 adds the prehashed `ECDSA`
+Firmware 1.3.1 adds the prehashed `ECDSA`
 algorithm and deterministic ECDSA (OAS 439, 11902-11941):
 
 - `SIGNATURE_ALGORITHMS` (and so `SignatureAlgorithm`) gains `ECDSA`, in
@@ -702,7 +727,7 @@ that cannot sign. To sign a digest you made yourself, use `alg: 'ECDSA'`.
 
 ### Agreed-key modes: a raw peer key is at most 70 bytes
 
-**Done (STEP-M4A-140).** The `pubkey` of the agreed-key modes is at most
+The `pubkey` of the agreed-key modes is at most
 70 bytes on the wire; a longer one is 400 before the operation
 (OAS 11650-11660). `crypto.hmac`, `crypto.hmacVerify`, `crypto.encrypt`,
 `crypto.decrypt`, `crypto.wrap` and `crypto.unwrap` refuse a `peer.pubkey`
@@ -714,7 +739,7 @@ a compressed P-521 point, is 67 bytes).
 
 ### ECDH: the raw secret needs the policy or an `ECDH_RAW` key, and comes at full length
 
-**Done (STEP-M4A-160).** Firmware 1.3.1 changes `POST /api/crypto/ecdh`
+Firmware 1.3.1 changes `POST /api/crypto/ecdh`
 under the unchanged signature of `crypto.ecdh`:
 
 - Without `alg` the device returns the raw secret only when it was
@@ -753,7 +778,7 @@ length. Catch `HemBadRequestError` and `HemNotFoundError` where you caught
 
 ### HMAC with a stored key: a missing key stays 406
 
-**Done (STEP-M4A-140; no change in the library).** Unlike the other crypto
+No change in the library. Unlike the other crypto
 routes, `POST /api/crypto/hmac/hash` still answers every failure of the
 operation with 406 — an unknown key and a key repository that is not
 ready included (OAS 5348-5351) — so `crypto.hmac` keeps raising
@@ -765,7 +790,7 @@ check on `crypto.hmac` to `HemNotFoundError`.
 
 ### Key update works field by field
 
-**Done (STEP-M4A-110).** On firmware 1.3.1 `POST /api/keymgmt/update`
+On firmware 1.3.1 `POST /api/keymgmt/update`
 changes only the fields it is given: an absent label or description is
 kept, an empty description removes it, and a request with neither field is
 refused (OAS 478-483, 4889-4894). Under 0.2.1 on firmware 1.2.2 the device
@@ -803,7 +828,7 @@ expected a label-only call to clear the description must pass
 
 ### Label and description limits: 64 characters and 128 bytes
 
-**Done (STEP-M4A-040).** Firmware 1.3.1 accepts labels of 1 to 64
+Firmware 1.3.1 accepts labels of 1 to 64
 printable ASCII characters and descriptions of up to 128 bytes
 (OAS 11397-11415); 0.2.1 checked 32 characters and 64 bytes. The limits
 apply to `keys.create`, `keys.import`, `keys.derive`, `keys.update` and the
@@ -815,9 +840,7 @@ labels or 65..128-byte descriptions sees them sent instead.
 
 ### An empty optional binary parameter is refused
 
-**Done (STEP-M4A-040)** for the operations bound today; the operations that
-STEP-M4A-150 to STEP-M4A-190 add or change follow the same rule. Firmware
-1.3.1 answers a present but empty optional binary field with 400, and
+Firmware 1.3.1 answers a present but empty optional binary field with 400, and
 leaving the field out is how to say "none" (OAS 5343-5346, 11662-11679,
 11928-11935, 12045-12051, 12726-12732). 1.0.0 raises `HemValidationError`
 naming the parameter, before any request, for an empty `Uint8Array` given
@@ -831,7 +854,7 @@ as:
 - `aad` of `crypto.encrypt` and `crypto.decrypt`;
 - `hkdfCtx` and `hkdfSalt` of the agreed-key mode of `crypto.encrypt`,
   `crypto.decrypt`, `crypto.wrap` and `crypto.unwrap` (the 0.2.1 `ctx`,
-  renamed in STEP-M4A-150, see above).
+  renamed, see above).
 
 `keys.update` is the exception: an empty `descr` there removes the
 description (OAS 478-480).
@@ -840,7 +863,7 @@ description (OAS 478-480).
 
 ### `auth.requestApproval`: strict `epk`; `ctx` and `note` counted in UTF-8 bytes
 
-**Done (STEP-M4A-040).** The approval relay's key is forwarded to the
+The approval relay's key is forwarded to the
 device as given, and firmware 1.3.1 accepts only strict base64 (standard
 alphabet, padded, canonical, no whitespace; OAS 362-366, 9848-9852). 1.0.0
 refuses an `epk` in any other form — URL-safe alphabet, missing padding,
@@ -859,7 +882,7 @@ notes to the byte limit.
 
 ### Request bodies: at most 128 structural JSON tokens and 8 levels
 
-**Done (STEP-M4A-040).** Besides the 7300-byte limit, firmware 1.3.1 refuses
+Besides the 7300-byte limit, firmware 1.3.1 refuses
 a JSON body with more than 128 structural tokens (`{` `[` `,` `:` outside
 strings) or nested deeper than 8 levels with 400 (OAS 105-106). Every call
 checks its body before sending and raises `HemValidationError` (parameter
@@ -869,7 +892,7 @@ checks its body before sending and raises `HemValidationError` (parameter
 
 ### Audit log: the labelled key proof, the 1.3.1 listing, a cut download
 
-**Done (STEP-M4A-210).** Firmware 1.3.1 changes the audit log in three
+Firmware 1.3.1 changes the audit log in three
 places a 0.2.1 caller sees:
 
 - **The key proof.** `nonceSigned` of `logger.key()` is the Ed25519
@@ -914,7 +937,7 @@ status whose body was cut off now carries that `status`, as with `fetch`.
 
 ### Storage: a refused slot or mode is `HemForbiddenError` (403)
 
-**Done (STEP-M4A-210).** Firmware 1.3.1 answers a disk digit that is not a
+Firmware 1.3.1 answers a disk digit that is not a
 disk of the build, a read-write unlock without a `:rw` scope, and a master
 token with 403 (OAS 7849-7856, 7905-7909, 7941-7945, 7974); firmware 1.2.2
 answered 406, which 0.2.1 documented as `HemOperationFailedError`. 1.0.0
@@ -937,7 +960,7 @@ The calls below were never in a 0.x release (they were added on the
 
 ### Firmware upload: `MAX_FIRMWARE_BYTES` is 3 145 727
 
-**Done.** The device refuses a firmware image of 3 MiB (3 145 728 bytes) or
+The device refuses a firmware image of 3 MiB (3 145 728 bytes) or
 more with 413 (OAS 108). `MAX_FIRMWARE_BYTES` is 3 145 727 (was 3 145 728),
 and `system.uploadFirmware` refuses an image of exactly 3 MiB with
 `HemValidationError` before sending.
@@ -946,12 +969,12 @@ and `system.uploadFirmware` refuses an image of exactly 3 MiB with
 
 ### Uploads on an EPA build: `HemUnsupportedError` for the device's 400
 
-**Done (STEP-M4A-020).** An EPA build (no mass storage) answers every upload
+An EPA build (no mass storage) answers every upload
 with 400 after its generic name and size checks (OAS 107, 3485). Because
 `system.uploadFirmware` and `system.uploadDashboard` check the name and size
 before sending, a 400 then most likely means an EPA: both calls raise
 `HemUnsupportedError` (status 400) whose message names both readings, with
-the `HemBadRequestError` as its `cause`. On the development branch the
+the `HemBadRequestError` as its `cause`. In the unreleased M3 code the
 400 was `HemBadRequestError`.
 
 *What to change:* treat `HemUnsupportedError` from an upload as "this device
@@ -959,7 +982,7 @@ cannot be upgraded this way"; inspect `cause` if you need the raw 400.
 
 ### Upgrade family, reboot and shutdown: 1.3.1 statuses and a size-derived upload time limit
 
-**Done (STEP-M4A-250).** Changed outcomes of the M3 calls under unchanged
+Changed outcomes of the M3 calls under unchanged
 signatures (OAS 3082-3668, 3858-3945):
 
 - `system.installFirmware`: a missing or failed check is 409,
@@ -1002,17 +1025,17 @@ until it returns) before uploading a new archive.
 
 ### `system.updateConfig`: limits of `user`, `email` and `origin`
 
-**Done (STEP-M4A-040).** Firmware 1.3.1 accepts `user` and `email` of 1 to
+Firmware 1.3.1 accepts `user` and `email` of 1 to
 63 and `origin` of 1 to 127 printable ASCII characters, and does not apply a
 field that breaks its rule (OAS 10561-10577). `system.updateConfig` checks
 these limits before sending and raises `HemValidationError` naming the
-setting; on the development branch `user` was limited to 32 characters and
+setting; in the unreleased M3 code `user` was limited to 32 characters and
 `email` and `origin` were only checked to be strings.
 
 `ConfigUpdate.storageMode` is typed `StorageMode` (one of `STORAGE_MODES`,
 80, 81, 83, 160, 161, 163) and refused otherwise; `ctx` is checked as a
 whole number from 0 to 2 147 483 647 and `storageDisk0Size` as at least 1
-(OAS 10589-10594, 10643-10657) — **done (STEP-M4A-080)**; the device does
+(OAS 10589-10594, 10643-10657); the device does
 not apply a field that breaks its rule and does not say so (OAS 2243-2245).
 The `ctx` limit is lower than the uint32 the device stores and reads back:
 its JSON parser clamps a written value beyond the int32 range to
@@ -1025,7 +1048,7 @@ is now sent. Pass a storage mode from `STORAGE_MODES`.
 
 ### `auth.changePassphrase`: the current-key proof, the master recovery form, 400 for a refused proof
 
-**Done (STEP-M4A-090).** Firmware 1.3.1 changes the user-key change of
+Firmware 1.3.1 changes the user-key change of
 `POST /api/system/config` (OAS 490-496, 2247-2255, 10605-10639):
 
 - With a user token (`sub` `U`) the proof `userkey_hmac` is keyed with
@@ -1037,7 +1060,7 @@ is now sent. Pass a storage mode from `STORAGE_MODES`.
 - With a master token (`sub` `M`, a client constructed with the master
   passphrase) the 32-byte form stays: it sets a new user passphrase without
   the old one (recovery). Such a client keeps its master credential and its
-  tokens; on the development branch the call replaced the client's
+  tokens; in the unreleased M3 code the call replaced the client's
   credential with the new user key whatever the role.
 - A proof that does not check out (wrong current passphrase, expired or used
   nonce) is 400 `{"updated":false}`, `HemBadRequestError`, with the key
@@ -1061,7 +1084,7 @@ the master passphrase and call `auth.changePassphrase` on it.
 
 ### `system.selftest()`: the 1.3.1 reply fields are required
 
-**Done (STEP-M4A-080).** Firmware 1.3.1 always sends `last_selftest_ts`,
+Firmware 1.3.1 always sends `last_selftest_ts`,
 `last_fls_state`, `last_entropytest_ts`, `last_kat_ts`, `cc_mode` and
 `fls_raw` (OAS 10194). `SelftestResult.lastSelftestTs`, `lastFlsState`,
 `lastEntropytestTs` and `lastKatTs` are no longer optional, the new
@@ -1074,14 +1097,14 @@ the scope the library already used.
 
 ### `system.importTls`: the bundle `key` is checked segment by segment
 
-**Done (STEP-M4A-040).** The `key` of a `TlsBundle` is forwarded to the
+The `key` of a `TlsBundle` is forwarded to the
 device as given, and firmware 1.3.1 accepts it only as the strict canonical
 base64 of the 16-byte IV, `.`, and the strict canonical base64 of the
 64-byte ciphertext, 113 characters in all (OAS 362-366, 10440-10447).
 `system.importTls` now decodes both segments with the strict decoder and
 raises `HemValidationError` (parameter `key`) for any other form — `=`
 inside a segment, non-zero unused bits, the URL-safe alphabet, a wrong
-segment length — before sending; on the development branch any
+segment length — before sending; in the unreleased M3 code any
 113-character string of base64 characters around one `.` was sent.
 
 *What to change:* nothing for a bundle produced by the Encedo tooling; build
@@ -1089,12 +1112,12 @@ a custom `key` from the IV and ciphertext bytes with standard padded base64.
 
 ### Provisioning: "already initialised" is 409, `genuine` and the token optional, new limits
 
-**Done (STEP-M4A-050).** `auth.initChallenge` and `auth.provision` follow
+`auth.initChallenge` and `auth.provision` follow
 the 1.3.1 contract (OAS 852-1056, 9408-9433, 9565-9704):
 
 - A device that is already initialised, busy (software install, post-init
   disk format) or in a self-test failure state answers 409, and both calls
-  raise `HemDeviceStateError` saying so; on the development branch
+  raise `HemDeviceStateError` saying so; in the unreleased M3 code
   "already initialised" was a 406, `HemOperationFailedError`. A 406 of
   `auth.provision` now means that writing the configuration failed and the
   device is still uninitialised: the call can be made again (it fetches a
@@ -1128,7 +1151,7 @@ the 1.3.1 contract (OAS 852-1056, 9408-9433, 9565-9704):
 
 ### Pairing: "already paired" is 409, no limit of 8, a 400 or 500 may leave the app paired
 
-**Done (STEP-M4A-200).** `auth.pairingReply` (and so `auth.waitForPairing`
+`auth.pairingReply` (and so `auth.waitForPairing`
 and `auth.pair`) follow the 1.3.1 meanings of `ext/validate`
 (OAS 1147-1165, 1190-1229): an app that is already paired is 409
 (`HemDeviceStateError`, shared with key storage full or not ready and the
@@ -1149,11 +1172,10 @@ pairing id and delete it to undo the pairing.
 
 ### CSR fields as bytes
 
-**Done (STEP-M4A-050 for provisioning, STEP-M4A-220 for the rest).** The
-CSRs that firmware 1.3.1 returns (provisioning with `gen_csr`, the CSR
+The CSRs that firmware 1.3.1 returns (provisioning with `gen_csr`, the CSR
 generation of the configuration write, attestation) are base64 DER PKCS#10
 v1, not PEM (OAS 444, 9697, 10696, 10723); 1.0.0 returns them as bytes
-(REQ-API-004) instead of the base64 or PEM text of the development branch:
+(REQ-API-004) instead of the base64 or PEM text of the unreleased M3 code:
 `ProvisionResult.csr`, `CsrResult.csr` and `AttestationMaterial.csr` are
 `Uint8Array`. A `csr` that is not base64 raises `HemProtocolError`.
 `system.generateCsr` raises `HemProtocolError` whose message names the cause
@@ -1166,7 +1188,7 @@ REQUEST-----` lines).
 
 ### `system.attestation`: every build, any valid token, a checked `genuine`
 
-**Done (STEP-M4A-220).** Firmware 1.3.1 serves attestation on every build,
+Firmware 1.3.1 serves attestation on every build,
 EPA included (OAS 398-400, 2571-2597), so `system.attestation` is no longer
 a mass-storage-only call: a 404 now means a malformed path and raises
 `HemNotFoundError`, not `HemUnsupportedError`. On an initialised device it
@@ -1185,7 +1207,7 @@ takes it as is); read `csr` as bytes.
 
 ### `SystemApi.attestation` takes `AttestationOptions` (a caller nonce)
 
-**Done (STEP-M4A-230).** Firmware 1.3.1 can bind the attestation token to
+Firmware 1.3.1 can bind the attestation token to
 the caller's challenge, `GET /api/system/config/attestation/<nonce>`
 (OAS 2891-2967, 8993-9006). `system.attestation` takes `AttestationOptions`
 — `CallOptions` plus an optional `nonce` of 32 to 64 bytes — instead of
@@ -1202,7 +1224,7 @@ replayed, and keep the nonce-less call for the provisioning write.
 
 ### `system.writeAttestationCertificate`: 409 for an initialised device, limits checked
 
-**Done (STEP-M4A-220).** Firmware 1.3.1 answers the provisioning write of an
+Firmware 1.3.1 answers the provisioning write of an
 initialised device, a busy one and one in a self-test failure state with
 409 (`HemDeviceStateError`; firmware 1.2.2 answered 403,
 `HemForbiddenError`); 406 means a certificate is already stored, its key is
@@ -1217,7 +1239,7 @@ and a `crt` over `MAX_ATTESTATION_CERTIFICATE_BYTES` (628) bytes with
 
 ### `system.wipe`: a refusal is 400, the factory form is `{ mode: 'factory' }`
 
-**Done (STEP-M4A-220).** Firmware 1.3.1 refuses a wipe with 400
+Firmware 1.3.1 refuses a wipe with 400
 (`HemBadRequestError`), not 406 (`HemOperationFailedError`), and adds a
 second form, `wipeout: "factory"`, which on a PPA also formats the internal
 disk (OAS 2318-2328, 10547-10558). `system.wipe` takes `WipeOptions`
@@ -1234,16 +1256,16 @@ restore the web UI and TLS material afterwards.
 
 ### `system.recoverTls`: a version read first, an EPA refused, one token
 
-**Done (STEP-M4A-220).** The bundle that TLS recovery installs has a key
+The bundle that TLS recovery installs has a key
 encrypted to the PPA secure element, which an EPA does not have
 (OAS 2280-2285). `system.recoverTls` now reads `system.version()` first and
 raises `HemUnsupportedError` for an EPA build (`hwv` `EPA rev …`) before the
-attestation and any relay request; on the development branch the EPA case
+attestation and any relay request; in the unreleased M3 code the EPA case
 depended on a 404 of the attestation, which 1.3.1 no longer sends (item
 above). The attestation leg runs under the `system:config` token of the
 write that follows, so the recovery needs one login. The token presented to
 the relay carries the 1.3.1 raw `r || s` signature; whether the provisioning
-cloud accepts it is checked on a physical device (M4B).
+cloud accepts it is checked on a physical device before 1.0.0.
 
 *What to change:* nothing on a PPA; expect `HemUnsupportedError` on an EPA,
 which gets its TLS material through `system.bootstrapEpa` before it is
@@ -1251,7 +1273,7 @@ initialised.
 
 ### `system.importTls`: `emp` at most 128 bytes
 
-**Done (STEP-M4A-220).** The device refuses an `emp` over 128 bytes with
+The device refuses an `emp` over 128 bytes with
 400 (OAS 10432-10438); `system.importTls` refuses it with
 `HemValidationError` (parameter `emp`) before sending. The bundle form is
 PPA only (OAS 2283-2285), and on a PPA that is not initialised the call is
@@ -1262,7 +1284,7 @@ OAS 2170-2189).
 
 ### `system.importTls`: a device that is not initialised gets the bundle or nothing
 
-**Done (STEP-M4A-220).** On a device that is not initialised the
+On a device that is not initialised the
 configuration write is the bootstrap. A PPA first deletes its startup TLS
 files and then stores the request as the new one, and that file has no
 certificate-only mode (OAS 2178-2189). An EPA counts any `tls` as accepted
@@ -1285,7 +1307,7 @@ nothing changes.
 
 ### Restarting calls: a dropped login is an error, not a restart
 
-**Done (STEP-M4A-240).** `system.reboot`, `system.shutdown`, `system.wipe`,
+`system.reboot`, `system.shutdown`, `system.wipe`,
 `system.installFirmware`, `system.rebootIntoUsbMode` and the other calls
 after which the device restarts resolve `{ acknowledged: false }` when the
 connection drops after their own request went out. A drop of the login

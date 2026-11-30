@@ -93,14 +93,14 @@ describe('cipher and wrap documentation', () => {
   });
 
   // verifies: REQ-API-016
-  it('the migration notes name ECB, hkdfCtx / hkdfSalt and the GCM IV as done, with what to change', () => {
+  it('the migration notes name ECB, hkdfCtx / hkdfSalt and the GCM IV, with what to change', () => {
     const notes = readFileSync(join(root, 'docs/MIGRATION-1.0.md'), 'utf8');
     const item = (start: string): string => flat(notes.split('\n### ').find((section) => section.startsWith(start)) ?? '');
     const ecb = item('ECB cipher algorithms removed');
-    for (const text of ['**Done (STEP-M4A-150).**', '`CHACHA20-POLY1305`', '`CipherMode`', '*What to change:*']) expect(ecb, text).toContain(text);
+    for (const text of ['`CHACHA20-POLY1305`', '`CipherMode`', '*What to change:*']) expect(ecb, text).toContain(text);
     const hkdf = item('Agreed-key derivation input');
-    for (const text of ['**Done (STEP-M4A-150).**', '`hkdfCtx`', '`hkdfSalt`', '`MAX_HKDF_CONTEXT_BYTES`', '`encedo-`', 'HKDF-SHA512', '*What to change:*']) expect(hkdf, text).toContain(text);
+    for (const text of ['`hkdfCtx`', '`hkdfSalt`', '`MAX_HKDF_CONTEXT_BYTES`', '`encedo-`', 'HKDF-SHA512', '*What to change:*']) expect(hkdf, text).toContain(text);
     const gcm = item('Encrypt and decrypt: 12-byte GCM IV');
-    for (const text of ['**Done (STEP-M4A-150).**', '`EncryptResult.iv`', '`DecryptParams.iv`', '2064', '*What to change:*']) expect(gcm, text).toContain(text);
+    for (const text of ['`EncryptResult.iv`', '`DecryptParams.iv`', '2064', '*What to change:*']) expect(gcm, text).toContain(text);
   });
 });
