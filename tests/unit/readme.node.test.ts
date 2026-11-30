@@ -119,6 +119,84 @@ describe('README', () => {
     expect(text).not.toMatch(/answers\s+with 411/);
   });
 
+  // verifies: REQ-API-017, REQ-API-010
+  it('states the 1.0.0 status: firmware 1.3.x only, every operation bound, the migration notes, no pending step', () => {
+    const status = readme.slice(0, readme.indexOf('\n## Requirements\n')).replace(/\n> /g, ' ');
+    expect(status).toMatch(/firmware 1\.3\.1/);
+    expect(status).toMatch(/supports firmware 1\.3\.x\s+only/);
+    expect(status).toContain('docs/MIGRATION-1.0.md');
+    expect(status).toContain('docs/COVERAGE.md');
+    expect(status).toMatch(/73 to the public call/);
+    expect(status).toMatch(/21 DIAG-only/);
+    expect(status).not.toMatch(/step that binds|pending|STEP-/);
+  });
+
+  // verifies: REQ-API-002
+  it('lists every error class with its status and gives the 1.3.1 meaning of 404, 406, 409 and 503', () => {
+    const text = readme.slice(readme.indexOf('\n### Errors\n'), readme.indexOf('\n### Hardware builds'));
+    for (const [name, status] of [
+      ['HemBadRequestError', '400'], ['HemUnauthenticatedError', '401'], ['HemForbiddenError', '403'], ['HemNotFoundError', '404'],
+      ['HemOperationFailedError', '406'], ['HemDeviceStateError', '409'], ['HemOriginRejectedError', '412'], ['HemPayloadTooLargeError', '413'],
+      ['HemTlsRequiredError', '418'], ['HemRemoteLockError', '503'], ['HemDeviceError', '500'],
+    ] as const) expect(text, name).toContain(`\`${name}\` (${status}`);
+    for (const name of ['HemTimeoutError', 'HemUnreachableError', 'HemAbortError', 'HemValidationError', 'HemProtocolError', 'HemUnsupportedError', 'HemDefragRefusedError']) {
+      expect(text, name).toContain(`\`${name}\``);
+    }
+    expect(text).toContain('OAS 334-358');
+    expect(text).toMatch(/\*\*404\*\* is a path \*or an object\*/);
+    expect(text).toMatch(/\*\*406\*\* means only that the operation failed/);
+    expect(text).toMatch(/\*\*409\*\* is every state conflict/);
+    expect(text).toContain('OAS 157-166');
+    expect(text).toMatch(/\*\*503\*\* is a device soft-bricked/);
+    expect(text).toMatch(/still catches them/);
+  });
+
+  // verifies: REQ-API-011
+  it('explains the PPA and EPA builds and the error of a mass-storage-only operation on an EPA', () => {
+    const text = readme.slice(readme.indexOf('\n### Hardware builds: PPA and EPA\n'), readme.indexOf('\n## Daily usage'));
+    expect(text).toContain('OAS 26-35');
+    expect(text).toContain('OAS 592-606');
+    expect(text).toContain('192.168.<100 + slot>.1');
+    expect(text).toContain('HemUnsupportedError');
+    expect(text).toMatch(/404/);
+    expect(text).toMatch(/upload with 400/);
+    expect(text).toMatch(/names both causes/);
+    expect(text).toMatch(/Attestation and the switch to USB\s+mode exist on both builds/);
+    expect(text).toContain('hwv');
+  });
+
+  // verifies: REQ-KEY-007
+  it('explains the append-only key storage and the two reclaim calls', () => {
+    const text = section('The full specification: administration, provisioning, upgrades, storage, pairing');
+    const reclaim = text.slice(text.indexOf('**Key-storage reclaim**'), text.indexOf('**Upgrades**'));
+    expect(reclaim).toMatch(/append-only store/);
+    expect(reclaim).toContain('OAS 524-529');
+    for (const name of ['defragCheck', 'defragStart', 'HemDefragRefusedError', 'HemRemoteLockError', 'started: false', 'started: true']) expect(reclaim, name).toContain(name);
+    expect(reclaim).toMatch(/restarts the device/);
+  });
+
+  // verifies: REQ-NET-012, REQ-NET-011
+  it('notes that a device upgraded from 1.2.2 has no HTTPS until wiped and initialised again, and what HSTS means for the plain-HTTP wipe', () => {
+    const tls = section("Trusting the device's TLS certificate");
+    expect(tls).toMatch(/no HTTPS until it is wiped and\s+initialised again/);
+    expect(tls).toContain('OAS 452-463');
+    expect(tls).toMatch(/HSTS is off by factory default\s+\(OAS 330\)/);
+    expect(tls).toMatch(/plain-HTTP wipe from a browser page then fails/);
+    expect(tls).toContain('docs/MIGRATION-1.0.md');
+    const browser = section('Using the library in a browser');
+    expect(browser).toMatch(/\*\*HSTS\*\* is off by factory default \(OAS 330\)/);
+  });
+
+  // verifies: REQ-TEST-016
+  it('names the live suites, the local virtual-HEM run and the difference log in the test section', () => {
+    const text = section('Development');
+    for (const name of ['npm run live:local', 'npm run test:integration', 'npm run test:disposable', 'npm run test:attended', 'tests/integration/', 'tests/disposable/', 'tests/attended/', 'scripts/hem-playground.pin', 'https://test.localhost:18443']) {
+      expect(text, name).toContain(name);
+    }
+    expect(text).toContain('docs/FW-1.3.1-DIFFERENCES.md');
+    expect(text).toMatch(/\*\.playground\.ence\.do/);
+  });
+
   it('references no file outside this repository', () => {
     expect(readme).not.toMatch(/\]\((?!https?:\/\/|#)[^)]*\.\.\//);
     expect(readme).not.toMatch(/\/home\/|[A-Z]:\\|~\//);

@@ -4,21 +4,18 @@ TypeScript client for the REST API of the **Encedo HEM** hardware security
 module. One package runs in Node.js and in browsers. It needs no runtime
 dependencies and uses only `fetch` and Web Crypto.
 
-> **Status:** version 0.2.1 — milestones M1 and M2 (daily usage and audit
-> logs) implemented, unit-tested and **verified against a development
-> device** (firmware 1.2.2) in October 2026; published to npm as
-> `@kajtomato/encedo-hem-sdk`. 0.2.1 is the last release for firmware
-> 1.2.2. The `development` branch is moving to **firmware 1.3.1** for
-> version 1.0.0 (milestone M4), which supports firmware 1.3.x only and
-> breaks the 0.2.1 API where the firmware requires it — see
-> [`docs/MIGRATION-1.0.md`](docs/MIGRATION-1.0.md). Milestone M3 (the full
-> specification: provisioning, configuration write, pairing, attestation,
-> upgrades, power control, storage) is implemented and unit-tested there;
-> its 1.2.2 hardware verification was cancelled in favour of M4.
-> `docs/COVERAGE.md` maps the 94 operations of the 1.3.1 contract: each to
-> the call that covers it or to the step that binds it, apart from the 21
-> DIAG-only ones, which are out of scope. Device
-> behaviour that the library relies on comes from the vendored API contract
+> **Status:** the `development` branch is version **1.0.0** in the making:
+> it targets **firmware 1.3.1** (milestone M4), supports firmware 1.3.x
+> only and breaks the 0.2.1 API where the firmware requires it — see
+> [`docs/MIGRATION-1.0.md`](docs/MIGRATION-1.0.md). Every operation release
+> firmware serves is bound (milestones M1 to M4), unit-tested, and run live
+> against a local virtual HEM; the run on a physical 1.3.1 device (M4B)
+> comes before 1.0.0. The published release is 0.2.1 (npm
+> `@kajtomato/encedo-hem-sdk`), the last one for firmware 1.2.2, verified
+> on a development device in October 2026. `docs/COVERAGE.md` maps the 94
+> operations of the 1.3.1 contract: 73 to the public call that covers each,
+> the 21 DIAG-only ones out of scope. Device behaviour that the library
+> relies on comes from the vendored API contract
 > (`ref/api/hem-api-1.3.1.yaml`), from the device-verified C client,
 > https://github.com/KajtomatO/encedo-hem-c-api, and from this library's own
 > device runs. See `CHANGELOG.md`.
@@ -100,23 +97,69 @@ discards the credential and every token.
 Every failure is a `HemError` with a stable `code`, and where it applies the
 HTTP `status` and the `operation`. Subclasses tell the causes apart:
 `HemBadRequestError` (400), `HemUnauthenticatedError` (401),
-`HemForbiddenError` (403), `HemOperationFailedError` (406),
-`HemDeviceStateError` (409), `HemOriginRejectedError` (412),
-`HemPayloadTooLargeError` (413), `HemTlsRequiredError` (418, or a key or
-crypto call on an `http:` URL), `HemDeviceError` (500 and anything
+`HemForbiddenError` (403), `HemNotFoundError` (404),
+`HemOperationFailedError` (406), `HemDeviceStateError` (409),
+`HemOriginRejectedError` (412), `HemPayloadTooLargeError` (413),
+`HemTlsRequiredError` (418, or a key or crypto call on an `http:` URL),
+`HemRemoteLockError` (503), `HemDeviceError` (500 and anything
 unexpected), `HemTimeoutError`, `HemUnreachableError`, `HemAbortError`,
 `HemValidationError` (input refused before sending), `HemProtocolError`,
 `HemUnsupportedError`, `HemApprovalRejectedError`, `HemApprovalTimeoutError`
 and `HemRelayError` (a cloud relay failed). Errors never contain the
 passphrase, a login proof or a token.
 
+Firmware 1.3.1 gives each status one meaning (OAS 334-358, 434-435):
+
+- **404** is a path *or an object* that does not exist — an unknown key id,
+  KID or log file: `HemNotFoundError`, a subclass of `HemDeviceError`.
+- **406** means only that the operation failed: a flash write, a crypto
+  failure, an upload that ended early, a refused remote approval, bad CBC
+  padding. A missing key is no longer a 406 (one exception: `crypto.hmac`
+  with a stored key still answers every failure with 406).
+- **409** is every state conflict: not or already initialised, busy (a
+  software install, or the disk format after provisioning, makes every call
+  but `system.status()` and `system.version()` answer 409, OAS 157-166), the
+  self-test failure state, a key that already exists, a read-only record, a
+  key storage that is not ready or full: `HemDeviceStateError`, whose
+  message names the causes that apply to the call. A refused key-storage
+  reclaim is its subclass `HemDefragRefusedError`, with the device's
+  report.
+- **503** is a device soft-bricked by a check-in (it answers only
+  `/api/system/checkin` until a power cycle; OAS 357): `HemRemoteLockError`,
+  a subclass of `HemDeviceStateError`. The key-storage reclaim calls also
+  answer 503 when the device has no RAM for the check right now.
+
+The two new classes extend classes of 0.2.1, so an `instanceof` check
+written for 0.2.1 still catches them; their `code` is new
+(`docs/MIGRATION-1.0.md`).
+
+### Hardware builds: PPA and EPA
+
+Firmware 1.3.1 has two release builds (OAS 26-35): the **PPA**, the USB key
+with mass storage (factory address `192.168.7.1`, host name `my.ence.do`),
+and the **EPA**, a module with one HEM chip per slot and no mass storage
+(factory address `192.168.<100 + slot>.1`, OAS 592-606). The operations
+marked "mass-storage hardware" in their documentation — the
+attestation-certificate write, firmware and dashboard upload, check and
+install, the storage calls, and audit-log listing and download — exist
+only on a PPA. On an EPA they raise `HemUnsupportedError`: the EPA answers
+them with 404 (the device's `HemNotFoundError` is the error's `cause`), and
+an upload with 400 after the library's own name and size checks, so that
+error names both causes, an EPA build or input the device refused
+(OAS 78, 107). Attestation and the switch to USB mode exist on both builds.
+`system.version()` reports the build in `hwv` (`PPA rev …`, `EPA rev …`).
+
 ## Daily usage: signatures, encryption, key exchange, audit logs
 
 Milestone M2 adds the remaining key-management and crypto operations, the
-configuration read and the audit log. Every call below needs the per-key
-scope `keymgmt:use:<kid>` unless stated otherwise, and is refused over
-plain HTTP. Verified on hardware in October 2026 (firmware 1.2.2-DIAG); the
-findings are in `CHANGELOG.md`.
+configuration read and the audit log; milestone M4 adds what firmware 1.3.1
+brought (X-Wing, HPKE, random bytes, KDF, OTP, the ECDH HKDF outputs, the
+record-returning create and derive, the logger key challenge). Every call
+below needs the per-key scope `keymgmt:use:<kid>` unless stated otherwise,
+and is refused over plain HTTP. The M2 calls were verified on hardware in
+October 2026 (firmware 1.2.2-DIAG; findings in `CHANGELOG.md`); on firmware
+1.3.1 everything runs live against the local virtual HEM, and the physical
+run (M4B) comes before 1.0.0.
 
 ```ts
 // Keys: rename, import a peer's public key, derive a shared key on the device.
@@ -242,8 +285,10 @@ const check = await hem.crypto.otpVerify({ kid: otpKid, mode: 'HOTP', counter: n
 
 ## The full specification: administration, provisioning, upgrades, storage, pairing
 
-Milestone M3 binds the remaining operations. None of them is needed for
-daily use; most change the device, several cannot be undone, and the ones
+Milestones M3 and M4 bind the remaining operations (M4: the factory wipe
+form, the EPA bootstrap, the attestation nonce and signed attestation
+token, the key-storage reclaim, the firmware support check). None of them
+is needed for daily use; most change the device, several cannot be undone, and the ones
 marked so exist only on hardware with mass storage (elsewhere they raise
 `HemUnsupportedError`). The dangerous actions — the wipe, provisioning, the
 attestation-certificate write, firmware install, shutdown, the key-storage
@@ -304,26 +349,37 @@ the Node.js transport). Every cached token is dropped afterwards; the
 credential is kept and the next call logs in again. After a shutdown the
 device needs a physical power cycle.
 
-**Key-storage reclaim** (scope `system:config`, firmware 1.3.x). The key
-storage is an append-only log: deleting or updating a key leaves a hole
-that only a reclaim removes.
+**Key-storage reclaim** (scope `system:config`; milestone M4). Firmware
+1.3.x keeps keys in an append-only store: creating or updating a key
+appends a record, and a deleted or replaced record leaves space behind that
+only a reclaim gives back (OAS 524-529, 4016-4026). A store that has run full answers key
+creation with 409 (`HemDeviceStateError`). The reclaim is two calls: a
+read-only check, and the start, which restarts the device.
 
 ```ts
-const report = await hem.system.defragCheck();                // dry run: keys, deleted, invalid, broken, reclaimable, …
+const report = await hem.system.defragCheck();                // read-only: keys, deleted, invalid, broken, reclaimable, …
 if (report.reclaimable) {
-  const { started } = await hem.system.defragStart();         // 202: requested, the device restarts and reclaims at boot
+  const { started } = await hem.system.defragStart();         // 202: requested; the device restarts and reclaims at boot
 }
 ```
 
 `defragStart` resolves with `{ started, acknowledged, report? }`:
-`started: false` when there was nothing to reclaim (200, no restart, the
-tokens stay), `started: true` when the device restarts (202, or a dropped
-connection), after which every cached token is dropped. Records that fail
-their check refuse the reclaim with `HemDefragRefusedError` (409) carrying
-the report (or without it, when the device could not allocate one). Both calls answer 503 (`HemRemoteLockError`) when the device
-has not enough free RAM for the check now: retry later. Keys inside broken
-ranges of the key chain are lost by the reclaim; the others keep their key
-ids, labels and material.
+
+- `started: false` when there was nothing to reclaim (200): no restart, the
+  tokens stay;
+- `started: true` when the device restarts (202, or a connection that
+  dropped after the request went out): every cached token is dropped, the
+  credential is kept;
+- `HemDefragRefusedError` (409) when records fail their check (the
+  report's `invalid` is not 0), with the report (without one when the
+  device could not allocate it).
+
+Both calls raise `HemRemoteLockError` (503) when the device has no free RAM
+for the check right now: retry later (OAS 357). A broken key chain
+(`system.status()` reports `keystore: "broken"`) is tolerated by the device;
+the keys inside its broken ranges are already unreadable and the reclaim
+removes them for good, while every other key keeps its key id, label and
+material.
 
 **Upgrades** (scope `system:upgrade`, mass-storage hardware): upload, verify,
 install, each a call of its own — uploading or verifying never installs.
@@ -526,6 +582,11 @@ page's origin on the device's allow-list is your responsibility.**
   `Access-Control-Request-Private-Network: true` with
   `Access-Control-Allow-Private-Network: true` (OAS 199-202); an EPA does
   not.
+- **HSTS** is off by factory default (OAS 330). Turned on
+  (`hem.system.updateConfig({ hsts: true })`), it makes a browser that has
+  seen the header send every later `http://` request to that host name as
+  `https://` — which matters for the plain-HTTP wipe after the upgrade from
+  firmware 1.2.2 (see the TLS section below).
 - **The browser asks the user first.** The device sits on a local address
   (`192.168.7.1`, also behind `my.ence.do`). Chromium-based browsers let a
   page from any other origin reach a local address only after the user
@@ -573,7 +634,8 @@ reply (OAS 48) and raises `HemUnreachableError` with the TLS error as its
 `cause` (for an expired certificate, code `CERT_HAS_EXPIRED`). For other
 trust, `createNodeFetch` builds a `fetch` on that same transport (both
 methods below were tried against a local HTTPS server with a self-signed
-certificate, through this library):
+certificate, through this library; every live run against the virtual HEM
+uses the first one):
 
 **A certificate the runtime rejects** (private or self-signed CA): trust that
 CA for device requests only.
@@ -614,6 +676,17 @@ if your bundler complains about them, mark them external.
 The cloud relays use their own `fetch` (the global one by default), so a
 relaxed device `fetch` is never used for `api.encedo.com`.
 
+**After the upgrade from firmware 1.2.2** the device cannot read its old TLS
+key and certificate, so it serves **no HTTPS until it is wiped and
+initialised again** (OAS 452-463); the wipe therefore goes over plain HTTP
+(`new HemClient({ url: 'http://192.168.7.1' })`, then `system.wipe()`), and
+`docs/MIGRATION-1.0.md` has the whole path. HSTS is off by factory default
+(OAS 330). If it was on, a browser that has seen the header turns every
+`http://` request to that host name into `https://` until the header's
+`max-age` runs out (six months on 1.3.1, a year on 1.2.2; OAS 422), and the
+plain-HTTP wipe from a browser page then fails: run it from Node.js, which
+keeps no HSTS state, or address the device by its IP address.
+
 ## Development
 
 ```sh
@@ -638,6 +711,13 @@ own provisioning, tests on both device-policy legs and throws away again:
 ```sh
 npm run live:local                   # both legs; or: npm run live:local -- --policy none|all
 ```
+
+The module is published on `127.0.0.1` and `[::1]` only, at
+`https://test.localhost:18443` (`EHEM_PLAYGROUND_PORT` changes the port), from
+the hem-playground commit in `scripts/hem-playground.pin`; each leg runs the
+init helper, the integration suite (`tests/integration/`) and the disposable
+suite (`tests/disposable/`), then checks the logs for the generated
+passphrases. The run contacts `api.encedo.com` for the check-ins.
 
 The same suites run against another target by hand, with only these variables
 (`tests/README.md` has every rule, the guards and the scripts):
