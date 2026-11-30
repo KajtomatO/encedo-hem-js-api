@@ -221,9 +221,13 @@ cmd_root() { export_root; }
 cmd_digests() {
   [[ -d "$PG" ]] || die "no hem-playground checkout in tmp/hem-playground"
   ensure_env_file
-  local image
+  local image line
   for image in $(dc config --images | sort -u); do
-    docker_run image inspect --format "$image id {{.Id}} digests {{join .RepoDigests \",\"}}" "$image" 2>/dev/null || printf '%s (not present)\n' "$image"
+    if line=$(docker_run image inspect --format "$image id {{.Id}} digests {{json .RepoDigests}}" "$image" 2>/dev/null); then
+      printf '%s\n' "$line"
+    else
+      printf '%s (not present)\n' "$image"
+    fi
   done
   printf 'app base %s\n' "$(app_base)"
 }

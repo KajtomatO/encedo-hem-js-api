@@ -184,9 +184,13 @@ clone of hem-playground at the step's `ref`; setup-node: the local Node major;
 upload-artifact: a copy). Differences from a GitHub runner, printed at the
 start: the port is `EHEM_PLAYGROUND_PORT` (default 18443, never 443, which
 another playground stack may hold) with `EHEM_TEST_URL` to match; `/etc/hosts`
-is not written (the step's resolution check still runs; here `test.localhost`
-resolves to `::1` and `127.0.0.1`, and Node connects to `127.0.0.1` after the
-refused `::1`); hem-playground comes from `EHEM_PLAYGROUND_SOURCE` when set.
+is not written — the step's resolution check still runs, and the Node
+processes of the later steps preload `scripts/replay-hosts.mjs`
+(`NODE_OPTIONS=--import`), which answers `test.localhost` with `127.0.0.1`
+only, as the runner's resolver does with the job's line (here the system
+answers `::1` first, and `tests/integration/reach.test.ts` connects to the
+first address it is given); hem-playground comes from `EHEM_PLAYGROUND_SOURCE`
+when set.
 It starts from a clean environment (no `EHEM_*`, `VIRTUAL_*`, `GITHUB_*`,
 `RUNNER_*` or `NODE_EXTRA_CA_CERTS`) and refuses a URL the hosted refusal or
 the disposable host rule would refuse. Output: `tmp/replay/<UTC time>/<leg>/`

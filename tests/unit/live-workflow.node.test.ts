@@ -3,9 +3,10 @@
 // (scripts/workflow-yaml.mjs, cross-checked against PyYAML in the STEP-M4A-280
 // evidence) and as text for what its scripts do. ci.yml stays unit-only
 // (tests/unit/ci.node.test.ts).
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- plain .mjs scripts without declarations; their exports are typed below.
 import * as yamlReader from '../../scripts/workflow-yaml.mjs';
@@ -245,7 +246,7 @@ describe('live.yml: passphrases, suites, leak check, upload, teardown', () => {
     for (const id of ['module', 'init', 'integration', 'disposable']) expect(stepById(id).run, id).toContain(`trap 'echo "${id} \${SECONDS} s" >> "$RUNNER_TEMP/live-times.txt"' EXIT`);
     const script = read('scripts/playground.sh');
     expect(script).toContain('digests) cmd_digests ;;');
-    expect(script).toContain('{{join .RepoDigests');
+    expect(script).toContain('{{json .RepoDigests}}');
   });
 
   // verifies: REQ-BUILD-008
@@ -367,5 +368,26 @@ describe('the replay’s expressions', () => {
     expect(source).toContain('/sudo tee -a \\/etc\\/hosts/');
     expect(source).toMatch(/!\/\^\(EHEM_\|VIRTUAL_\|GITHUB_\|RUNNER_\|ACTIONS_\)\/\.test\(name\) && name !== 'NODE_EXTRA_CA_CERTS'/);
     expect(read('package.json')).toContain('"live:replay": "node scripts/live-replay.mjs"');
+    // After the hosts step, Node answers test.localhost as the runner's /etc/hosts line does.
+    expect(source).toContain("if (ok && step.id === 'hosts') {");
+    expect(source).toContain("pathToFileURL(join(workspace, 'scripts/replay-hosts.mjs'))");
+  });
+
+  // verifies: REQ-BUILD-008
+  it('the replay’s hosts stand-in answers test.localhost with 127.0.0.1 only and leaves other names alone', () => {
+    const probe = [
+      "import dns from 'node:dns';",
+      "import { lookup } from 'node:dns/promises';",
+      "const all = await lookup('Test.LocalHost', { all: true });",
+      "const one = await new Promise((r) => dns.lookup('test.localhost', (e, a, f) => r([a, f])));",
+      "const six = await lookup('test.localhost', { family: 6 }).catch((e) => e.code);",
+      "const other = await lookup('127.0.0.1');",
+      'process.stdout.write(JSON.stringify({ all, one, six, other }));',
+    ].join('\n');
+    const run = spawnSync(process.execPath, [`--import=${pathToFileURL(join(root, 'scripts/replay-hosts.mjs')).href}`, '--input-type=module', '-e', probe], { encoding: 'utf8' });
+    expect(run.status, run.stderr).toBe(0);
+    expect(JSON.parse(run.stdout)).toEqual({ all: [{ address: '127.0.0.1', family: 4 }], one: ['127.0.0.1', 4], six: 'ENOTFOUND', other: { address: '127.0.0.1', family: 4 } });
+    // Only the replay loads it.
+    for (const file of ['.github/workflows/live.yml', 'scripts/live-local.sh', 'scripts/playground.sh', 'package.json', 'vitest.integration.config.ts']) expect(read(file), file).not.toContain('replay-hosts');
   });
 });
