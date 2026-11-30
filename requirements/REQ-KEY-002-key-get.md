@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-002
 title: Read one key
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4546-4648 get, 11218-11308 KeyObject, 286 and 4563-4566 scopes, 377-378 KIDs); https://github.com/KajtomatO/encedo-hem-c-api

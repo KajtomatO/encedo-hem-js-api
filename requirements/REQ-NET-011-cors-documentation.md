@@ -1,7 +1,7 @@
 ---
 id: REQ-NET-011
 title: Browser use and the device's origin allow-list documented
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point §6 Q6; user decision 2026-11-29 (standing approval; M3B cancelled, carried boxes re-labelled); ref/api/hem-api-1.3.1.yaml (OAS 52 DoS protection, 103 Origin length, 168-202 CORS, 351 status 412, 418-420 CORS changes, 9601 / 10378 / 10571 config field `origin`)

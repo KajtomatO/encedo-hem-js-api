@@ -689,9 +689,14 @@ cancelled: null
   live run, though no M4A step named them; REQ-AUTH-005 box 1 also rests
   on a new check that ARCHITECTURE.md §6 lists every bound operation's
   declared scope (`tests/unit/architecture-scopes.node.test.ts`).
-- STEP-M4A-270: REQ-NET-011 stays `needs-reverify` because of its box 4
-  (see the STEP-M4A-260 item above); STEP-M4A-270 did not add that live
-  browser test (its notes allow no code beyond docs and doc tests).
+- STEP-M4A-270: REQ-NET-011 box 4 is still open (see the STEP-M4A-260
+  item above); STEP-M4A-270 did not add that live browser test (its notes
+  allow no code beyond docs and doc tests). The trace run at the
+  STEP-M4A-270 finalisation set REQ-NET-011 to `verified` by the §3.2 rule
+  (code tag, `verifies:` test, every listing step done), as the
+  STEP-M4A-260 run did for REQ-NET-003 with its box 5 open. Decide whether
+  an open non-(M4B) box should hold a REQ at `needs-reverify`; for
+  REQ-NET-011 add the browser test to a step or relabel the box (M4B).
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

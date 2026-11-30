@@ -1,7 +1,7 @@
 ---
 id: REQ-API-011
 title: Clear error for operations the hardware build does not provide
-status: needs-reverify
+status: verified
 priority: must
 revision: 8
 source: start_point G20; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 26-35 builds, 78 PPA-only routes on EPA, 107 and 3485 EPA uploads, 346 404 meaning, 2624, 2784, 2919, 3091 operations of all builds, 2979, 3151, 3206, 3228, 3278, 3366, 7812, 7877, 7929, 7963, 8110, 8161, 8200, 8293 PPA-only operations); https://github.com/KajtomatO/encedo-hem-c-api

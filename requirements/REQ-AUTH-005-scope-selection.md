@@ -1,7 +1,7 @@
 ---
 id: REQ-AUTH-005
 title: Scope chosen and token attached by the library
-status: needs-reverify
+status: verified
 priority: must
 revision: 10
 source: start_point G9; start_point G10; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-11-29 (firmware 1.3.x only; every non-DIAG operation bound; standing approval); OAS 244-287, 7197-7198, 7275-7276, 7376-7377, 7507-7508 (ref/api/hem-api-1.3.1.yaml)

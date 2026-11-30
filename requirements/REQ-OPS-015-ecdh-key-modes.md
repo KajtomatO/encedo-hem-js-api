@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-015
 title: ECDH-agreed keys for HMAC, cipher and wrap
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point M2.1; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 85-86, 385-387, 497-501, 5306-5317, 6000-6012, 6305-6316, 11642-11679, 11724-11749); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api

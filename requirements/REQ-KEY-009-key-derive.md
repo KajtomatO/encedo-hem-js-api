@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-009
 title: Derive a key by HKDF from an ECDH secret or an HMAC key
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point §4; start_point G16; user decision 2026-10-27 (SECP default mode); user decision 2026-11-29 (standing approval; the open M2B box); ref/api/hem-api-1.3.1.yaml (OAS 5132-5290 derive, 5142-5153 IKM, 5155-5162 KDF, 5164-5172 target flags, 5174-5176 scope, 5240-5277 statuses, 11576-11640 request); https://github.com/KajtomatO/encedo-hem-c-api

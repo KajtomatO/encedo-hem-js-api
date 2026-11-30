@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-001
 title: Generate a key on the device
-status: needs-reverify
+status: verified
 priority: must
 revision: 8
 source: start_point §3; user decision 2026-10-27 (SECP default mode); user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4730-4881 create, 4742-4761 flags per type, 4762-4765 ECDH_RAW, 4773-4785 check order and storage, 11417-11420 type names, 11475-11507 request); https://github.com/KajtomatO/encedo-hem-c-api

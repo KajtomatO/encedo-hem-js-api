@@ -1,7 +1,7 @@
 ---
 id: REQ-API-007
 title: Every public operation documents its scope and milestone
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point G23; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 244-257 scope check and any-valid-token endpoints, 263-288 scopes)

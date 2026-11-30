@@ -1,7 +1,7 @@
 ---
 id: REQ-API-010
 title: Targeted API version exported
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point G19; user decision 2026-11-29 (standing approval; firmware 1.3.x only); ref/api/hem-api-1.3.1.yaml (OAS 11 info.version, 14 APP_NAME, 452-463 key storage after the upgrade); ref/api/README.md

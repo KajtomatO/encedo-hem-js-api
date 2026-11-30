@@ -1,7 +1,7 @@
 ---
 id: REQ-TEST-016
 title: Differences between the virtual HEM and the reference are logged and settled on hardware
-status: approved
+status: verified
 priority: must
 revision: 2
 source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — the virtual HEM is the M4A test vehicle, the physical 1.3.1 unit validates the release candidate in M4B); ref/api/README.md (the virtual HEM is a test vehicle, not a source; differences go to docs/FW-1.3.1-DIFFERENCES.md); https://github.com/encedo/hem-playground; https://github.com/KajtomatO/encedo-hem-c-api (its difference log of the same simulator against the same reference)

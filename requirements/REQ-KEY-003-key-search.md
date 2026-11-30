@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-003
 title: Find keys by description
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4411-4544 search, 4420-4425 pattern, 4435-4442 access, 4450-4454 paging, 4529-4530 404, 11338-11361 envelope, 11422-11452 request); https://github.com/KajtomatO/encedo-hem-c-api

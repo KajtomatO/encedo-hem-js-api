@@ -1,7 +1,7 @@
 ---
 id: REQ-API-002
 title: Typed errors that identify the cause of a failure
-status: needs-reverify
+status: verified
 priority: must
 revision: 10
 source: start_point G14; ARCHITECTURE.md §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 334-358 status table, 434-435 status clean-up, 157-166 busy, 4627-4630, 5114-5118, 6541-6546)

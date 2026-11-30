@@ -1,7 +1,7 @@
 ---
 id: REQ-NET-012
 title: Custom TLS trust through the caller's fetch documented
-status: needs-reverify
+status: verified
 priority: must
 revision: 10
 source: start_point §6 Q4; start_point G6; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-10-07 (methods built on REQ-NET-013); user decision 2026-11-29 (standing approval; firmware 1.3.x only; the Node.js transport kept); ref/api/hem-api-1.3.1.yaml (OAS 46 TLS 1.3 only and cipher suites, 48 handshake failure, 330 HSTS, 452-463 TLS material after the upgrade, 540-543 certificate replaced by check-in); https://github.com/encedo/hem-playground (Caddy's local CA in front of the local virtual HEM)

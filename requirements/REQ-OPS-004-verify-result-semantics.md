@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-004
 title: Verify operations fail closed on the verified field
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point M2.2; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 339, 5443-5447, 5491-5494, 5870-5874, 7722-7730, 11796-11806, 11868-11886, 12013-12021, 12771-12777); https://github.com/KajtomatO/encedo-hem-c-api

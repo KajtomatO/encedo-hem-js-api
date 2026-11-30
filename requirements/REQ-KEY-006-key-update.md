@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-006
 title: Change a key's label or description
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 478-483 update per field, 4883-5007 update, 4898-4904 rewrite, 4906-4915 read-only and pairing records, 4959-4998 statuses, 11509-11538 request); https://github.com/KajtomatO/encedo-hem-c-api

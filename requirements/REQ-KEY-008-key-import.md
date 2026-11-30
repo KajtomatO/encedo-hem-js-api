@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-008
 title: Import an external public key
-status: needs-reverify
+status: verified
 priority: must
 revision: 6
 source: start_point §4; user decision 2026-10-27 (SECP default mode); user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 5009-5130 import, 5021-5031 key formats, 5033-5040 flags and modes, 5088-5099 400, 5114-5118 409, 11540-11574 request); https://github.com/KajtomatO/encedo-hem-c-api

@@ -1,7 +1,7 @@
 ---
 id: REQ-KEY-007
 title: Delete a key
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point §4; user decision 2026-10-06 (moved from M2A to M1B); user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4650-4728 delete, 4656-4668 record kinds and copies, 4707-4722 statuses, 289-296 TLS required)
