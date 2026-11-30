@@ -1,0 +1,226 @@
+# The live suites against a virtual HEM the job starts itself (REQ-BUILD-008):
+# on a manual run and on pushes of v* tags only — pushes and pull requests stay
+# with the unit-only ci.yml (REQ-BUILD-005). Per policy leg, a fresh
+# hem-playground module (https://github.com/encedo/hem-playground) at the commit
+# of scripts/hem-playground.pin, published on the runner's 127.0.0.1 only and
+# reached as https://test.localhost through an /etc/hosts line, initialised by
+# the committed init helper with passphrases generated here; then the
+# integration suite and the disposable suite (wipe, re-init, reboot, defrag,
+# upgrade, shutdown on this job's own module), a fixed-string leak check of the
+# logs for both passphrases before anything is uploaded, the job summary, and
+# the module removed.
+#
+# No repository secret and no device credential is used. The job talks to its
+# own module only; the hosted *.playground.ence.do modules are refused by the
+# harness and never configured here. Other outbound hosts: github.com (this
+# repository, hem-playground and its manager submodules over HTTPS), the
+# container registries and the Alpine package mirror (the module's images), the
+# npm registry (npm ci) and api.encedo.com (the check-in a fresh module needs
+# before it can be initialised, OAS 863-866, and the tests that contact it).
+#
+# GitHub offers a manual run only for a workflow on the default branch, which
+# gets it only with a release; until then the first CI run is the push of a
+# release-candidate tag. Local replay of this file, step by step:
+#   npm run live:replay -- --policy both     (scripts/live-replay.mjs)
+#
+# implements: REQ-BUILD-008 — the live job: triggers, policy matrix, pinned module, loopback only, leak check, summary, teardown.
+# implements: REQ-TEST-003 — the device URL is set by this workflow for its own module only.
+# implements: REQ-TEST-004 — the disposable suite runs after the integration suite, against the job's own module.
+# implements: REQ-TEST-012 — EHEM_TEST_DISPOSABLE=1 only for the init helper and the disposable suite.
+# implements: REQ-TEST-014 — one fresh module per policy leg; the policy-gated tests assert the leg's branch.
+# implements: REQ-TEST-015 — the hem-playground commit comes from scripts/hem-playground.pin only.
+name: Live
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  live:
+    name: Live suites on a fresh virtual HEM (policy ${{ matrix.policy }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        policy: [none, all]
+    defaults:
+      run:
+        shell: bash
+    env:
+      LEG: ${{ matrix.policy }}
+      EHEM_PLAYGROUND_PORT: '443'
+      EHEM_PLAYGROUND_LOOPBACK: 127.0.0.1
+      EHEM_TEST_URL: https://test.localhost
+      EHEM_TEST_CACERT: ${{ github.workspace }}/tmp/playground/caddy-root.crt
+      EHEM_TEST_PACE_MS: '150'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read the hem-playground pin
+        id: pin
+        run: |
+          read -r commit tag < scripts/hem-playground.pin || true
+          if [[ ! "${commit:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::scripts/hem-playground.pin must start with a full 40-hex commit"
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "pin $commit${tag:+ (tag $tag)}"
+
+      - name: Check out hem-playground at the pin
+        uses: actions/checkout@v4
+        with:
+          repository: encedo/hem-playground
+          ref: ${{ steps.pin.outputs.commit }}
+          path: tmp/hem-playground
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install and build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Generate the passphrases
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/live-pass" "$RUNNER_TEMP/live-logs"
+          head -c 24 /dev/urandom | base64 | tr -d '\n=' > "$RUNNER_TEMP/live-pass/user.pass"
+          head -c 24 /dev/urandom | base64 | tr -d '\n=' > "$RUNNER_TEMP/live-pass/master.pass"
+          for name in user master; do
+            test -s "$RUNNER_TEMP/live-pass/$name.pass"
+            echo "::add-mask::$(cat "$RUNNER_TEMP/live-pass/$name.pass")"
+          done
+          echo "two passphrases in 0600 files under \$RUNNER_TEMP/live-pass (masked)"
+
+      - name: Name test.localhost on 127.0.0.1 only
+        id: hosts
+        run: |
+          echo '127.0.0.1 test.localhost' | sudo tee -a /etc/hosts > /dev/null
+          addresses="$(getent ahosts test.localhost | awk '{ print $1 }' | sort -u | tr '\n' ' ')"
+          echo "test.localhost resolves to: $addresses"
+          # 127.0.0.1 must be among them and nothing but loopback; a synthesised ::1 beside it is refused
+          # at once (nothing is published there) and Node connects to 127.0.0.1 next.
+          [[ " $addresses" == *' 127.0.0.1 '* ]]
+          for address in $addresses; do
+            [[ "$address" == 127.0.0.1 || "$address" == ::1 ]] || { echo "::error::test.localhost resolves to $address"; exit 1; }
+          done
+
+      - name: Start the module
+        id: module
+        run: |
+          trap 'echo "module ${SECONDS} s" >> "$RUNNER_TEMP/live-times.txt"' EXIT  # a step is its own shell: SECONDS is its time
+          test "$(scripts/playground.sh url)" = "$EHEM_TEST_URL"
+          scripts/playground.sh up 2>&1 | tee "$RUNNER_TEMP/live-logs/playground.log"
+
+      - name: Initialise the module with the leg's policy
+        id: init
+        env:
+          EHEM_TEST_DISPOSABLE: '1'
+        run: |
+          trap 'echo "init ${SECONDS} s" >> "$RUNNER_TEMP/live-times.txt"' EXIT  # a step is its own shell: SECONDS is its time
+          EHEM_TEST_PASSPHRASE="$(cat "$RUNNER_TEMP/live-pass/user.pass")"
+          EHEM_TEST_MASTER_PASSPHRASE="$(cat "$RUNNER_TEMP/live-pass/master.pass")"
+          export EHEM_TEST_PASSPHRASE EHEM_TEST_MASTER_PASSPHRASE
+          node scripts/playground-init.mjs --policy "$LEG" 2>&1 | tee "$RUNNER_TEMP/live-logs/init.log"
+          rc=0
+          node scripts/playground-init.mjs --policy "$LEG" > "$RUNNER_TEMP/live-logs/reinit.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/live-logs/reinit.log"
+          if [[ "$rc" != 1 ]] || ! grep -q 'not a fresh module' "$RUNNER_TEMP/live-logs/reinit.log"; then
+            echo "::error::the init helper did not refuse the initialised module (exit $rc)"
+            exit 1
+          fi
+          echo "the init helper refused the initialised module (exit 1)"
+
+      - name: Integration suite
+        id: integration
+        if: ${{ !cancelled() && steps.init.outcome == 'success' }}
+        run: |
+          trap 'echo "integration ${SECONDS} s" >> "$RUNNER_TEMP/live-times.txt"' EXIT  # a step is its own shell: SECONDS is its time
+          EHEM_TEST_PASSPHRASE="$(cat "$RUNNER_TEMP/live-pass/user.pass")"
+          export EHEM_TEST_PASSPHRASE
+          npm run test:integration 2>&1 | tee "$RUNNER_TEMP/live-logs/integration.log"
+
+      - name: Disposable suite
+        id: disposable
+        if: ${{ !cancelled() && steps.init.outcome == 'success' }}
+        env:
+          EHEM_TEST_DISPOSABLE: '1'
+        run: |
+          trap 'echo "disposable ${SECONDS} s" >> "$RUNNER_TEMP/live-times.txt"' EXIT  # a step is its own shell: SECONDS is its time
+          EHEM_TEST_PASSPHRASE="$(cat "$RUNNER_TEMP/live-pass/user.pass")"
+          EHEM_TEST_MASTER_PASSPHRASE="$(cat "$RUNNER_TEMP/live-pass/master.pass")"
+          export EHEM_TEST_PASSPHRASE EHEM_TEST_MASTER_PASSPHRASE
+          npm run test:disposable 2>&1 | tee "$RUNNER_TEMP/live-logs/disposable.log"
+
+      - name: Leak check of the logs (both passphrases, fixed-string)
+        id: leak
+        if: ${{ !cancelled() }}
+        run: |
+          leak=0
+          count=0
+          for log in "$RUNNER_TEMP"/live-logs/*.log; do
+            [[ -f "$log" ]] || continue
+            count=$((count + 1))
+            for name in user master; do
+              if grep -qF -f "$RUNNER_TEMP/live-pass/$name.pass" "$log"; then
+                echo "::error::the $name passphrase appears in $(basename "$log")"
+                leak=1
+              fi
+            done
+          done
+          result=clean
+          [[ "$leak" == 0 ]] || result=LEAK
+          echo "leak check $result ($count logs, both passphrases, fixed-string)" | tee "$RUNNER_TEMP/live-leak.txt"
+          exit "$leak"
+
+      - name: Upload the suite logs
+        if: ${{ !cancelled() && steps.leak.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-logs-${{ matrix.policy }}
+          path: ${{ runner.temp }}/live-logs/*.log
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### Live suites, policy leg \`$LEG\`"
+            echo
+            echo '```'
+            grep -E 'hem-playground commit|submodules:|published on loopback|images:|app base' "$RUNNER_TEMP/live-logs/playground.log" 2>/dev/null | sed 's/^\[playground\] [0-9:Z]* //' || true
+            scripts/playground.sh digests 2>&1 || true
+            grep -hE 'policy read back|refused the initialised' "$RUNNER_TEMP"/live-logs/init.log "$RUNNER_TEMP"/live-logs/reinit.log 2>/dev/null || true
+            for suite in integration disposable; do
+              counts="$(grep -E '^\s+(Test Files|Tests)\s' "$RUNNER_TEMP/live-logs/$suite.log" 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g; s/^\s+//' | tr '\n' ' ')"
+              echo "$suite: ${counts:-not run}"
+            done
+            cat "$RUNNER_TEMP/live-leak.txt" 2>/dev/null || echo 'leak check not run'
+            cat "$RUNNER_TEMP/live-times.txt" 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the module and the generated files
+        if: always()
+        run: |
+          rc=0
+          scripts/playground.sh down || rc=$?
+          rm -rf "$RUNNER_TEMP/live-pass"
+          exit "$rc"

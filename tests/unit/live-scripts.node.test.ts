@@ -10,7 +10,10 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- a plain .mjs script without declarations; its one export is typed below.
 import * as portsCheck from '../../scripts/compose-ports-check.mjs';
 
-const nonLoopbackPublications = (portsCheck as { nonLoopbackPublications: (model: unknown) => string[] }).nonLoopbackPublications;
+const { nonLoopbackPublications, allowedOf } = portsCheck as {
+  nonLoopbackPublications: (model: unknown, allowed?: readonly string[]) => string[];
+  allowedOf: (argv: readonly string[]) => readonly string[];
+};
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');
@@ -30,11 +33,12 @@ describe('the hem-playground pin', () => {
   it('is read by the local script, which names no hem-playground ref of its own', () => {
     const script = read('scripts/playground.sh');
     expect(script).toContain('PIN_FILE="$ROOT/scripts/hem-playground.pin"');
-    for (const file of ['scripts/playground.sh', 'scripts/live-local.sh', 'scripts/playground.compose.yaml']) {
+    for (const file of ['scripts/playground.sh', 'scripts/live-local.sh', 'scripts/playground.compose.yaml', 'scripts/playground.compose.ipv4.yaml', '.github/workflows/live.yml']) {
       expect(code(read(file)), file).not.toMatch(/\b[0-9a-f]{40}\b/);
-      expect(code(read(file)), file).not.toMatch(/checkout[^\n]*(main|master|v\d)/);
+      expect(code(read(file)).replace(/actions\/checkout@v\d+/g, 'actions/checkout'), file).not.toMatch(/checkout[^\n]*(main|master|v\d)/);
     }
-    // live.yml (REQ-BUILD-008) arrives with STEP-M4A-280 and is checked there.
+    // live.yml reads the same file (its own checks: tests/unit/live-workflow.node.test.ts).
+    expect(read('.github/workflows/live.yml')).toContain('< scripts/hem-playground.pin');
   });
 
   // verifies: REQ-TEST-015
@@ -92,17 +96,56 @@ describe('published ports', () => {
   });
 
   // verifies: REQ-TEST-007
+  it('refuse a service on the host network', () => {
+    expect(nonLoopbackPublications({ services: { app: { network_mode: 'host' } } })).toEqual(['app: network_mode host (every port on every interface)']);
+  });
+
+  // verifies: REQ-BUILD-008
+  it('with --only 127.0.0.1 (the CI live job) admit 127.0.0.1 and nothing else', () => {
+    const only = allowedOf(['--only', '127.0.0.1']);
+    expect(only).toEqual(['127.0.0.1']);
+    expect(allowedOf([])).toEqual(['127.0.0.1', '::1']);
+    expect(nonLoopbackPublications(model([{ host_ip: '127.0.0.1', published: '443', target: 443 }]), only)).toEqual([]);
+    expect(nonLoopbackPublications(model([{ host_ip: '127.0.0.1', published: '443', target: 443 }, { host_ip: '::1', published: '443', target: 443 }]), only)).toEqual(['caddy: ::1:443->443']);
+    for (const argv of [['--only'], ['--only', '0.0.0.0'], ['--only', '127.0.0.2'], ['127.0.0.1'], ['--only', '127.0.0.1', 'x']]) expect(() => allowedOf(argv), argv.join(' ')).toThrow(/usage/);
+    expect(() => nonLoopbackPublications(model([]), ['0.0.0.0'])).toThrow(/not a loopback address/);
+  });
+
+  // verifies: REQ-BUILD-008
+  it('the CLI exits 1 for a ::1 publication under --only 127.0.0.1 and 2 for a bad argument', () => {
+    const cli = join(root, 'scripts/compose-ports-check.mjs');
+    const both = JSON.stringify(model([{ host_ip: '127.0.0.1', published: '443', target: 443 }, { host_ip: '::1', published: '443', target: 443 }]));
+    expect(spawnSync(process.execPath, [cli], { input: both, encoding: 'utf8' }).status).toBe(0);
+    const strict = spawnSync(process.execPath, [cli, '--only', '127.0.0.1'], { input: both, encoding: 'utf8' });
+    expect(strict.status).toBe(1);
+    expect(strict.stderr).toContain('outside 127.0.0.1: caddy: ::1:443->443');
+    expect(spawnSync(process.execPath, [cli, '--only', '0.0.0.0'], { input: both, encoding: 'utf8' }).status).toBe(2);
+  });
+
+  // verifies: REQ-TEST-007
   it('the override publishes Caddy on the two loopback addresses only, and the script checks the model before it starts anything', () => {
     const override = read('scripts/playground.compose.yaml');
     expect(code(override)).toMatch(/ports: !override\s+- "127\.0\.0\.1:\$\{EHEM_PLAYGROUND_PORT:-18443\}:443"\s+- "\[::1\]:\$\{EHEM_PLAYGROUND_PORT:-18443\}:443"/);
     const script = read('scripts/playground.sh');
     const check = script.indexOf('dc config --format json | node "$PORTS_CHECK"');
     expect(check).toBeGreaterThan(0);
-    expect(check).toBeLessThan(script.indexOf('dc build -q app'));
+    expect(check).toBeLessThan(script.indexOf('dc --progress plain build app'));
     expect(check).toBeLessThan(script.indexOf('upout=$(dc up -d'));
     expect(script).toContain('--project-name "$PROJECT"');
     expect(script).toContain('PROJECT=hem-js');
     expect(script).toContain('dc down -v -t 1');
+    expect(script).toContain('echo "PG_DATA_KEY=$(openssl rand -base64 32)"');
+  });
+
+  // verifies: REQ-BUILD-008
+  it('the script gives https://test.localhost for port 443 and refuses an unknown loopback mode', () => {
+    const url = (env: Record<string, string>) => spawnSync('bash', [join(root, 'scripts/playground.sh'), 'url'], { encoding: 'utf8', env: { ...process.env, ...env } });
+    expect(url({ EHEM_PLAYGROUND_PORT: '443' }).stdout.trim()).toBe('https://test.localhost');
+    expect(url({ EHEM_PLAYGROUND_PORT: '18443' }).stdout.trim()).toBe('https://test.localhost:18443');
+    expect(url({ EHEM_PLAYGROUND_PORT: '443', EHEM_PLAYGROUND_LOOPBACK: '127.0.0.1' }).stdout.trim()).toBe('https://test.localhost');
+    const bad = url({ EHEM_PLAYGROUND_LOOPBACK: '0.0.0.0' });
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toContain('EHEM_PLAYGROUND_LOOPBACK must be both or 127.0.0.1');
   });
 });
 

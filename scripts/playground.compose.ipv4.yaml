@@ -1,0 +1,12 @@
+# Compose override of the CI live job (.github/workflows/live.yml, REQ-BUILD-008),
+# chosen by EHEM_PLAYGROUND_LOOPBACK=127.0.0.1 in scripts/playground.sh: the same as
+# scripts/playground.compose.yaml, but Caddy is published on 127.0.0.1 only — the
+# runner names test.localhost on 127.0.0.1 through an /etc/hosts line, and the port
+# check then admits 127.0.0.1 and nothing else. Plain HTTP (port 80) is not published.
+# implements: REQ-BUILD-008 — the job's module is published on 127.0.0.1 only.
+services:
+  app:
+    image: hem-js-playground:latest
+  caddy:
+    ports: !override
+      - "127.0.0.1:${EHEM_PLAYGROUND_PORT:-18443}:443"

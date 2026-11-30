@@ -11,6 +11,8 @@
 #                                 restart the app)
 #   scripts/playground.sh down    stop, remove containers and volumes, delete .env, the
 #                                 attestation key, the root and the passphrase files
+#   scripts/playground.sh digests the project's images: id and registry digests, and the
+#                                 app's base image as the last build resolved it
 #
 # The module is https://test.localhost:<port> (chosen by the TLS server name). The
 # Compose project is `hem-js` (own containers and volumes); its Caddy is published
@@ -19,7 +21,10 @@
 # stopped or reused. Docker is run directly, or through `sg docker -c` when the user
 # is not in the docker group.
 #
-#   EHEM_PLAYGROUND_PORT    published HTTPS port (default 18443)
+#   EHEM_PLAYGROUND_PORT    published HTTPS port (default 18443); 443 gives https://test.localhost
+#   EHEM_PLAYGROUND_LOOPBACK  both (default: 127.0.0.1 and [::1]) or 127.0.0.1 (the CI live job,
+#                           REQ-BUILD-008: published on 127.0.0.1 only, and the port check
+#                           admits nothing else)
 #   EHEM_PLAYGROUND_SOURCE  where to clone from (default https://github.com/encedo/hem-playground);
 #                           a local clone may be named instead: its manager submodule and
 #                           the manager's sdk submodule are then fetched from it as well
@@ -40,12 +45,21 @@ PROJECT=hem-js
 PORT="${EHEM_PLAYGROUND_PORT:-18443}"
 SOURCE="${EHEM_PLAYGROUND_SOURCE:-https://github.com/encedo/hem-playground}"
 URL="https://test.localhost:$PORT"
+[[ "$PORT" == 443 ]] && URL="https://test.localhost"
 ROOT_CRT="$STATE/caddy-root.crt"
+BUILD_LOG="$STATE/build.log"
 
 log() { printf '[playground] %s %s\n' "$(date -u +%H:%M:%SZ)" "$*" >&2; }
 die() { log "ERROR: $*"; exit 1; }
 
 [[ "$PORT" =~ ^[0-9]{1,5}$ ]] && (( PORT > 0 && PORT < 65536 )) || die "EHEM_PLAYGROUND_PORT must be a port number, not '$PORT'"
+
+# Which loopback addresses Caddy is published on, and which ones the port check admits.
+case "${EHEM_PLAYGROUND_LOOPBACK:-both}" in
+  both) PORTS_ONLY=() ;;
+  127.0.0.1) OVERRIDE="$ROOT/scripts/playground.compose.ipv4.yaml"; PORTS_ONLY=(--only 127.0.0.1) ;;
+  *) die "EHEM_PLAYGROUND_LOOPBACK must be both or 127.0.0.1, not '${EHEM_PLAYGROUND_LOOPBACK}'" ;;
+esac
 
 # The pinned commit: the first word of the first line, 40 lowercase hex; a tag may follow it.
 read_pin() {
@@ -141,11 +155,12 @@ write_env() {
       -subj "/CN=hem-playground local attestation (test only)" -out "$STATE/att.crt" 2>/dev/null
     {
       echo "SESSION_SECRET=$(openssl rand -hex 32)"
+      echo "PG_DATA_KEY=$(openssl rand -base64 32)"
       echo "PG_ATT_KEY=$(openssl pkcs8 -topk8 -nocrypt -in "$STATE/att.key" | base64 -w0)"
       echo "PG_ATT_CERT=$(base64 -w0 "$STATE/att.crt")"
     } > "$PG/.env"
   )
-  log "generated .env (session secret, attestation pair; module data stored in plain text)"
+  log "generated .env (session secret, data key, attestation pair)"
 }
 
 wait_ready() {
@@ -181,9 +196,10 @@ cmd_up() {
     dc down -v -t 1 --remove-orphans >/dev/null 2>&1 || true
   fi
   write_env
-  dc config --format json | node "$PORTS_CHECK" >&2 || die "refused to start: see the published ports above"
+  dc config --format json | node "$PORTS_CHECK" "${PORTS_ONLY[@]}" >&2 || die "refused to start: see the published ports above"
   log "building app, pulling redis and caddy"
-  dc build -q app >&2
+  dc --progress plain build app > "$BUILD_LOG" 2>&1 || { tail -n 40 "$BUILD_LOG" >&2; die "building the app image failed (log: tmp/playground/build.log)"; }
+  log "app base: $(app_base)"
   dc pull -q redis caddy >&2 || log "pull failed; using the local images"
   local upout
   upout=$(dc up -d 2>&1) || { printf '%s\n' "$upout" >&2; die "compose up failed"; }
@@ -193,7 +209,24 @@ cmd_up() {
   log "up: $URL (Compose project $PROJECT)"
 }
 
+# The app's base image as the last build resolved it (the FROM line of the plain build log).
+app_base() {
+  local line
+  line=$(grep -oE 'FROM [^ ]+@sha256:[0-9a-f]{64}' "$BUILD_LOG" 2>/dev/null | tail -1 || true)
+  if [[ -n "$line" ]]; then printf '%s\n' "${line#FROM }"; else printf '(not in the build log)\n'; fi
+}
+
 cmd_root() { export_root; }
+
+cmd_digests() {
+  [[ -d "$PG" ]] || die "no hem-playground checkout in tmp/hem-playground"
+  ensure_env_file
+  local image
+  for image in $(dc config --images | sort -u); do
+    docker_run image inspect --format "$image id {{.Id}} digests {{join .RepoDigests \",\"}}" "$image" 2>/dev/null || printf '%s (not present)\n' "$image"
+  done
+  printf 'app base %s\n' "$(app_base)"
+}
 
 cmd_status() {
   ensure_env_file
@@ -219,7 +252,7 @@ cmd_down() {
     ensure_env_file
     dc down -v -t 1 --remove-orphans >/dev/null 2>&1 || log "compose down reported an error"
   fi
-  rm -f "$PG/.env" "$STATE/att.key" "$STATE/att.crt" "$ROOT_CRT" "$STATE"/*.pass
+  rm -f "$PG/.env" "$STATE/att.key" "$STATE/att.crt" "$ROOT_CRT" "$STATE"/*.pass "$BUILD_LOG"
   local left_c left_v
   left_c=$(containers_of_project | tr '\n' ' ')
   left_v=$(volumes_of_project | tr '\n' ' ')
@@ -233,7 +266,8 @@ case "${1:-}" in
   reset) cmd_reset ;;
   root) cmd_root ;;
   status) cmd_status ;;
+  digests) cmd_digests ;;
   url) printf '%s\n' "$URL" ;;
   pin) read_pin; printf '%s\n' "$PIN" ;;
-  *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  *) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

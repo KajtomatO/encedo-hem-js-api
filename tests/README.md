@@ -46,15 +46,16 @@ app image) and `api.encedo.com` (the check-in a fresh module needs before it
 can be initialised, [OAS] 863-866). The only device the run talks to is its
 own module.
 
-### `scripts/playground.sh up|down|reset|root|status`
+### `scripts/playground.sh up|down|reset|root|status|digests`
 
 | Command | What it does |
 |---|---|
-| `up` | clone (or fetch) hem-playground into the git-ignored `tmp/hem-playground`, check out the pin, init only the `manager` submodule (and its `sdk`), write `.env` with `umask 077` (a session secret and a self-signed P-256 attestation pair, so attestation returns a certificate), refuse when the Compose model publishes a port outside loopback or the port is taken, build `app`, pull `redis` and `caddy`, start, wait (≤ 60 s) for `GET /api/system/version` = 200, export Caddy's root, log the commit, the submodules, the root fingerprint and the image ids |
+| `up` | clone (or fetch) hem-playground into the git-ignored `tmp/hem-playground`, check out the pin, init only the `manager` submodule (and its `sdk`), write `.env` with `umask 077` (a session secret, a data key for the module data at rest, and a self-signed P-256 attestation pair, so attestation returns a certificate), refuse when the Compose model publishes a port outside loopback or the port is taken, build `app` (plain build log in `tmp/playground/build.log`, its resolved base image logged as `app base`), pull `redis` and `caddy`, start, wait (≤ 60 s) for `GET /api/system/version` = 200, export Caddy's root, log the commit, the submodules, the root fingerprint and the image ids |
 | `root` | copy Caddy's local root CA to `tmp/playground/caddy-root.crt` (new with every fresh volume; `up` always re-exports it) and verify the module against it |
 | `status` | containers, the URL and the module's version |
 | `reset` | a fresh module without a new root: delete the module's Redis key, restart `app` (`-t 1`) |
-| `down` | `docker compose down -v -t 1` (the app ignores SIGTERM), then delete `.env`, the attestation key, the root and the passphrase files; checks that no container and no volume of the project is left |
+| `down` | `docker compose down -v -t 1` (the app ignores SIGTERM), then delete `.env`, the attestation key, the root, the build log and the passphrase files; checks that no container and no volume of the project is left |
+| `digests` | per image of the project its id and registry digests, and the app's base image as the last build resolved it (the CI job summary) |
 
 - **Pin** (REQ-TEST-015): `scripts/hem-playground.pin` holds the one 40-hex
   commit (optionally a tag beside it) — until a step changes it
@@ -73,7 +74,11 @@ own module.
   `scripts/compose-ports-check.mjs` reads `docker compose config` and refuses
   any publication on another address before anything starts.
 - **Variables of the scripts** (kept by `live-local.sh` through its clean-up):
-  `EHEM_PLAYGROUND_PORT` (default `18443`), `EHEM_PLAYGROUND_SOURCE` (default
+  `EHEM_PLAYGROUND_PORT` (default `18443`; `443` gives `https://test.localhost`),
+  `EHEM_PLAYGROUND_LOOPBACK` (`both`, the default, or `127.0.0.1`: the CI live
+  job's publication on 127.0.0.1 only through
+  `scripts/playground.compose.ipv4.yaml`, with the port check admitting nothing
+  else; `live-local.sh` clears it), `EHEM_PLAYGROUND_SOURCE` (default
   https://github.com/encedo/hem-playground; a local clone may be named to work
   without network — its `manager` and `manager/sdk` submodule checkouts are then
   the fetch sources, with `protocol.file.allow=always` for those two only).
@@ -115,6 +120,78 @@ token. Outside `live-local.sh`: `npm run build`, then
 `EHEM_TEST_CACERT=tmp/playground/caddy-root.crt` and the two passphrase
 variables set from the files `tmp/playground/user.pass` and
 `tmp/playground/master.pass` (never typed on a command line).
+
+## The live job in CI (`.github/workflows/live.yml`)
+
+REQ-BUILD-008, ARCHITECTURE.md §8.1. `ci.yml` stays unit-only (REQ-BUILD-005);
+the live suites run in a workflow of their own:
+
+- **When:** a manual run (`workflow_dispatch`) and pushes of `v*` tags — never
+  on branch pushes or pull requests. GitHub offers the manual run only for a
+  workflow on the default branch, which gets this file only with a release, so
+  the first CI run is the push of the release-candidate tag `v1.0.0-rc.1`
+  (STEP-M4A-290); a tag push runs the tagged commit's workflow.
+- **What:** one job on `ubuntu-24.04`, matrix `policy: [none, all]`,
+  `fail-fast: false`, `permissions: contents: read`, no repository secret. Per
+  leg: hem-playground checked out at the commit of `scripts/hem-playground.pin`
+  (no ref of its own, no persisted credentials); `npm ci && npm run build`; two
+  passphrases generated into 0600 files under `$RUNNER_TEMP/live-pass`, masked,
+  never in `$GITHUB_ENV`, an output or an artifact; `127.0.0.1 test.localhost`
+  added to `/etc/hosts` (the job checks that the name resolves to loopback
+  only, with `127.0.0.1` among the addresses); `scripts/playground.sh up` with
+  `EHEM_PLAYGROUND_PORT=443` and `EHEM_PLAYGROUND_LOOPBACK=127.0.0.1` — Caddy
+  published on `127.0.0.1:443` only, the port check refusing anything else,
+  the module reached as `https://test.localhost` with Caddy's root as
+  `EHEM_TEST_CACERT` (the only extra anchor; `NODE_EXTRA_CA_CERTS` stays unset,
+  so `tests/integration/reach.test.ts` also checks that the default trust
+  refuses the module); the init helper with `EHEM_TEST_DISPOSABLE=1` and the
+  leg's policy, then once more (it must refuse the initialised module);
+  `npm run test:integration`, then `npm run test:disposable` with
+  `EHEM_TEST_DISPOSABLE=1` (each runs when the one before failed, as long as
+  the init passed; one attempt per test); the leak check; the upload; the job
+  summary; `scripts/playground.sh down` and the passphrase files removed in an
+  `always()` step.
+- **What it contacts:** its own module only. The hosted `*.playground.ence.do`
+  modules are refused by the harness and never configured. Outbound:
+  github.com (this repository, hem-playground and its `manager` submodules over
+  HTTPS), the container registries and the Alpine package mirror (the module's
+  images), the npm registry and `api.encedo.com` (the check-in a fresh module
+  needs, [OAS] 863-866, and the tests that contact it).
+- **What it uploads:** after a fixed-string search of every log for both
+  passphrases (`grep -F -f`; a hit fails the job and the upload is skipped),
+  the artifact `live-logs-<policy>` with the logs of `$RUNNER_TEMP/live-logs/`
+  only (`playground.log`, `init.log`, `reinit.log`, `integration.log`,
+  `disposable.log`), kept 7 days.
+- **The job summary:** the hem-playground commit and its submodules, the
+  published address, the image ids and registry digests with the app's base
+  image, the policy read back, the counts of both suites, the leak check and
+  the time of each step.
+
+**Local replay** of the committed file, step by step (`scripts/live-replay.mjs`):
+
+```sh
+npm run live:replay -- --policy both          # or none / all; --keep keeps the workspaces
+EHEM_PLAYGROUND_SOURCE=../hem-playground npm run live:replay   # a local clone: no network for the checkout
+```
+
+Per leg a fresh clone of `HEAD` is the workspace and a fresh directory the
+runner temp; each `run:` step runs as GitHub's `shell: bash` does
+(`bash --noprofile --norc -eo pipefail`) with the workflow, job and step `env:`,
+its `if:` (the status functions, `steps.<id>.outcome`, `matrix`, `runner`,
+`github`), `$GITHUB_OUTPUT`, `$GITHUB_ENV`, `$GITHUB_STEP_SUMMARY` and
+`::add-mask::`. The actions are stood in for (checkout: the fresh clone, and a
+clone of hem-playground at the step's `ref`; setup-node: the local Node major;
+upload-artifact: a copy). Differences from a GitHub runner, printed at the
+start: the port is `EHEM_PLAYGROUND_PORT` (default 18443, never 443, which
+another playground stack may hold) with `EHEM_TEST_URL` to match; `/etc/hosts`
+is not written (the step's resolution check still runs; here `test.localhost`
+resolves to `::1` and `127.0.0.1`, and Node connects to `127.0.0.1` after the
+refused `::1`); hem-playground comes from `EHEM_PLAYGROUND_SOURCE` when set.
+It starts from a clean environment (no `EHEM_*`, `VIRTUAL_*`, `GITHUB_*`,
+`RUNNER_*` or `NODE_EXTRA_CA_CERTS`) and refuses a URL the hosted refusal or
+the disposable host rule would refuse. Output: `tmp/replay/<UTC time>/<leg>/`
+(`console.log`, `summary.md`, `artifacts/`), and beyond the job a check that no
+masked value appears in the console log or the uploaded files.
 
 ## Environment (`tests/support/device-env.ts`)
 
