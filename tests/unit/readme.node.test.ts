@@ -148,7 +148,11 @@ describe('README', () => {
     expect(text).toMatch(/\*\*409\*\* is every state conflict/);
     expect(text).toContain('OAS 157-166');
     expect(text).toMatch(/\*\*503\*\* is a device soft-bricked/);
-    expect(text).toMatch(/still catches them/);
+    expect(text).not.toMatch(/still catches them/);
+    expect(text).toMatch(/no longer matches it/);
+    expect(text).toMatch(/no longer catches a 503/);
+    expect(text).toContain('OAS 357, 1927-1932');
+    expect(text).toContain('OAS 4631-4637');
   });
 
   // verifies: REQ-API-011

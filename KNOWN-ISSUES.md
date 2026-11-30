@@ -127,15 +127,20 @@ themselves.
 ## OPEN — Logins are slow on purpose, and slower after failures (fw 1.3.1)
 
 **Status:** open (documented firmware behaviour) · **Affected:**
-REQ-AUTH-001, REQ-AUTH-006, REQ-AUTH-027; `GET` / `POST /api/auth/token`,
-the other `/api/auth/*` endpoints
+REQ-AUTH-001, REQ-AUTH-006, REQ-AUTH-027; `POST /api/auth/token`,
+`POST /api/auth/ext/token`
 
 ### Symptom
-Every reply of an auth endpoint is delayed to at least 500 ms; after more
-than three failures the minimum is 1500 ms, until a success arrives more
-than 15 s after the last failure. The failure counter is shared by every
-client of the device (OAS 734-739). A passphrase login is two such replies
-(challenge and proof), so it takes at least about 1 s.
+Every reply of the login proof, `POST /api/auth/token`, is delayed to at
+least 500 ms after the request reached the handler; after more than three
+failures the minimum is 1500 ms, until a success arrives more than 15 s
+after the last failure. The failure counter is shared by every client of
+the device (OAS 734-739). The challenge, `GET /api/auth/token`, is not
+delayed (OAS 646), so a passphrase login takes at least about 500 ms, or
+1500 ms after more than three failures. The token exchange of a remote
+approval, `POST /api/auth/ext/token`, has the same padding with its own
+device-wide counter of remote failures; its 400, 403 and 409 are neither
+delayed nor counted (OAS 1440-1444).
 
 ### Mitigation (client-side)
 The session caches tokens (8 hours by default, at most 12) and logs in once

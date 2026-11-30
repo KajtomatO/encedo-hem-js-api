@@ -38,6 +38,14 @@ describe('KNOWN-ISSUES.md', () => {
     }
   });
 
+  it('limits the login delay to the proof and the ext/token exchange, not the challenge', () => {
+    const entry = entries.find((e) => e.startsWith('OPEN — Logins are slow')) ?? '';
+    expect(entry).toContain('OAS 646');
+    expect(entry).toContain('OAS 1440-1444');
+    expect(entry).toMatch(/at least about 500 ms/);
+    expect(entry).not.toMatch(/about 1 s|other `\/api\/auth\/\*`/);
+  });
+
   it('names the default timeout the ML-DSA lock wait collides with, and the way out', () => {
     const entry = entries.find((e) => e.startsWith('OPEN — ML-DSA')) ?? '';
     expect(entry).toContain('DEFAULT_TIMEOUT_MS');

@@ -216,8 +216,10 @@ Facts about the device that shape the design (firmware 1.3.1, [OAS]):
   dashboard upgrade exist only there [OAS] 30; another build answers 404
   for them [OAS] 346, and every upload 400 [OAS] 107. Attestation runs on
   both builds since 1.3.x [OAS] 398-400.
-- **Login is deliberately slow.** Login responses are delayed to at least
-  500 ms, and to 1500 ms after more than three failures [OAS] 734-739.
+- **Login is deliberately slow.** The login proof (`POST /api/auth/token`)
+  is delayed to at least 500 ms, and to 1500 ms after more than three
+  failures [OAS] 734-739; the challenge is not delayed [OAS] 646;
+  `ext/token` has the same padding with its own counter [OAS] 1440-1444.
 - **Header names are matched case-insensitively** [OAS] 51, 426-428.
   History: firmware 1.2.2 matched `Content-Length`, `Content-Type` and
   `Authorization` only in that exact spelling — a lowercase name counted as
@@ -656,8 +658,9 @@ HEM differs, `docs/FW-1.3.1-DIFFERENCES.md` records it):
 - **Idle and DoS limits.** 2 s idle before or between requests, and the
   DoS protection bounds the header block (factory default 2 s); the
   connection is closed with no HTTP status [OAS] 52, 424.
-- **Login delay.** At least 500 ms per auth reply, 1500 ms after more than
-  three failures [OAS] 734-739.
+- **Login delay.** At least 500 ms per login-proof reply, 1500 ms after
+  more than three failures [OAS] 734-739; the challenge is not delayed
+  [OAS] 646.
 - **Upgrade from 1.2.2.** Keys and TLS material become unreadable; wipe
   over plain HTTP and provision again [OAS] 452-463.
 - **Verify fails closed.** 200 `verified: false` for an invalid signature

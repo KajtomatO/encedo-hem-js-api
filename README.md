@@ -8,9 +8,11 @@ dependencies and uses only `fetch` and Web Crypto.
 > it targets **firmware 1.3.1** (milestone M4), supports firmware 1.3.x
 > only and breaks the 0.2.1 API where the firmware requires it — see
 > [`docs/MIGRATION-1.0.md`](docs/MIGRATION-1.0.md). Every operation release
-> firmware serves is bound (milestones M1 to M4), unit-tested, and run live
-> against a local virtual HEM; the run on a physical 1.3.1 device (M4B)
-> comes before 1.0.0. The published release is 0.2.1 (npm
+> firmware serves is bound (milestones M1 to M4) and unit-tested; the live
+> suites run against a local virtual HEM, except what
+> [`docs/FW-1.3.1-DIFFERENCES.md`](docs/FW-1.3.1-DIFFERENCES.md) marks as
+> skipped or as a physical-device check. The run on a physical 1.3.1
+> device (M4B) comes before 1.0.0. The published release is 0.2.1 (npm
 > `@kajtomato/encedo-hem-sdk`), the last one for firmware 1.2.2, verified
 > on a development device in October 2026. `docs/COVERAGE.md` maps the 94
 > operations of the 1.3.1 contract: 73 to the public call that covers each,
@@ -114,8 +116,11 @@ Firmware 1.3.1 gives each status one meaning (OAS 334-358, 434-435):
   KID or log file: `HemNotFoundError`, a subclass of `HemDeviceError`.
 - **406** means only that the operation failed: a flash write, a crypto
   failure, an upload that ended early, a refused remote approval, bad CBC
-  padding. A missing key is no longer a 406 (one exception: `crypto.hmac`
-  with a stored key still answers every failure with 406).
+  padding. A missing key is a 406 only in two cases: `crypto.hmac` with a
+  stored key still answers every failure with 406, and a key read
+  (`GET /api/keymgmt/get`) answers 406 instead of 404 for a KID that does
+  not exist when the key storage is full to its last chunk or the walk
+  stops at a corrupted record length (OAS 4631-4637).
 - **409** is every state conflict: not or already initialised, busy (a
   software install, or the disk format after provisioning, makes every call
   but `system.status()` and `system.version()` answer 409, OAS 157-166), the
@@ -124,14 +129,25 @@ Firmware 1.3.1 gives each status one meaning (OAS 334-358, 434-435):
   message names the causes that apply to the call. A refused key-storage
   reclaim is its subclass `HemDefragRefusedError`, with the device's
   report.
-- **503** is a device soft-bricked by a check-in (it answers only
-  `/api/system/checkin` until a power cycle; OAS 357): `HemRemoteLockError`,
-  a subclass of `HemDeviceStateError`. The key-storage reclaim calls also
-  answer 503 when the device has no RAM for the check right now.
+- **503** is a device soft-bricked by a check-in (action `B`):
+  `HemRemoteLockError`, a subclass of `HemDeviceStateError`. The brick
+  closes the device's listening sockets until power-up, so the 503 comes
+  only on a connection that was still open, such as a kept-alive browser
+  connection, for every request but `/api/system/checkin`; a new
+  connection — every request of the library's Node.js transport — fails
+  as `HemUnreachableError` (OAS 357, 1927-1932). The key-storage reclaim
+  calls also answer 503 when the device has no RAM for the check right
+  now.
 
-The two new classes extend classes of 0.2.1, so an `instanceof` check
-written for 0.2.1 still catches them; their `code` is new
-(`docs/MIGRATION-1.0.md`).
+Both new classes change outcomes of 0.2.1 (`docs/MIGRATION-1.0.md`, "A
+missing key or KID is `HemNotFoundError`" and "A remotely locked device is
+`HemRemoteLockError`"). `HemNotFoundError` extends `HemDeviceError`, so an
+`instanceof HemDeviceError` check written for 0.2.1 still catches a 404;
+but 0.2.1 raised `HemOperationFailedError` for a missing key, and that
+check no longer matches it. `HemRemoteLockError` extends
+`HemDeviceStateError`, not `HemDeviceError`, which 0.2.1 raised for a 503,
+so an `instanceof HemDeviceError` check no longer catches a 503. The
+`code` of both is new (`NOT_FOUND`, `REMOTE_LOCK`).
 
 ### Hardware builds: PPA and EPA
 
