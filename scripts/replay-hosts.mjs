@@ -1,5 +1,5 @@
 // Preloaded by the local replay of the CI live job (scripts/live-replay.mjs) into
-// every Node process of the steps after the job's `hosts` step, through
+// every Node process of the job's `hosts` step and of the steps after it, through
 // NODE_OPTIONS=--import: it stands in for the line `127.0.0.1 test.localhost`
 // that the job adds to the runner's /etc/hosts, which the replay does not write
 // on the development machine. Node's resolver then answers `test.localhost` with

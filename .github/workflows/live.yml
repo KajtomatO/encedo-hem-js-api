@@ -112,14 +112,12 @@ jobs:
         id: hosts
         run: |
           echo '127.0.0.1 test.localhost' | sudo tee -a /etc/hosts > /dev/null
-          addresses="$(getent ahosts test.localhost | awk '{ print $1 }' | sort -u | tr '\n' ' ')"
-          echo "test.localhost resolves to: $addresses"
-          # 127.0.0.1 must be among them and nothing but loopback; a synthesised ::1 beside it is refused
-          # at once (nothing is published there) and Node connects to 127.0.0.1 next.
-          [[ " $addresses" == *' 127.0.0.1 '* ]]
-          for address in $addresses; do
-            [[ "$address" == 127.0.0.1 || "$address" == ::1 ]] || { echo "::error::test.localhost resolves to $address"; exit 1; }
-          done
+          echo "getent: $(getent ahosts test.localhost | awk '{ print $1 }' | uniq | tr '\n' ' ')"
+          # The module is published on 127.0.0.1 only, and the tests connect to the first address Node's
+          # resolver gives (reach.test 'by IP address'): Node must answer 127.0.0.1 and nothing else.
+          addresses="$(node -e "require('node:dns').lookup('test.localhost', { all: true }, (e, a) => { if (e) throw e; console.log(a.map((x) => x.address).join(' ')); })")"
+          echo "test.localhost resolves in Node to: $addresses"
+          [[ "$addresses" == 127.0.0.1 ]] || { echo "::error::test.localhost must resolve to 127.0.0.1 only, got: $addresses"; exit 1; }
 
       - name: Start the module
         id: module

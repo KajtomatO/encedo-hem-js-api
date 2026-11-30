@@ -17,10 +17,12 @@
 // GitHub runner, printed at the start: the module's port is
 // EHEM_PLAYGROUND_PORT (default 18443, never 443: another playground stack may
 // hold it here) with EHEM_TEST_URL to match; the `hosts` step does not write
-// /etc/hosts on this machine (its resolution check still runs) — instead the
-// later steps' Node processes preload scripts/replay-hosts.mjs, which answers
-// test.localhost with 127.0.0.1 only, as the runner's resolver does with the
-// job's /etc/hosts line (curl and getent still see this machine's answer); and
+// /etc/hosts on this machine — instead the Node processes of that step (its
+// resolution check, which requires Node to answer 127.0.0.1 only) and of the
+// later steps preload scripts/replay-hosts.mjs, which answers test.localhost
+// with 127.0.0.1 only, as the runner's resolver does with the job's /etc/hosts
+// line (curl and getent still see this machine's answer; the step only prints
+// getent's); and
 // EHEM_PLAYGROUND_SOURCE is passed to the steps when set (a local clone, no
 // network for the checkout).
 //
@@ -298,6 +300,13 @@ async function runLeg({ job, workflow, policy, runDir, head, branch, overrides, 
     }
     print(`::: ${name}`);
     const stepStart = Date.now();
+    if (step.id === 'hosts') {
+      // The runner's /etc/hosts line, written by this step, for the Node processes of this step's
+      // resolution check and of every later step (scripts/replay-hosts.mjs).
+      const shim = `--import=${pathToFileURL(join(workspace, 'scripts/replay-hosts.mjs')).href}`;
+      addedEnv.NODE_OPTIONS = [base.NODE_OPTIONS, shim].filter(Boolean).join(' ');
+      print(`replay: from this step on, Node resolves test.localhost to 127.0.0.1 only (NODE_OPTIONS ${shim})`);
+    }
     const env = { ...base, ...jobEnv, ...addedEnv, ...fromMap(step.env) };
     let ok = true;
     let outputs = {};
@@ -309,7 +318,7 @@ async function runLeg({ job, workflow, policy, runDir, head, branch, overrides, 
         if (step.id === 'hosts') {
           const kept = script.split('\n').filter((line) => !/sudo tee -a \/etc\/hosts/.test(line));
           if (kept.length !== script.split('\n').length - 1) throw new Error('the hosts step must write /etc/hosts in exactly one line');
-          print('replay: /etc/hosts is not written on this machine; the resolution check runs');
+          print('replay: /etc/hosts is not written on this machine; the resolution check runs in Node through the stand-in');
           script = kept.join('\n');
         }
         script = interpolate(script, context());
@@ -329,12 +338,6 @@ async function runLeg({ job, workflow, policy, runDir, head, branch, overrides, 
     } catch (error) {
       ok = false;
       print(`error: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    if (ok && step.id === 'hosts') {
-      // The runner's /etc/hosts line, for the Node processes of the later steps (scripts/replay-hosts.mjs).
-      const shim = `--import=${pathToFileURL(join(workspace, 'scripts/replay-hosts.mjs')).href}`;
-      addedEnv.NODE_OPTIONS = [base.NODE_OPTIONS, shim].filter(Boolean).join(' ');
-      print(`replay: later steps resolve test.localhost to 127.0.0.1 only in Node (NODE_OPTIONS ${shim})`);
     }
     const seconds = Math.round((Date.now() - stepStart) / 1000);
     if (!ok) status.failed = true;
@@ -461,7 +464,7 @@ async function main() {
     process.stdout.write(`[replay] ${line}\n`);
   };
   note(`run ${runId}: ${WORKFLOW} job ${jobName} at ${head} (${branch})${dirty ? ' — uncommitted changes are NOT replayed' : ''}, legs ${legs.join(' ')}`);
-  note(`differences from a GitHub runner: EHEM_PLAYGROUND_PORT=${port} and EHEM_TEST_URL=${url} (the job: ${job.env?.EHEM_PLAYGROUND_PORT} and ${job.env?.EHEM_TEST_URL}); no /etc/hosts line, Node resolves test.localhost to 127.0.0.1 through scripts/replay-hosts.mjs after the hosts step; hem-playground from ${overrides.source || 'github.com'}`);
+  note(`differences from a GitHub runner: EHEM_PLAYGROUND_PORT=${port} and EHEM_TEST_URL=${url} (the job: ${job.env?.EHEM_PLAYGROUND_PORT} and ${job.env?.EHEM_TEST_URL}); no /etc/hosts line, Node resolves test.localhost to 127.0.0.1 through scripts/replay-hosts.mjs from the hosts step on; hem-playground from ${overrides.source || 'github.com'}`);
   note('environment: no EHEM_*, VIRTUAL_*, GITHUB_*, RUNNER_* or NODE_EXTRA_CA_CERTS inherited; hem.env not read');
   let failed = 0;
   for (const leg of legs) {

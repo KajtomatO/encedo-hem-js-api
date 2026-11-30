@@ -137,8 +137,10 @@ the live suites run in a workflow of their own:
   (no ref of its own, no persisted credentials); `npm ci && npm run build`; two
   passphrases generated into 0600 files under `$RUNNER_TEMP/live-pass`, masked,
   never in `$GITHUB_ENV`, an output or an artifact; `127.0.0.1 test.localhost`
-  added to `/etc/hosts` (the job checks that the name resolves to loopback
-  only, with `127.0.0.1` among the addresses); `scripts/playground.sh up` with
+  added to `/etc/hosts` (the job checks that Node's resolver answers
+  `test.localhost` with `127.0.0.1` and nothing else — no `::1` beside it,
+  since nothing is published there and the tests connect to the first
+  address); `scripts/playground.sh up` with
   `EHEM_PLAYGROUND_PORT=443` and `EHEM_PLAYGROUND_LOOPBACK=127.0.0.1` — Caddy
   published on `127.0.0.1:443` only, the port check refusing anything else,
   the module reached as `https://test.localhost` with Caddy's root as
@@ -184,12 +186,14 @@ clone of hem-playground at the step's `ref`; setup-node: the local Node major;
 upload-artifact: a copy). Differences from a GitHub runner, printed at the
 start: the port is `EHEM_PLAYGROUND_PORT` (default 18443, never 443, which
 another playground stack may hold) with `EHEM_TEST_URL` to match; `/etc/hosts`
-is not written — the step's resolution check still runs, and the Node
-processes of the later steps preload `scripts/replay-hosts.mjs`
+is not written — instead the Node processes of the hosts step (its
+resolution check) and of the later steps preload `scripts/replay-hosts.mjs`
 (`NODE_OPTIONS=--import`), which answers `test.localhost` with `127.0.0.1`
-only, as the runner's resolver does with the job's line (here the system
-answers `::1` first, and `tests/integration/reach.test.ts` connects to the
-first address it is given); hem-playground comes from `EHEM_PLAYGROUND_SOURCE`
+only, as the runner's resolver does with the job's line, so the check and the
+tests make the same assumption as on the runner (here the system answers
+`::1` first, which the job's check refuses, and
+`tests/integration/reach.test.ts` connects to the first address it is
+given); hem-playground comes from `EHEM_PLAYGROUND_SOURCE`
 when set.
 It starts from a clean environment (no `EHEM_*`, `VIRTUAL_*`, `GITHUB_*`,
 `RUNNER_*` or `NODE_EXTRA_CA_CERTS`) and refuses a URL the hosted refusal or

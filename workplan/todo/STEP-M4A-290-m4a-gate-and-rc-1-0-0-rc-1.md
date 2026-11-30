@@ -702,9 +702,10 @@ cancelled: null
   the port check run with `--only 127.0.0.1`) and reaches it as
   `https://test.localhost` through an `/etc/hosts` line — REQ-BUILD-008 as
   written — while the local harness keeps `127.0.0.1` + `[::1]` on 18443
-  (the STEP-M4A-060 item above is still open). The job's hosts step accepts a
-  synthesised `::1` beside `127.0.0.1` (refused at once, nothing is published
-  there) rather than failing; it fails on any non-loopback address. If the
+  (the STEP-M4A-060 item above is still open). The job's hosts step requires
+  Node's resolver to answer `test.localhost` with `127.0.0.1` and nothing
+  else, so a `::1` beside it fails that step rather than reach.test later
+  (review fix; the replay's stand-in applies from that step on). If the
   wording becomes "loopback 127.0.0.1 and ::1, dedicated port", the IPv4 mode
   can go. Observed on the dev host while replaying: `getaddrinfo` now answers
   `test.localhost` with `::1` then `127.0.0.1` and Node connects to
@@ -712,7 +713,8 @@ cancelled: null
   paragraph says Node does not fall back; that held for an answer of `::1`
   only), but `tests/integration/reach.test.ts` "by IP address" uses the first
   address and fails there; the replay therefore stands in for the job's
-  hosts line in Node (`scripts/replay-hosts.mjs`).
+  hosts line in Node (`scripts/replay-hosts.mjs`), and the job's check now
+  refuses that answer.
 - STEP-M4A-280: `NODE_EXTRA_CA_CERTS` is not set in the job, although the
   step notes named it beside `EHEM_TEST_CACERT`: with it set,
   `reach.test.ts` skips its check that the default trust refuses the module,

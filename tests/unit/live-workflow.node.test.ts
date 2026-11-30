@@ -142,7 +142,10 @@ describe('live.yml: the module', () => {
     expect(override).not.toContain('::1');
     const hosts = stepById('hosts');
     expect(hosts.run).toContain("echo '127.0.0.1 test.localhost' | sudo tee -a /etc/hosts");
-    expect(hosts.run).toContain("[[ \" $addresses\" == *' 127.0.0.1 '* ]]");
+    // Node's resolver (what the tests connect with) must answer 127.0.0.1 and nothing else: no ::1 beside it.
+    expect(hosts.run).toContain("require('node:dns').lookup('test.localhost', { all: true }");
+    expect(hosts.run).toContain('[[ "$addresses" == 127.0.0.1 ]] || { echo "::error::test.localhost must resolve to 127.0.0.1 only');
+    expect(hosts.run).not.toContain('::1');
     expect(indexOf('hosts')).toBeLessThan(indexOf('module'));
   });
 
@@ -368,8 +371,8 @@ describe('the replay’s expressions', () => {
     expect(source).toContain('/sudo tee -a \\/etc\\/hosts/');
     expect(source).toMatch(/!\/\^\(EHEM_\|VIRTUAL_\|GITHUB_\|RUNNER_\|ACTIONS_\)\/\.test\(name\) && name !== 'NODE_EXTRA_CA_CERTS'/);
     expect(read('package.json')).toContain('"live:replay": "node scripts/live-replay.mjs"');
-    // After the hosts step, Node answers test.localhost as the runner's /etc/hosts line does.
-    expect(source).toContain("if (ok && step.id === 'hosts') {");
+    // From the hosts step on (its own resolution check included), Node answers test.localhost as the runner's /etc/hosts line does.
+    expect(source).toMatch(/if \(step\.id === 'hosts'\) \{\n[^]*?addedEnv\.NODE_OPTIONS = [^]*?\n    const env = \{ \.\.\.base, \.\.\.jobEnv, \.\.\.addedEnv/);
     expect(source).toContain("pathToFileURL(join(workspace, 'scripts/replay-hosts.mjs'))");
   });
 
