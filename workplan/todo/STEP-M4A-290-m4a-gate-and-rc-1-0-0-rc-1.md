@@ -734,6 +734,11 @@ cancelled: null
   with the unit test (no YAML dependency; cross-checked against PyYAML on the
   three workflows, and `actionlint` 1.7.7 clean on `live.yml`). The
   GitHub-hosted run is first evidenced at the `v1.0.0-rc.1` push.
+- STEP-M4A-280: the trace run at its finalisation set REQ-TEST-004 and
+  REQ-TEST-012 to `verified` by the §3.2 rule while each keeps an open
+  non-(M4B) box (REQ-TEST-004 box 6, the m3b-cycle decision; REQ-TEST-012
+  box 5, the CI run at this step), and REQ-OPS-010 to `verified` with only
+  its (M4B) box open. Same question as the STEP-M4A-270 item above.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.

@@ -1,7 +1,7 @@
 ---
 id: REQ-TEST-004
 title: Disruptive tests run attended, or in the disposable class against the run's own module
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: CLAUDE.md; ARCHITECTURE.md §8; ARCHITECTURE.md §1; user decision 2026-11-29 (standing approval; decision 5 — disruptive tests run automatically only against a disposable loopback module the run itself created, behind EHEM_TEST_DISPOSABLE=1 and a parsed-loopback-host guard; on hosted or physical modules they stay attended); ref/api/hem-api-1.3.1.yaml (OAS 852 auth/init, 2228-2235 wipeout, 3082-3088 usbmode, 3218-3224 install_fw, 3350 install_ui, 3858-3865 reboot, 3908-3915 shutdown, 4016-4026 defrag/start, 544-547 the API reboots); https://github.com/KajtomatO/encedo-hem-c-api (the same disposable class for its 2.0.0)

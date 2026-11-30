@@ -1,7 +1,7 @@
 ---
 id: REQ-TEST-012
 title: Disposable-module guard — disruptive live tests and the init helper run only against a loopback module with an explicit opt-in
-status: approved
+status: verified
 priority: must
 revision: 3
 source: "user decision 2026-11-29 (standing approval; decision 5 — disruptive tests automatically only against a disposable loopback module the run itself created, behind EHEM_TEST_DISPOSABLE=1 and a parsed-loopback-host guard: WHATWG URL, userinfo, query, fragment and non-loopback hosts refused); https://github.com/encedo/hem-playground (local and hosted modules report the same `-sim` firmware); ref/api/hem-api-1.3.1.yaml (OAS 1622-1634 version readable without a token in any state); https://github.com/KajtomatO/encedo-hem-c-api (the same guard and refusal vectors for its 2.0.0, there on libcurl's parser)"

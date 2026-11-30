@@ -1,7 +1,7 @@
 ---
 id: REQ-OPS-010
 title: ECDH shared secret
-status: needs-reverify
+status: verified
 priority: must
 revision: 5
 source: start_point §4; user decision 2026-11-29 (standing approval; policy matrix 0x0 / 0x7 on the virtual HEM); ref/api/hem-api-1.3.1.yaml (OAS 345, 380-384, 472-477, 6575-6737, 6582-6599, 6685-6715, 11642-11660, 12276-12356); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
