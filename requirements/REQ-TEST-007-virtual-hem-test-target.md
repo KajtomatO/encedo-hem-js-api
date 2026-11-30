@@ -3,7 +3,7 @@ id: REQ-TEST-007
 title: Unattended live runs use a fresh local virtual HEM started for the run
 status: approved
 priority: must
-revision: 3
+revision: 4
 source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — M4A live runs on a local disposable hem-playground module run by Docker Compose, a fresh module per run, contact with api.encedo.com allowed); https://github.com/encedo/hem-playground (reference commit f475f49, reporting "Encedo nGINE FW v1.3.1-sim"); ref/api/hem-api-1.3.1.yaml (OAS 863-866 auth/init needs a set clock, 1800-1812 check-in in any state, 157-166 the busy window after init); https://github.com/KajtomatO/encedo-hem-c-api (the same target for its 2.0.0)
 depends_on: ["REQ-TEST-003", "REQ-TEST-004"]
 supersedes: REQ-TEST-005
@@ -71,5 +71,5 @@ REQ-TEST-009). Approved: user decision 2026-11-29 (standing approval).
 - [x] A local run of the integration suite against a fresh module,
       initialised by the helper, passes, with the module's `fwv` and the
       playground commit in the run log (STEP-M4A-060 baseline; final run
-      at the M4A gate). — Final run STEP-M4A-290 (2026-11-30): gate run 20261130T025205Z on 061df80 (version 1.0.0-rc.1), hem-playground f475f49f0d85c915977a7e0544720f994b75ea17 (manager 171dde8, manager/sdk 612d14c), both legs PASSED, integration 170 passed and disposable 42 passed / 2 skipped per leg, no `todo`, module fwv "Encedo nGINE FW v1.3.1-sim" and the playground commit in the run log; "down: no container and no volume of project hem-js left" after each leg. STEP-M4A-060 (2026-11-29): baseline run 20261129T045940Z, hem-playground f475f49, both policy legs: 60 passed and 10 todo (later steps) on each leg, module fwv "Encedo nGINE FW v1.3.1-sim" and commit f475f49f0d85c915977a7e0544720f994b75ea17 in the run log; the final run is the M4A gate.
+      at the M4A gate). — Final run STEP-M4A-290 (2026-11-30): gate run 20261130T025205Z on 061df80 (version 1.0.0-rc.1), re-run 20261130T032432Z on the final candidate commit 791813a with the same results, hem-playground f475f49f0d85c915977a7e0544720f994b75ea17 (manager 171dde8, manager/sdk 612d14c), both legs PASSED, integration 170 passed and disposable 42 passed / 2 skipped per leg, no `todo`, module fwv "Encedo nGINE FW v1.3.1-sim" and the playground commit in the run log; "down: no container and no volume of project hem-js left" after each leg. STEP-M4A-060 (2026-11-29): baseline run 20261129T045940Z, hem-playground f475f49, both policy legs: 60 passed and 10 todo (later steps) on each leg, module fwv "Encedo nGINE FW v1.3.1-sim" and commit f475f49f0d85c915977a7e0544720f994b75ea17 in the run log; the final run is the M4A gate.
 - [x] After the run the module's containers and volumes are gone (run log). — STEP-M4A-060 (2026-11-29): baseline run 20261129T045940Z, hem-playground f475f49, both policy legs: "down: no container and no volume of project hem-js left" after each leg.

@@ -1030,7 +1030,9 @@ the user decision of 2026-11-29.
   into a file for the user (D17), together with the list of decisions
   taken under the standing approval of 2026-11-29 for the user to review.
   **Gate passed 2026-11-30 (STEP-M4A-290)** on 061df80, version
-  `1.0.0-rc.1`: `npm run check` 183 files, 7290 tests passed (2 skipped),
+  `1.0.0-rc.1`, and again on the final candidate commit 791813a (a fix of
+  the `package.json` note, live run 20261130T032432Z, the same counts):
+  `npm run check` 183 files, 7290 tests passed (2 skipped),
   Node 24 and headless Chromium; local live run 20261130T025205Z on fresh
   modules of hem-playground `f475f49` for both legs (policy `[]` and the
   three bits, each read back): integration 170 passed, disposable 42
@@ -1038,7 +1040,9 @@ the user decision of 2026-11-29.
   clean; `docs/COVERAGE.md` without a pending row; `live.yml` present; the
   surface frozen as `tests/surface/public-api-1.0.0.txt`. Open for the
   user: the tag `v1.0.0-rc.1` (message drafted), the staged package, the
-  first CI live run, and the review list in the step.
+  first CI live run, and the review list in the step. M4A is passed
+  pending the user's tag; STEP-M4A-290 stays in `workplan/doing/` until
+  then.
 - **M4B — firmware 1.3.1: physical validation.** With the user, on the
   physical unit (D10): upgrade to 1.3.1, wipe over plain HTTP, provision;
   the full live suite and the attended checks against the unit (real
