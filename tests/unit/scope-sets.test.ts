@@ -173,7 +173,15 @@ describe('one acquisition for a scope set', () => {
     const fake = device();
     const client = newClient(fake);
     await Promise.all([call(client, 'keymgmt:list'), client.auth.login(['keymgmt:list', 'keymgmt:gen']), call(client, 'keymgmt:list')]);
-    expect(logins(fake)).toEqual(['keymgmt:list', ['keymgmt:list', 'keymgmt:gen']]);
+    // Two acquisitions run side by side. Which proof reaches the device first
+    // depends on when each one's Web Crypto signature completes (off the main
+    // thread), so the order of the two logins is not part of the contract.
+    const proofs = logins(fake);
+    expect(proofs).toHaveLength(2);
+    expect(proofs).toEqual(expect.arrayContaining(['keymgmt:list', ['keymgmt:list', 'keymgmt:gen']]));
+    expect(fake.requestsTo('GET', '/api/auth/token')).toHaveLength(2);
+    // The second call for keymgmt:list joined the first one's acquisition, not the set's.
+    expect(bearers(fake)).toEqual(['keymgmt:list', 'keymgmt:list']);
   });
 
   // verifies: REQ-AUTH-004, REQ-AUTH-007
