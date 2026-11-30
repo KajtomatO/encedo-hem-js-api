@@ -1,9 +1,10 @@
 // Public-surface rule (REQ-API-015): the build matches the working snapshot
-// of the 1.0.0 surface. Until the freeze at the M4A gate (STEP-M4A-290) a step
-// that removes or changes an entry edits tests/surface/public-api.txt by hand
-// and names the 0.2.1 entry in docs/MIGRATION-1.0.md (REQ-API-016); after the
-// freeze a frozen entry may not be removed or changed. Regenerate after an
-// intended addition: `npm run surface:update` (writes additions only).
+// tests/surface/public-api.txt, and every entry of the 1.0.0 surface frozen at
+// 1.0.0-rc.1 (tests/surface/public-api-1.0.0.txt) stays as it is: a frozen
+// entry may not be removed or changed, also not by editing the working
+// snapshot. Regenerate after an intended addition: `npm run surface:update`
+// (writes additions to the working snapshot only).
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,11 +17,16 @@ const dist = join(root, 'dist');
 const snapshotFile = join(root, 'tests/surface/public-api.txt');
 
 /**
- * The freeze switch: `null` while the 1.0.0 surface is being built; the M4A
- * gate (STEP-M4A-290) commits the frozen copy and sets its path here, in the
- * same commit that sets the version to 1.0.0-rc.1.
+ * The freeze switch: the 1.0.0 surface, frozen at the M4A gate in the commit
+ * that set the version to 1.0.0-rc.1 (`null` only while 1.0.0 was being built).
  */
-const FROZEN_SNAPSHOT: string | null = null;
+const FROZEN_SNAPSHOT: string | null = 'tests/surface/public-api-1.0.0.txt';
+/**
+ * SHA-256 of the frozen file as committed at 1.0.0-rc.1 (1004 entries). A
+ * change to a frozen entry before the final 1.0.0 tag needs a further release
+ * candidate and a migration-notes item (REQ-API-015), and only then a new value here.
+ */
+const FROZEN_SHA256 = '8f8f6879437d027c8eed80e2c914a1573327956ac8a52bfce4e1cce1fdff91ce';
 
 const version = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string }).version;
 
@@ -56,6 +62,14 @@ describe('public surface', () => {
     const major = Number(version.split('.')[0]);
     if (major >= 1) expect(FROZEN_SNAPSHOT, `REQ-API-015: version ${version} needs the frozen 1.0.0 snapshot`).not.toBeNull();
     if (FROZEN_SNAPSHOT !== null) expect(existsSync(join(root, FROZEN_SNAPSHOT)), FROZEN_SNAPSHOT).toBe(true);
+  });
+
+  // verifies: REQ-API-015
+  it('keeps the frozen 1.0.0 snapshot as committed at 1.0.0-rc.1', () => {
+    expect(FROZEN_SNAPSHOT).not.toBeNull();
+    const text = readFileSync(join(root, FROZEN_SNAPSHOT as string), 'utf8');
+    expect(createHash('sha256').update(text).digest('hex'), 'REQ-API-015: the frozen snapshot is not edited').toBe(FROZEN_SHA256);
+    expect(parseSurface(text).size).toBe(1004);
   });
 
   it('covers every declaration file of the build', () => {

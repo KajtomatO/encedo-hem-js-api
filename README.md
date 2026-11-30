@@ -4,7 +4,8 @@ TypeScript client for the REST API of the **Encedo HEM** hardware security
 module. One package runs in Node.js and in browsers. It needs no runtime
 dependencies and uses only `fetch` and Web Crypto.
 
-> **Status:** the `development` branch is version **1.0.0** in the making:
+> **Status:** the `development` branch is **1.0.0-rc.1**, the first release
+> candidate of 1.0.0, with its public surface frozen:
 > it targets **firmware 1.3.1** (milestone M4), supports firmware 1.3.x
 > only and breaks the 0.2.1 API where the firmware requires it — see
 > [`docs/MIGRATION-1.0.md`](docs/MIGRATION-1.0.md). Every operation release
@@ -510,6 +511,8 @@ that firmware. A device upgraded from 1.2.2 to 1.3.1 cannot read its old
 key storage: its keys, TLS key and certificate included, are gone and HTTPS
 does not start until it is **wiped and initialised again** (`system.wipe()`
 over plain HTTP, then `auth.provision`; OAS 452-463).
+
+<!-- implements: REQ-API-016 — the README links the migration notes -->
 
 **Versioning.** Release 1.0.0 is the one release that removes or changes
 parts of the 0.2.1 API where firmware 1.3.1 requires it; every such change

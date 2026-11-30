@@ -9,6 +9,7 @@
 // implements: REQ-TEST-008 — hostedRefusal: the hosted playground modules are never a target.
 // implements: REQ-TEST-010 — firmwareIs13x: the 1.3.x rule of the firmware gate.
 // implements: REQ-TEST-012 — disposableUrlRefusal / resolvesToLoopbackOnly / disposableRefusal, isSimFirmware.
+// implements: REQ-TEST-009 — disposableUrlRefusal: the disposable suite never reaches a non-loopback host such as the physical unit.
 import { lookup as dnsLookup } from 'node:dns/promises';
 
 /** One resolved address, as `dns.lookup(host, { all: true })` returns it. */

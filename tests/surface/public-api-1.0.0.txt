@@ -1,0 +1,1004 @@
+AES_BLOCK_BYTES	export declare const AES_BLOCK_BYTES=16
+ATTESTATION_HPKE_ENC_BYTES	export declare const ATTESTATION_HPKE_ENC_BYTES:readonly[32,56,65,97,133,768,1088,1568]
+ATTESTATION_KEM_CIPHERTEXT_BYTES	export declare const ATTESTATION_KEM_CIPHERTEXT_BYTES:readonly[768,1088,1568]
+AgreedKeyParams	export interface AgreedKeyParams
+AgreedKeyParams.hkdfCtx	hkdfCtx?:Uint8Array|undefined
+AgreedKeyParams.hkdfSalt	hkdfSalt?:Uint8Array|undefined
+AgreedKeyParams.peer	peer?:KeyPeer|undefined
+ApprovalCheck	export type ApprovalCheck={readonly status:'pending';}|{readonly status:'approved';readonly authreply:string;}|{readonly status:'rejected';}|{readonly status:'expired';}
+ApprovalDetails	export interface ApprovalDetails
+ApprovalDetails.ctx	ctx?:string|undefined
+ApprovalDetails.note	note?:string|undefined
+ApprovalPoll	export type ApprovalPoll={readonly status:'pending';}|{readonly status:'approved';readonly token:string;}
+ApprovalRelay	export interface ApprovalRelay
+ApprovalRelay.check	check(handle:string,options?:RelayCallOptions):Promise<ApprovalCheck>
+ApprovalRelay.getKey	getKey(options?:RelayCallOptions):Promise<string>
+ApprovalRelay.submit	submit(submission:ApprovalSubmission,options?:RelayCallOptions):Promise<string>
+ApprovalRequest	export interface ApprovalRequest
+ApprovalRequest.authreq	readonly authreq:string
+ApprovalRequest.epk	readonly epk:string
+ApprovalRequestParams	export interface ApprovalRequestParams
+ApprovalRequestParams.ctx	ctx?:string|undefined
+ApprovalRequestParams.epk	epk:string
+ApprovalRequestParams.note	note?:string|undefined
+ApprovalRequestParams.scope	scope:Scope
+ApprovalSubmission	export interface ApprovalSubmission
+ApprovalSubmission.authreq	readonly authreq:string
+ApprovalSubmission.epk	readonly epk:string
+AttestationAuth	export interface AttestationAuth
+AttestationAuth.actx	readonly actx?:Readonly<Record<string,unknown>>
+AttestationAuth.age	readonly age?:number
+AttestationAuth.akid	readonly akid?:string
+AttestationAuth.iat	readonly iat?:number
+AttestationAuth.mth	readonly mth:string
+AttestationAuth.org	readonly org?:string
+AttestationAuth.tts	readonly tts:boolean
+AttestationAuth.v	readonly v:number
+AttestationCertificate	export interface AttestationCertificate
+AttestationCertificate.crt	crt:Uint8Array
+AttestationCertificate.genuine	genuine:string
+AttestationDevice	export interface AttestationDevice
+AttestationDevice.assurance	readonly assurance:string
+AttestationDevice.blCid	readonly blCid?:string
+AttestationDevice.blv	readonly blv:string
+AttestationDevice.ccMode	readonly ccMode:number
+AttestationDevice.fwCid	readonly fwCid?:string
+AttestationDevice.fwv	readonly fwv:string
+AttestationDevice.hwv	readonly hwv:string
+AttestationDevice.policy	readonly policy:readonly string[]
+AttestationJwk	export interface AttestationJwk
+AttestationJwk.crv	readonly crv:string
+AttestationJwk.kty	readonly kty:string
+AttestationJwk.x	readonly x:string
+AttestationJwk.y	readonly y:string
+AttestationKey	export interface AttestationKey
+AttestationKey.created	readonly created:number
+AttestationKey.descr	readonly descr?:Uint8Array
+AttestationKey.kid	readonly kid:string
+AttestationKey.label	readonly label?:string
+AttestationKey.modes	readonly modes:readonly string[]
+AttestationKey.properties	readonly properties:{readonly privatekey?:boolean;readonly derived:boolean;}
+AttestationKey.pubkey	readonly pubkey?:AttestationKeyPublicKey
+AttestationKey.type	readonly type:string
+AttestationKey.updated	readonly updated:number
+AttestationKeyPublicKey	export interface AttestationKeyPublicKey
+AttestationKeyPublicKey.derived	readonly derived?:Uint8Array
+AttestationKeyPublicKey.primary	readonly primary:Uint8Array
+AttestationMaterial	export interface AttestationMaterial
+AttestationMaterial.crt	readonly crt?:Uint8Array
+AttestationMaterial.csr	readonly csr?:Uint8Array
+AttestationMaterial.genuine	readonly genuine:string
+AttestationMaterial.key	readonly key?:Uint8Array
+AttestationOptions	export interface AttestationOptions extends CallOptions
+AttestationOptions.nonce	nonce?:Uint8Array|undefined
+AttestationPop	export interface AttestationPop
+AttestationPop.export	readonly export?:Uint8Array
+AttestationPop.mac	readonly mac?:Uint8Array
+AttestationPop.signature	readonly signature?:Uint8Array
+AttestationPopArgs	export interface AttestationPopArgs
+AttestationPopArgs.ciphertext	ciphertext?:Uint8Array|undefined
+AttestationPopArgs.enc	enc?:Uint8Array|undefined
+AttestationPopArgs.verifierEphPub	verifierEphPub?:Uint8Array|undefined
+AttestationToken	export interface AttestationToken
+AttestationToken.header	readonly header:AttestationTokenHeader
+AttestationToken.payload	readonly payload:AttestationTokenPayload
+AttestationToken.signature	readonly signature:Uint8Array
+AttestationToken.token	readonly token:string
+AttestationTokenHeader	export interface AttestationTokenHeader
+AttestationTokenHeader.alg	readonly alg:string
+AttestationTokenHeader.jwk	readonly jwk:AttestationJwk
+AttestationTokenHeader.kid	readonly kid:string
+AttestationTokenHeader.typ	readonly typ:string
+AttestationTokenParams	export interface AttestationTokenParams
+AttestationTokenParams.aud	aud:string
+AttestationTokenParams.includeMetadata	includeMetadata?:boolean|undefined
+AttestationTokenParams.kid	kid?:string|undefined
+AttestationTokenParams.nonce	nonce:Uint8Array
+AttestationTokenParams.pop	pop?:AttestationPopArgs|undefined
+AttestationTokenPayload	export interface AttestationTokenPayload
+AttestationTokenPayload.aud	readonly aud:string
+AttestationTokenPayload.auth	readonly auth?:AttestationAuth
+AttestationTokenPayload.device	readonly device:AttestationDevice
+AttestationTokenPayload.exp	readonly exp:number
+AttestationTokenPayload.iat	readonly iat:number
+AttestationTokenPayload.iss	readonly iss:string
+AttestationTokenPayload.jti	readonly jti:string
+AttestationTokenPayload.key	readonly key?:AttestationKey
+AttestationTokenPayload.nonce	readonly nonce:Uint8Array
+AttestationTokenPayload.pop	readonly pop?:AttestationPop
+AuthApi	export interface AuthApi
+AuthApi.approvalRelay	readonly approvalRelay:ApprovalRelay|null
+AuthApi.approve	approve(scope:Scope,details?:ApprovalDetails,options?:WaitOptions):Promise<SessionInfo>
+AuthApi.beginApproval	beginApproval(scope:Scope,details?:ApprovalDetails,options?:CallOptions):Promise<PendingApproval>
+AuthApi.beginPairing	beginPairing(options?:CallOptions):Promise<PendingPairing>
+AuthApi.changePassphrase	changePassphrase(newPassphrase:string,options?:CallOptions):Promise<void>
+AuthApi.identityProof	identityProof(epk:Uint8Array,options?:CallOptions):Promise<IdentityProof>
+AuthApi.initChallenge	initChallenge(options?:CallOptions):Promise<InitChallenge>
+AuthApi.login	login(scope:Scope,options?:CallOptions):Promise<SessionInfo>
+AuthApi.logout	logout():void
+AuthApi.pair	pair(options?:PairOptions):Promise<PairingOutcome>
+AuthApi.pairingReply	pairingReply(params:PairingReplyParams,options?:CallOptions):Promise<PairingResult>
+AuthApi.pairingRequest	pairingRequest(epk:Uint8Array,options?:CallOptions):Promise<PairingRequest>
+AuthApi.pollApproval	pollApproval(pending:PendingApproval,options?:CallOptions):Promise<{status:'pending';}|{status:'approved';session:SessionInfo;}>
+AuthApi.provision	provision(params:ProvisionParams,options?:CallOptions):Promise<ProvisionResult>
+AuthApi.redeemApproval	redeemApproval(params:RedeemApprovalParams,options?:CallOptions):Promise<SessionInfo>
+AuthApi.requestApproval	requestApproval(params:ApprovalRequestParams,options?:CallOptions):Promise<ApprovalRequest>
+AuthApi.role	readonly role:Role|undefined
+AuthApi.waitForApproval	waitForApproval(pending:PendingApproval,options?:WaitOptions):Promise<SessionInfo>
+AuthApi.waitForPairing	waitForPairing(pending:PendingPairing,options?:PairingWaitOptions):Promise<PairingOutcome>
+BodySource	export type BodySource=Uint8Array|Blob|ReadableStream<Uint8Array>
+CHECKIN_STATUSES	export declare const CHECKIN_STATUSES:readonly["OK","L","W","R","B","U","???"]
+CIPHER_ALGORITHMS	export declare const CIPHER_ALGORITHMS:readonly["AES128-CBC","AES192-CBC","AES256-CBC","AES128-GCM","AES192-GCM","AES256-GCM","CHACHA20-POLY1305"]
+CallOptions	export interface CallOptions
+CallOptions.requestId	requestId?:string|undefined
+CallOptions.signal	signal?:AbortSignal|undefined
+CallOptions.timeoutMs	timeoutMs?:number|undefined
+CheckinRelay	export interface CheckinRelay
+CheckinRelay.exchange	exchange(check:string,options?:RelayCallOptions):Promise<string>
+CheckinResult	export interface CheckinResult
+CheckinResult.newcrt	readonly newcrt?:string
+CheckinResult.newfws	readonly newfws?:string
+CheckinResult.newuis	readonly newuis?:string
+CheckinResult.status	readonly status:CheckinStatus|(string&{})
+CheckinStatus	export type CheckinStatus=(typeof CHECKIN_STATUSES)[number]
+CipherAlgorithm	export type CipherAlgorithm=(typeof CIPHER_ALGORITHMS)[number]
+CipherMode	export type CipherMode='CBC'|'GCM'|'CHACHA20-POLY1305'
+Clock	export type Clock=()=>number
+ConfigUpdate	export interface ConfigUpdate
+ConfigUpdate.allowKeysearch	allowKeysearch?:boolean|undefined
+ConfigUpdate.ctx	ctx?:number|undefined
+ConfigUpdate.dnsd	dnsd?:boolean|undefined
+ConfigUpdate.dosProtectionMode	dosProtectionMode?:number|undefined
+ConfigUpdate.email	email?:string|undefined
+ConfigUpdate.hsts	hsts?:boolean|undefined
+ConfigUpdate.origin	origin?:string|undefined
+ConfigUpdate.storageDisk0Size	storageDisk0Size?:number|undefined
+ConfigUpdate.storageMode	storageMode?:StorageMode|undefined
+ConfigUpdate.trustedBackend	trustedBackend?:boolean|undefined
+ConfigUpdate.trustedTime	trustedTime?:boolean|undefined
+ConfigUpdate.user	user?:string|undefined
+ConfigUpdateResult	export interface ConfigUpdateResult
+ConfigUpdateResult.rebootRequired	readonly rebootRequired?:boolean
+ConfigUpdateResult.updated	readonly updated:boolean
+CreateKeyParams	export interface CreateKeyParams
+CreateKeyParams.descr	descr?:Uint8Array|undefined
+CreateKeyParams.label	label:string
+CreateKeyParams.mode	mode?:KeyMode|undefined
+CreateKeyParams.type	type:KeyType
+CreateKeyWithRecordParams	export interface CreateKeyWithRecordParams extends CreateKeyParams
+CreateKeyWithRecordParams.returnPubkey	returnPubkey?:boolean|undefined
+CreatedKey	export interface CreatedKey
+CreatedKey.kid	readonly kid:string
+CreatedKey.record	readonly record?:KeyDetails
+CryptoApi	export interface CryptoApi
+CryptoApi.decrypt	decrypt(params:DecryptParams,options?:CallOptions):Promise<Uint8Array>
+CryptoApi.ecdh	ecdh(params:EcdhParams,options?:CallOptions):Promise<Uint8Array>
+CryptoApi.ecdhHkdf	ecdhHkdf(params:EcdhHkdfParams,options?:CallOptions):Promise<Uint8Array[]>
+CryptoApi.encrypt	encrypt(params:EncryptParams,options?:CallOptions):Promise<EncryptResult>
+CryptoApi.hmac	hmac(params:HmacParams,options?:CallOptions):Promise<Uint8Array>
+CryptoApi.hmacVerify	hmacVerify(params:HmacVerifyParams,options?:CallOptions):Promise<boolean>
+CryptoApi.hpkeOpen	hpkeOpen(params:HpkeOpenParams,options?:CallOptions):Promise<HpkeOpened>
+CryptoApi.hpkeSeal	hpkeSeal(params:HpkeSealParams,options?:CallOptions):Promise<HpkeSealed>
+CryptoApi.kdf	kdf(params:KdfParams,options?:CallOptions):Promise<Uint8Array>
+CryptoApi.mldsaSign	mldsaSign(params:MldsaSignParams,options?:CallOptions):Promise<MldsaSignature>
+CryptoApi.mldsaVerify	mldsaVerify(params:MldsaVerifyParams,options?:CallOptions):Promise<boolean>
+CryptoApi.mlkemDecaps	mlkemDecaps(params:MlkemDecapsParams,options?:CallOptions):Promise<MlkemDecapsulation>
+CryptoApi.mlkemEncaps	mlkemEncaps(params:MlkemEncapsParams,options?:CallOptions):Promise<MlkemEncapsulation>
+CryptoApi.otpGenerate	otpGenerate(params:OtpParams,options?:CallOptions):Promise<OtpCode>
+CryptoApi.otpVerify	otpVerify(params:OtpVerifyParams,options?:CallOptions):Promise<OtpVerification>
+CryptoApi.random	random(length?:number,options?:CallOptions):Promise<Uint8Array>
+CryptoApi.sign	sign(params:SignParams,options?:CallOptions):Promise<Uint8Array>
+CryptoApi.unwrap	unwrap(params:WrapParams,options?:CallOptions):Promise<Uint8Array>
+CryptoApi.verify	verify(params:VerifyParams,options?:CallOptions):Promise<boolean>
+CryptoApi.wrap	wrap(params:WrapParams,options?:CallOptions):Promise<Uint8Array>
+CryptoApi.xwingDecaps	xwingDecaps(params:XwingDecapsParams,options?:CallOptions):Promise<MlkemDecapsulation>
+CryptoApi.xwingEncaps	xwingEncaps(params:XwingEncapsParams,options?:CallOptions):Promise<MlkemEncapsulation>
+CsrResult	export interface CsrResult
+CsrResult.csr	readonly csr:Uint8Array
+CsrResult.genuine	readonly genuine?:string
+DEFAULT_PAIRING_POLL_INTERVAL_MS	export declare const DEFAULT_PAIRING_POLL_INTERVAL_MS=5000
+DEFAULT_PAIRING_TIMEOUT_MS	export declare const DEFAULT_PAIRING_TIMEOUT_MS=300000
+DEFAULT_RANDOM_BYTES	export declare const DEFAULT_RANDOM_BYTES=32
+DEFAULT_UPGRADE_CHECK_TIMEOUT_MS	export declare const DEFAULT_UPGRADE_CHECK_TIMEOUT_MS=300000
+DEFAULT_UPGRADE_POLL_INTERVAL_MS	export declare const DEFAULT_UPGRADE_POLL_INTERVAL_MS=5000
+DERIVABLE_KEY_TYPES	export declare const DERIVABLE_KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","SECP256K1","CURVE25519","CURVE448","ED25519","ED448","SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512","SHA1","AES128","AES192","AES256"]
+DEVICE_POLICY_NAMES	export declare const DEVICE_POLICY_NAMES:readonly["raw_ecdh_enabled","pubkey_in_search","pubkey_in_list"]
+DecryptParams	export interface DecryptParams
+DecryptParams.aad	aad?:Uint8Array|undefined
+DecryptParams.alg	alg:CipherAlgorithm
+DecryptParams.hkdfCtx	hkdfCtx?:Uint8Array|undefined
+DecryptParams.hkdfSalt	hkdfSalt?:Uint8Array|undefined
+DecryptParams.iv	iv:Uint8Array
+DecryptParams.kid	kid:string
+DecryptParams.msg	msg:Uint8Array
+DecryptParams.peer	peer?:KeyPeer|undefined
+DecryptParams.tag	tag?:Uint8Array|undefined
+DefragReport	export interface DefragReport
+DefragReport.broken	readonly broken:number
+DefragReport.brokenSize	readonly brokenSize:number
+DefragReport.deleted	readonly deleted:number
+DefragReport.deletedSize	readonly deletedSize:number
+DefragReport.duplicates	readonly duplicates:number
+DefragReport.invalid	readonly invalid:number
+DefragReport.keys	readonly keys:number
+DefragReport.reclaimable	readonly reclaimable:boolean
+DefragReport.reclaimableSize	readonly reclaimableSize:number
+DefragReport.reserved	readonly reserved:DefragReservedState|(string&{})
+DefragReport.used	readonly used:number
+DefragReservedState	export type DefragReservedState='idle'|'ours'|'erased'|'foreign'
+DefragStartResult	export interface DefragStartResult extends RestartResult
+DefragStartResult.report	readonly report?:DefragReport
+DefragStartResult.started	readonly started:boolean
+DerivableKeyType	export type DerivableKeyType=(typeof DERIVABLE_KEY_TYPES)[number]
+DeriveKeyParams	export interface DeriveKeyParams
+DeriveKeyParams.descr	descr?:Uint8Array|undefined
+DeriveKeyParams.hkdfSalt	hkdfSalt?:Uint8Array|undefined
+DeriveKeyParams.kid	kid:string
+DeriveKeyParams.label	label:string
+DeriveKeyParams.mode	mode?:KeyMode|undefined
+DeriveKeyParams.peer	peer?:KeyPeer|undefined
+DeriveKeyParams.type	type:DerivableKeyType
+DeriveKeyWithRecordParams	export interface DeriveKeyWithRecordParams extends DeriveKeyParams
+DeriveKeyWithRecordParams.returnPubkey	returnPubkey?:boolean|undefined
+DescriptionMatch	export type DescriptionMatch='prefix'|'suffix'|'contains'
+DeviceConfig	export interface DeviceConfig
+DeviceConfig.allowKeysearch	readonly allowKeysearch:boolean
+DeviceConfig.createdAt	readonly createdAt:number
+DeviceConfig.ctx	readonly ctx:number
+DeviceConfig.dnsd	readonly dnsd:boolean
+DeviceConfig.dosProtectionMode	readonly dosProtectionMode:number
+DeviceConfig.eid	readonly eid:Uint8Array
+DeviceConfig.eidSign	readonly eidSign:Uint8Array
+DeviceConfig.email	readonly email:string
+DeviceConfig.genuineId	readonly genuineId?:string
+DeviceConfig.hostname	readonly hostname:string
+DeviceConfig.hsts	readonly hsts:boolean
+DeviceConfig.instanceid	readonly instanceid?:string
+DeviceConfig.ip	readonly ip:string
+DeviceConfig.nonce	readonly nonce:Uint8Array
+DeviceConfig.origin	readonly origin:string
+DeviceConfig.policy	readonly policy:readonly(DevicePolicyName|(string&{}))[]
+DeviceConfig.spk	readonly spk:Uint8Array
+DeviceConfig.storageCapacity	readonly storageCapacity?:number
+DeviceConfig.storageDisk0Size	readonly storageDisk0Size?:number
+DeviceConfig.storageMode	readonly storageMode?:number
+DeviceConfig.trustedBackend	readonly trustedBackend:boolean
+DeviceConfig.trustedTime	readonly trustedTime:boolean
+DeviceConfig.updatedAt	readonly updatedAt:number
+DeviceConfig.user	readonly user:string
+DevicePolicyName	export type DevicePolicyName=(typeof DEVICE_POLICY_NAMES)[number]
+ECDH_HKDF_ALGORITHMS	export declare const ECDH_HKDF_ALGORITHMS:readonly["HKDF-SHA2-256","HKDF-SHA2-384","HKDF-SHA2-512"]
+ENCEDO_CHECKIN_URL	export declare const ENCEDO_CHECKIN_URL="https://api.encedo.com/checkin"
+ENCEDO_NOTIFY_URL	export declare const ENCEDO_NOTIFY_URL="https://api.encedo.com/notify"
+ENCEDO_TLS_REGISTER_URL	export declare const ENCEDO_TLS_REGISTER_URL="https://api.encedo.com/domain/register/my"
+EcdhHkdfAlgorithm	export type EcdhHkdfAlgorithm=(typeof ECDH_HKDF_ALGORITHMS)[number]
+EcdhHkdfParams	export interface EcdhHkdfParams
+EcdhHkdfParams.alg	alg:EcdhHkdfAlgorithm
+EcdhHkdfParams.derivations	derivations:readonly HkdfDerivation[]
+EcdhHkdfParams.kid	kid:string
+EcdhHkdfParams.peer	peer:KeyPeer
+EcdhParams	export interface EcdhParams
+EcdhParams.alg	alg?:HashAlgorithm|undefined
+EcdhParams.kid	kid:string
+EcdhParams.peer	peer:KeyPeer
+EncedoApprovalRelay	export declare class EncedoApprovalRelay implements ApprovalRelay
+EncedoApprovalRelay.check	check(handle:string,options?:RelayCallOptions):Promise<ApprovalCheck>
+EncedoApprovalRelay.constructor	constructor(options?:EncedoApprovalRelayOptions)
+EncedoApprovalRelay.getKey	getKey(options?:RelayCallOptions):Promise<string>
+EncedoApprovalRelay.submit	submit(submission:ApprovalSubmission,options?:RelayCallOptions):Promise<string>
+EncedoApprovalRelay.url	readonly url:string
+EncedoApprovalRelayOptions	export interface EncedoApprovalRelayOptions
+EncedoApprovalRelayOptions.fetch	fetch?:FetchFunction|undefined
+EncedoApprovalRelayOptions.timeoutMs	timeoutMs?:number|undefined
+EncedoApprovalRelayOptions.url	url?:string|undefined
+EncedoCheckinRelay	export declare class EncedoCheckinRelay implements CheckinRelay
+EncedoCheckinRelay.constructor	constructor(options?:EncedoCheckinRelayOptions)
+EncedoCheckinRelay.exchange	exchange(check:string,options?:RelayCallOptions):Promise<string>
+EncedoCheckinRelay.url	readonly url:string
+EncedoCheckinRelayOptions	export interface EncedoCheckinRelayOptions
+EncedoCheckinRelayOptions.fetch	fetch?:FetchFunction|undefined
+EncedoCheckinRelayOptions.timeoutMs	timeoutMs?:number|undefined
+EncedoCheckinRelayOptions.url	url?:string|undefined
+EncedoPairingRelay	export declare class EncedoPairingRelay implements PairingRelay
+EncedoPairingRelay.check	check(rid:string,options?:RelayCallOptions):Promise<PairingCheck>
+EncedoPairingRelay.constructor	constructor(options?:EncedoPairingRelayOptions)
+EncedoPairingRelay.finalise	finalise(rid:string,confirmation:PairingConfirmation,options?:RelayCallOptions):Promise<void>
+EncedoPairingRelay.getKey	getKey(eid:string,options?:RelayCallOptions):Promise<string>
+EncedoPairingRelay.register	register(registration:PairingRegistration,options?:RelayCallOptions):Promise<PairingHandle>
+EncedoPairingRelay.url	readonly url:string
+EncedoPairingRelayOptions	export interface EncedoPairingRelayOptions
+EncedoPairingRelayOptions.fetch	fetch?:FetchFunction|undefined
+EncedoPairingRelayOptions.timeoutMs	timeoutMs?:number|undefined
+EncedoPairingRelayOptions.url	url?:string|undefined
+EncedoTlsRecoveryRelay	export declare class EncedoTlsRecoveryRelay implements TlsRecoveryRelay
+EncedoTlsRecoveryRelay.constructor	constructor(options?:EncedoTlsRecoveryRelayOptions)
+EncedoTlsRecoveryRelay.obtainBundle	obtainBundle(genuine:string,options?:RelayCallOptions):Promise<TlsBundleObject>
+EncedoTlsRecoveryRelay.url	readonly url:string
+EncedoTlsRecoveryRelayOptions	export interface EncedoTlsRecoveryRelayOptions
+EncedoTlsRecoveryRelayOptions.fetch	fetch?:FetchFunction|undefined
+EncedoTlsRecoveryRelayOptions.timeoutMs	timeoutMs?:number|undefined
+EncedoTlsRecoveryRelayOptions.url	url?:string|undefined
+EncryptParams	export interface EncryptParams
+EncryptParams.aad	aad?:Uint8Array|undefined
+EncryptParams.alg	alg:CipherAlgorithm
+EncryptParams.hkdfCtx	hkdfCtx?:Uint8Array|undefined
+EncryptParams.hkdfSalt	hkdfSalt?:Uint8Array|undefined
+EncryptParams.kid	kid:string
+EncryptParams.msg	msg:Uint8Array
+EncryptParams.peer	peer?:KeyPeer|undefined
+EncryptResult	export interface EncryptResult
+EncryptResult.ciphertext	readonly ciphertext:Uint8Array
+EncryptResult.iv	readonly iv:Uint8Array
+EncryptResult.tag	readonly tag?:Uint8Array
+EpaBootstrap	export interface EpaBootstrap
+EpaBootstrap.att	att?:EpaBootstrapAtt|undefined
+EpaBootstrap.tls	tls?:EpaBootstrapTls|undefined
+EpaBootstrapAtt	export interface EpaBootstrapAtt
+EpaBootstrapAtt.crt	crt?:Uint8Array|undefined
+EpaBootstrapAtt.epoch	epoch:number
+EpaBootstrapAtt.seed	seed:Uint8Array
+EpaBootstrapAttResult	export interface EpaBootstrapAttResult
+EpaBootstrapAttResult.csr	readonly csr:Uint8Array
+EpaBootstrapAttResult.match	readonly match?:boolean
+EpaBootstrapResult	export interface EpaBootstrapResult
+EpaBootstrapResult.att	readonly att?:EpaBootstrapAttResult
+EpaBootstrapTls	export interface EpaBootstrapTls
+EpaBootstrapTls.crt	crt:Uint8Array
+EpaBootstrapTls.hostname	hostname?:string|undefined
+EpaBootstrapTls.pkey	pkey:Uint8Array
+FIRMWARE_FILENAMES	export declare const FIRMWARE_FILENAMES:readonly["firmware.bin","firmware.hex"]
+FetchFunction	export type FetchFunction=(input:string,init:RequestInit)=>Promise<Response>
+FirmwareFilename	export type FirmwareFilename=(typeof FIRMWARE_FILENAMES)[number]
+FirmwareSupport	export interface FirmwareSupport extends SystemVersion
+FirmwareSupport.firmware	readonly firmware:FirmwareVersion
+FirmwareUploadOptions	export interface FirmwareUploadOptions extends CallOptions
+FirmwareUploadOptions.filename	filename?:FirmwareFilename|undefined
+FirmwareVersion	export interface FirmwareVersion
+FirmwareVersion.major	readonly major:number
+FirmwareVersion.minor	readonly minor:number
+FirmwareVersion.patch	readonly patch:number
+HASH_ALGORITHMS	export declare const HASH_ALGORITHMS:readonly["SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512"]
+HEM_API_VERSION	export declare const HEM_API_VERSION="1.3.1"
+HPKE_AEADS	export declare const HPKE_AEADS:readonly["AES128-GCM","AES256-GCM","CHACHA20-POLY1305"]
+HPKE_AEAD_IDS	export declare const HPKE_AEAD_IDS:Readonly<Record<HpkeAead,number>>
+HPKE_KDFS	export declare const HPKE_KDFS:readonly["HKDF-SHA256","HKDF-SHA384","HKDF-SHA512"]
+HPKE_KDF_IDS	export declare const HPKE_KDF_IDS:Readonly<Record<HpkeKdf,number>>
+HPKE_KEMS	export declare const HPKE_KEMS:readonly["DHKEM-P256","DHKEM-P384","DHKEM-P521","DHKEM-X25519","DHKEM-X448","MLKEM512","MLKEM768","MLKEM1024","X-Wing"]
+HPKE_KEM_PARAMETERS	export declare const HPKE_KEM_PARAMETERS:Readonly<Record<HpkeKem,HpkeKemParameters>>
+HPKE_KEY_TYPES	export declare const HPKE_KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","CURVE25519","CURVE448","MLKEM512","MLKEM768","MLKEM1024"]
+HPKE_TAG_BYTES	export declare const HPKE_TAG_BYTES=16
+HashAlgorithm	export type HashAlgorithm=(typeof HASH_ALGORITHMS)[number]
+HealthReport	export interface HealthReport
+HealthReport.clockSet	readonly clockSet:boolean
+HealthReport.error	readonly error?:HemError
+HealthReport.healthy	readonly healthy:boolean
+HealthReport.initialised	readonly initialised:boolean
+HealthReport.keyChainBroken	readonly keyChainBroken:boolean
+HealthReport.keyStorageUsable	readonly keyStorageUsable:boolean
+HealthReport.loggerOk	readonly loggerOk:boolean
+HealthReport.reachable	readonly reachable:boolean
+HealthReport.remoteLocked	readonly remoteLocked:boolean
+HealthReport.selfTestOk	readonly selfTestOk:boolean
+HealthReport.status	readonly status?:SystemStatus
+HemAbortError	export declare class HemAbortError extends HemError
+HemAbortError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemAbortError.name	name:string
+HemApprovalRejectedError	export declare class HemApprovalRejectedError extends HemError
+HemApprovalRejectedError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemApprovalRejectedError.name	name:string
+HemApprovalTimeoutError	export declare class HemApprovalTimeoutError extends HemError
+HemApprovalTimeoutError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemApprovalTimeoutError.name	name:string
+HemBadRequestError	export declare class HemBadRequestError extends HemError
+HemBadRequestError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemBadRequestError.name	name:string
+HemClient	export declare class HemClient
+HemClient.auth	readonly auth:AuthApi
+HemClient.constructor	constructor(options:HemClientOptions)
+HemClient.crypto	readonly crypto:CryptoApi
+HemClient.keys	readonly keys:KeysApi
+HemClient.logger	readonly logger:LoggerApi
+HemClient.storage	readonly storage:StorageApi
+HemClient.system	readonly system:SystemApi
+HemClientOptions	export interface HemClientOptions
+HemClientOptions.approvalRelay	approvalRelay?:ApprovalRelay|null|undefined
+HemClientOptions.checkinRelay	checkinRelay?:CheckinRelay|null|undefined
+HemClientOptions.clockRecovery	clockRecovery?:boolean|undefined
+HemClientOptions.fetch	fetch?:FetchFunction|undefined
+HemClientOptions.minIntervalMs	minIntervalMs?:number|undefined
+HemClientOptions.mobileApproval	mobileApproval?:true|MobileApprovalOptions|undefined
+HemClientOptions.now	now?:Clock|undefined
+HemClientOptions.pairingRelay	pairingRelay?:PairingRelay|null|undefined
+HemClientOptions.passphrase	passphrase?:string|undefined
+HemClientOptions.timeoutMs	timeoutMs?:number|undefined
+HemClientOptions.tlsRecoveryRelay	tlsRecoveryRelay?:TlsRecoveryRelay|null|undefined
+HemClientOptions.tokenLifetimeSeconds	tokenLifetimeSeconds?:number|undefined
+HemClientOptions.url	url:string|URL
+HemDefragRefusedError	export declare class HemDefragRefusedError extends HemDeviceStateError
+HemDefragRefusedError.constructor	constructor(message:string,options:HemErrorOptions&{report:DefragReport;})
+HemDefragRefusedError.name	name:string
+HemDefragRefusedError.report	readonly report:DefragReport
+HemDeviceError	export declare class HemDeviceError extends HemError
+HemDeviceError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemDeviceError.name	name:string
+HemDeviceStateError	export declare class HemDeviceStateError extends HemError
+HemDeviceStateError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemDeviceStateError.name	name:string
+HemError	export declare class HemError extends Error
+HemError.body	readonly body:unknown
+HemError.bodyText	readonly bodyText:string|undefined
+HemError.code	readonly code:HemErrorCode
+HemError.constructor	constructor(code:HemErrorCode,message:string,options?:HemErrorOptions)
+HemError.name	name:string
+HemError.operation	readonly operation:string|undefined
+HemError.status	readonly status:number|undefined
+HemError.toJSON	toJSON():Record<string,unknown>
+HemErrorCode	export type HemErrorCode='BAD_REQUEST'|'UNAUTHENTICATED'|'FORBIDDEN'|'NOT_FOUND'|'OPERATION_FAILED'|'DEVICE_STATE'|'REMOTE_LOCK'|'ORIGIN_REJECTED'|'PAYLOAD_TOO_LARGE'|'TLS_REQUIRED'|'DEVICE_ERROR'|'TIMEOUT'|'UNREACHABLE'|'ABORTED'|'VALIDATION'|'PROTOCOL'|'UNSUPPORTED'|'APPROVAL_REJECTED'|'APPROVAL_TIMEOUT'|'RELAY'
+HemErrorOptions	export interface HemErrorOptions
+HemErrorOptions.body	body?:unknown
+HemErrorOptions.bodyText	bodyText?:string
+HemErrorOptions.cause	cause?:unknown
+HemErrorOptions.operation	operation?:string
+HemErrorOptions.requestSent	requestSent?:boolean|undefined
+HemErrorOptions.status	status?:number
+HemForbiddenError	export declare class HemForbiddenError extends HemError
+HemForbiddenError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemForbiddenError.name	name:string
+HemNotFoundError	export declare class HemNotFoundError extends HemDeviceError
+HemNotFoundError.code	readonly code:HemErrorCode
+HemNotFoundError.name	name:string
+HemOperationFailedError	export declare class HemOperationFailedError extends HemError
+HemOperationFailedError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemOperationFailedError.name	name:string
+HemOriginRejectedError	export declare class HemOriginRejectedError extends HemError
+HemOriginRejectedError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemOriginRejectedError.name	name:string
+HemPayloadTooLargeError	export declare class HemPayloadTooLargeError extends HemError
+HemPayloadTooLargeError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemPayloadTooLargeError.name	name:string
+HemProtocolError	export declare class HemProtocolError extends HemError
+HemProtocolError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemProtocolError.name	name:string
+HemRelayError	export declare class HemRelayError extends HemError
+HemRelayError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemRelayError.name	name:string
+HemRemoteLockError	export declare class HemRemoteLockError extends HemDeviceStateError
+HemRemoteLockError.code	readonly code:HemErrorCode
+HemRemoteLockError.name	name:string
+HemTimeoutError	export declare class HemTimeoutError extends HemError
+HemTimeoutError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemTimeoutError.name	name:string
+HemTlsRequiredError	export declare class HemTlsRequiredError extends HemError
+HemTlsRequiredError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemTlsRequiredError.name	name:string
+HemUnauthenticatedError	export declare class HemUnauthenticatedError extends HemError
+HemUnauthenticatedError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemUnauthenticatedError.name	name:string
+HemUnreachableError	export declare class HemUnreachableError extends HemError
+HemUnreachableError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemUnreachableError.name	name:string
+HemUnreachableError.requestSent	readonly requestSent:boolean|undefined
+HemUnsupportedError	export declare class HemUnsupportedError extends HemError
+HemUnsupportedError.constructor	constructor(message:string,options?:HemErrorOptions)
+HemUnsupportedError.name	name:string
+HemValidationError	export declare class HemValidationError extends HemError
+HemValidationError.constructor	constructor(message:string,options?:HemErrorOptions&{parameter?:string;})
+HemValidationError.name	name:string
+HemValidationError.parameter	readonly parameter:string|undefined
+HkdfDerivation	export interface HkdfDerivation
+HkdfDerivation.info	info?:Uint8Array|undefined
+HkdfDerivation.length	length?:number|undefined
+HkdfDerivation.salt	salt?:Uint8Array|undefined
+HmacParams	export interface HmacParams
+HmacParams.alg	alg?:HashAlgorithm|undefined
+HmacParams.hkdfCtx	hkdfCtx?:undefined
+HmacParams.hkdfSalt	hkdfSalt?:undefined
+HmacParams.kid	kid:string
+HmacParams.msg	msg:Uint8Array
+HmacParams.peer	peer?:KeyPeer|undefined
+HmacVerifyParams	export interface HmacVerifyParams
+HmacVerifyParams.alg	alg?:HashAlgorithm|undefined
+HmacVerifyParams.hkdfCtx	hkdfCtx?:undefined
+HmacVerifyParams.hkdfSalt	hkdfSalt?:undefined
+HmacVerifyParams.kid	kid:string
+HmacVerifyParams.mac	mac:Uint8Array
+HmacVerifyParams.msg	msg:Uint8Array
+HmacVerifyParams.peer	peer?:KeyPeer|undefined
+HotpParams	export interface HotpParams
+HotpParams.counter	counter:number
+HotpParams.digits	digits?:6|8|undefined
+HotpParams.kid	kid:string
+HotpParams.mode	mode:'HOTP'
+HotpParams.period	period?:undefined
+HotpParams.time	time?:undefined
+HpkeAead	export type HpkeAead=(typeof HPKE_AEADS)[number]
+HpkeContextParams	export interface HpkeContextParams
+HpkeContextParams.aad	aad?:Uint8Array|undefined
+HpkeContextParams.aead	aead?:HpkeAead|undefined
+HpkeContextParams.info	info?:Uint8Array|undefined
+HpkeContextParams.kdf	kdf?:HpkeKdf|undefined
+HpkeKdf	export type HpkeKdf=(typeof HPKE_KDFS)[number]
+HpkeKem	export type HpkeKem=(typeof HPKE_KEMS)[number]
+HpkeKemParameters	export interface HpkeKemParameters
+HpkeKemParameters.compressedPublicKeyBytes	readonly compressedPublicKeyBytes?:number
+HpkeKemParameters.defaultAead	readonly defaultAead:HpkeAead
+HpkeKemParameters.defaultKdf	readonly defaultKdf:HpkeKdf
+HpkeKemParameters.encBytes	readonly encBytes:number
+HpkeKemParameters.id	readonly id:number
+HpkeKemParameters.publicKeyBytes	readonly publicKeyBytes:number
+HpkeOpenParams	export interface HpkeOpenParams extends HpkeContextParams
+HpkeOpenParams.ct	ct:Uint8Array
+HpkeOpenParams.enc	enc:Uint8Array
+HpkeOpenParams.extKid	extKid?:string|undefined
+HpkeOpenParams.kem	kem?:undefined
+HpkeOpenParams.kid	kid:string
+HpkeOpenParams.pubkey	pubkey?:undefined
+HpkeOpened	export interface HpkeOpened
+HpkeOpened.plaintext	readonly plaintext:Uint8Array
+HpkeOpened.suite	readonly suite:HpkeSuite
+HpkeSealParams	export type HpkeSealParams=HpkeSealToKeyParams|HpkeSealToPublicKeyParams
+HpkeSealToKeyParams	export interface HpkeSealToKeyParams extends HpkeContextParams
+HpkeSealToKeyParams.extKid	extKid?:string|undefined
+HpkeSealToKeyParams.kem	kem?:undefined
+HpkeSealToKeyParams.kid	kid:string
+HpkeSealToKeyParams.msg	msg:Uint8Array
+HpkeSealToKeyParams.pubkey	pubkey?:undefined
+HpkeSealToPublicKeyParams	export interface HpkeSealToPublicKeyParams extends HpkeContextParams
+HpkeSealToPublicKeyParams.extKid	extKid?:undefined
+HpkeSealToPublicKeyParams.kem	kem:HpkeKem
+HpkeSealToPublicKeyParams.kid	kid?:undefined
+HpkeSealToPublicKeyParams.msg	msg:Uint8Array
+HpkeSealToPublicKeyParams.pubkey	pubkey:Uint8Array
+HpkeSealed	export interface HpkeSealed
+HpkeSealed.ciphertext	readonly ciphertext:Uint8Array
+HpkeSealed.enc	readonly enc:Uint8Array
+HpkeSealed.suite	readonly suite:HpkeSuite
+HpkeSuite	export interface HpkeSuite
+HpkeSuite.aead	readonly aead:HpkeAead
+HpkeSuite.kdf	readonly kdf:HpkeKdf
+HpkeSuite.kem	readonly kem:HpkeKem
+HpkeSuite.mode	readonly mode:'base'
+HpkeSuite.suite	readonly suite:string
+IMPORTABLE_KEY_TYPES	export declare const IMPORTABLE_KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","SECP256K1","CURVE25519","CURVE448","ED25519","ED448","MLKEM512","MLKEM768","MLKEM1024","MLDSA44","MLDSA65","MLDSA87"]
+IMPORT_KEY_MODES	export declare const IMPORT_KEY_MODES:readonly["ECDH","ExDSA","ECDH,ExDSA"]
+IMPORT_PUBKEY_BYTES	export declare const IMPORT_PUBKEY_BYTES:Readonly<Record<ImportableKeyType,number>>
+IdentityProof	export interface IdentityProof
+IdentityProof.eid	readonly eid:Uint8Array
+IdentityProof.mac	readonly mac:Uint8Array
+IdentityProof.nonce	readonly nonce:Uint8Array
+ImportKeyMode	export type ImportKeyMode=(typeof IMPORT_KEY_MODES)[number]
+ImportKeyParams	export interface ImportKeyParams
+ImportKeyParams.descr	descr?:Uint8Array|undefined
+ImportKeyParams.label	label:string
+ImportKeyParams.mode	mode?:ImportKeyMode|undefined
+ImportKeyParams.pubkey	pubkey:Uint8Array
+ImportKeyParams.type	type:ImportableKeyType
+ImportableKeyType	export type ImportableKeyType=(typeof IMPORTABLE_KEY_TYPES)[number]
+InitChallenge	export interface InitChallenge
+InitChallenge.eid	readonly eid:string
+InitChallenge.exp	readonly exp:number
+InitChallenge.genuine	readonly genuine?:string
+InitChallenge.jti	readonly jti:string
+InitChallenge.spk	readonly spk:string
+KDF_ALGORITHMS	export declare const KDF_ALGORITHMS:readonly["HKDF","SP800-108"]
+KEY_ALGORITHMS	export declare const KEY_ALGORITHMS:readonly string[]
+KEY_FLAGS	export declare const KEY_FLAGS:readonly["ATT","PKEY","ECDH","ECDH_RAW","ExDSA","CERT","PQC","HPKE"]
+KEY_MODES	export declare const KEY_MODES:readonly["ECDH","ExDSA","ECDH,ExDSA","ECDH_RAW","ECDH_RAW,ExDSA","HPKE"]
+KEY_TYPES	export declare const KEY_TYPES:readonly["SECP256R1","SECP384R1","SECP521R1","SECP256K1","CURVE25519","CURVE448","ED25519","ED448","SHA2-256","SHA2-384","SHA2-512","SHA3-256","SHA3-384","SHA3-512","SHA1","AES128","AES192","AES256","MLKEM512","MLKEM768","MLKEM1024","MLDSA44","MLDSA65","MLDSA87"]
+KdfAlgorithm	export type KdfAlgorithm=(typeof KDF_ALGORITHMS)[number]
+KdfParams	export interface KdfParams
+KdfParams.alg	alg:KdfAlgorithm
+KdfParams.info	info?:Uint8Array|undefined
+KdfParams.kid	kid:string
+KdfParams.length	length:number
+KdfParams.salt	salt?:Uint8Array|undefined
+KeyDetails	export interface KeyDetails
+KeyDetails.created	readonly created?:number
+KeyDetails.der	readonly der?:Uint8Array
+KeyDetails.descr	readonly descr?:Uint8Array
+KeyDetails.label	readonly label?:string
+KeyDetails.pubkey	readonly pubkey?:Uint8Array
+KeyDetails.type	readonly type?:KeyTypeInfo
+KeyDetails.updated	readonly updated:number
+KeyEntry	export interface KeyEntry
+KeyEntry.created	readonly created:number
+KeyEntry.descr	readonly descr?:Uint8Array
+KeyEntry.kid	readonly kid:string
+KeyEntry.label	readonly label:string
+KeyEntry.pubkey	readonly pubkey?:Uint8Array
+KeyEntry.type	readonly type:KeyTypeInfo
+KeyEntry.updated	readonly updated:number
+KeyFlag	export type KeyFlag=(typeof KEY_FLAGS)[number]
+KeyMode	export type KeyMode=(typeof KEY_MODES)[number]
+KeyPage	export interface KeyPage
+KeyPage.deleted	readonly deleted:number
+KeyPage.invalid	readonly invalid:number
+KeyPage.keys	readonly keys:readonly KeyEntry[]
+KeyPage.listed	readonly listed:number
+KeyPage.offset	readonly offset:number
+KeyPage.total	readonly total:number
+KeyPeer	export type KeyPeer={readonly extKid:string;readonly pubkey?:undefined;}|{readonly pubkey:Uint8Array;readonly extKid?:undefined;}
+KeyType	export type KeyType=(typeof KEY_TYPES)[number]
+KeyTypeInfo	export interface KeyTypeInfo
+KeyTypeInfo.algorithm	readonly algorithm:string|undefined
+KeyTypeInfo.flags	readonly flags:readonly KeyFlag[]
+KeyTypeInfo.raw	readonly raw:string
+KeyTypeInfo.unknown	readonly unknown:readonly string[]
+KeysApi	export interface KeysApi
+KeysApi.create	create(params:CreateKeyParams,options?:CallOptions):Promise<string>
+KeysApi.createWithRecord	createWithRecord(params:CreateKeyWithRecordParams,options?:CallOptions):Promise<CreatedKey>
+KeysApi.delete	delete(kid:string,options?:CallOptions):Promise<void>
+KeysApi.derive	derive(params:DeriveKeyParams,options?:CallOptions):Promise<string>
+KeysApi.deriveWithRecord	deriveWithRecord(params:DeriveKeyWithRecordParams,options?:CallOptions):Promise<CreatedKey>
+KeysApi.findByDescription	findByDescription(descr:Uint8Array,options?:CallOptions):Promise<KeyEntry[]>
+KeysApi.get	get(kid:string,options?:CallOptions):Promise<KeyDetails>
+KeysApi.import	import(params:ImportKeyParams,options?:CallOptions):Promise<string>
+KeysApi.list	list(params?:ListKeysParams,options?:CallOptions):Promise<KeyPage>
+KeysApi.listAll	listAll(options?:ListAllKeysOptions):Promise<KeyEntry[]>
+KeysApi.search	search(params:SearchKeysParams,options?:CallOptions):Promise<KeyPage>
+KeysApi.update	update(params:UpdateKeyParams,options?:CallOptions):Promise<void>
+LOGGER_KEY_PROOF_LABEL	export declare const LOGGER_KEY_PROOF_LABEL="encedo-logger-key:v1:"
+ListAllKeysOptions	export interface ListAllKeysOptions extends CallOptions
+ListAllKeysOptions.withPubkey	withPubkey?:boolean|undefined
+ListKeysParams	export interface ListKeysParams
+ListKeysParams.count	count?:number|undefined
+ListKeysParams.offset	offset?:number|undefined
+ListKeysParams.withPubkey	withPubkey?:boolean|undefined
+ListLogsParams	export interface ListLogsParams
+ListLogsParams.limit	limit?:number|undefined
+ListLogsParams.offset	offset?:number|undefined
+LogFile	export interface LogFile
+LogFile.bytes	readonly bytes:Uint8Array
+LogFile.contentType	readonly contentType?:string
+LogFile.id	readonly id:string
+LogFile.text	text():string
+LogFileList	export interface LogFileList
+LogFileList.current	readonly current?:string
+LogFileList.ids	readonly ids:readonly string[]
+LogFileList.listed	readonly listed:number
+LogFileList.newest	readonly newest?:string
+LogFileList.offset	readonly offset:number
+LogFileList.oldest	readonly oldest?:string
+LogFileList.total	readonly total:number
+LoggerApi	export interface LoggerApi
+LoggerApi.download	download(fileId:string,options?:CallOptions):Promise<LogFile>
+LoggerApi.key	key(options?:CallOptions):Promise<LoggerKey>
+LoggerApi.keyChallenge	keyChallenge(challenge:Uint8Array,options?:CallOptions):Promise<LoggerKey>
+LoggerApi.list	list(params?:ListLogsParams,options?:CallOptions):Promise<LogFileList>
+LoggerKey	export interface LoggerKey
+LoggerKey.key	readonly key:Uint8Array
+LoggerKey.nonce	readonly nonce:Uint8Array
+LoggerKey.nonceSigned	readonly nonceSigned:Uint8Array
+LoggerProblem	export type LoggerProblem='open'|'write'|'rename'|'mqtt'|'queue'
+MAX_AAD_BYTES	export declare const MAX_AAD_BYTES=256
+MAX_ATTESTATION_AUD_LENGTH	export declare const MAX_ATTESTATION_AUD_LENGTH=64
+MAX_ATTESTATION_CERTIFICATE_BYTES	export declare const MAX_ATTESTATION_CERTIFICATE_BYTES=628
+MAX_ATTESTATION_EPH_PUB_BYTES	export declare const MAX_ATTESTATION_EPH_PUB_BYTES=70
+MAX_ATTESTATION_NONCE_BYTES	export declare const MAX_ATTESTATION_NONCE_BYTES=64
+MAX_CONTEXT_BYTES	export declare const MAX_CONTEXT_BYTES=255
+MAX_DASHBOARD_BYTES	export declare const MAX_DASHBOARD_BYTES:number
+MAX_ECDH_HKDF_DERIVATIONS	export declare const MAX_ECDH_HKDF_DERIVATIONS=8
+MAX_EXDSA_SIGNATURE_BYTES	export declare const MAX_EXDSA_SIGNATURE_BYTES=148
+MAX_FIRMWARE_BYTES	export declare const MAX_FIRMWARE_BYTES:number
+MAX_HKDF_CONTEXT_BYTES	export declare const MAX_HKDF_CONTEXT_BYTES=128
+MAX_HKDF_OUTPUT_BYTES	export declare const MAX_HKDF_OUTPUT_BYTES=128
+MAX_HKDF_SALT_BYTES	export declare const MAX_HKDF_SALT_BYTES=128
+MAX_HPKE_AAD_BYTES	export declare const MAX_HPKE_AAD_BYTES=256
+MAX_HPKE_CIPHERTEXT_BYTES	export declare const MAX_HPKE_CIPHERTEXT_BYTES=2064
+MAX_HPKE_ENC_BYTES	export declare const MAX_HPKE_ENC_BYTES=1568
+MAX_HPKE_INFO_BYTES	export declare const MAX_HPKE_INFO_BYTES=128
+MAX_HPKE_MESSAGE_BYTES	export declare const MAX_HPKE_MESSAGE_BYTES=2048
+MAX_KDF_OUTPUT_BYTES	export declare const MAX_KDF_OUTPUT_BYTES=128
+MAX_LOG_IDS_PER_PAGE	export declare const MAX_LOG_IDS_PER_PAGE=128
+MAX_MAC_BYTES	export declare const MAX_MAC_BYTES=64
+MAX_OTP_PERIOD_SECONDS	export declare const MAX_OTP_PERIOD_SECONDS=300
+MAX_OTP_WINDOW	export declare const MAX_OTP_WINDOW=10
+MAX_PROVISIONING_GENUINE_LENGTH	export declare const MAX_PROVISIONING_GENUINE_LENGTH=150
+MAX_RANDOM_BYTES	export declare const MAX_RANDOM_BYTES=8192
+MIN_ATTESTATION_NONCE_BYTES	export declare const MIN_ATTESTATION_NONCE_BYTES=32
+MIN_FIRMWARE_VERSION	export declare const MIN_FIRMWARE_VERSION="1.3.0"
+MIN_HKDF_OUTPUT_BYTES	export declare const MIN_HKDF_OUTPUT_BYTES=16
+MIN_KDF_OUTPUT_BYTES	export declare const MIN_KDF_OUTPUT_BYTES=16
+MIN_OTP_PERIOD_SECONDS	export declare const MIN_OTP_PERIOD_SECONDS=15
+MLDSA_MODES	export declare const MLDSA_MODES:readonly["ML-DSA","HashML-DSA-SHA256","HashML-DSA-SHA384","HashML-DSA-SHA512","ML-DSA-mu"]
+MLDSA_SIGNATURE_BYTES	export declare const MLDSA_SIGNATURE_BYTES:Readonly<{readonly MLDSA44:2420;readonly MLDSA65:3309;readonly MLDSA87:4627;}>
+MLKEM_CIPHERTEXT_BYTES	export declare const MLKEM_CIPHERTEXT_BYTES:Readonly<{readonly MLKEM512:768;readonly MLKEM768:1088;readonly MLKEM1024:1568;}>
+MLKEM_SHARED_SECRET_BYTES	export declare const MLKEM_SHARED_SECRET_BYTES=32
+MldsaMode	export type MldsaMode=(typeof MLDSA_MODES)[number]
+MldsaSignParams	export interface MldsaSignParams
+MldsaSignParams.ctx	ctx?:Uint8Array|undefined
+MldsaSignParams.kid	kid:string
+MldsaSignParams.mode	mode?:MldsaMode|undefined
+MldsaSignParams.msg	msg:Uint8Array
+MldsaSignature	export interface MldsaSignature
+MldsaSignature.alg	readonly alg:string
+MldsaSignature.signature	readonly signature:Uint8Array
+MldsaVerifyParams	export interface MldsaVerifyParams extends MldsaSignParams
+MldsaVerifyParams.sign	sign:Uint8Array
+MlkemDecapsParams	export interface MlkemDecapsParams
+MlkemDecapsParams.ct	ct:Uint8Array
+MlkemDecapsParams.kid	kid:string
+MlkemDecapsulation	export interface MlkemDecapsulation
+MlkemDecapsulation.alg	readonly alg:string
+MlkemDecapsulation.sharedSecret	readonly sharedSecret:Uint8Array
+MlkemEncapsParams	export interface MlkemEncapsParams
+MlkemEncapsParams.kid	kid:string
+MlkemEncapsulation	export interface MlkemEncapsulation
+MlkemEncapsulation.alg	readonly alg:string
+MlkemEncapsulation.ciphertext	readonly ciphertext:Uint8Array
+MlkemEncapsulation.sharedSecret	readonly sharedSecret:Uint8Array
+MobileApprovalOptions	export interface MobileApprovalOptions
+MobileApprovalOptions.ctx	ctx?:string|undefined
+MobileApprovalOptions.intervalMs	intervalMs?:number|undefined
+MobileApprovalOptions.note	note?:string|undefined
+MobileApprovalOptions.timeoutMs	timeoutMs?:number|undefined
+NodeFetchOptions	export interface NodeFetchOptions
+NodeFetchOptions.ca	ca?:string|Uint8Array|readonly(string|Uint8Array)[]|undefined
+NodeFetchOptions.rejectUnauthorized	rejectUnauthorized?:boolean|undefined
+NodeFetchOptions.servername	servername?:string|undefined
+OTP_MODES	export declare const OTP_MODES:readonly["TOTP","HOTP"]
+OtpCode	export interface OtpCode
+OtpCode.code	readonly code:string
+OtpCode.step	readonly step:number
+OtpMode	export type OtpMode=(typeof OTP_MODES)[number]
+OtpParams	export type OtpParams=TotpParams|HotpParams
+OtpVerification	export interface OtpVerification
+OtpVerification.step	readonly step?:number
+OtpVerification.verified	readonly verified:boolean
+OtpVerifyParams	export type OtpVerifyParams=OtpParams&{code:string;window?:number|undefined;}
+PairOptions	export interface PairOptions extends PairingWaitOptions
+PairOptions.onReady	onReady?:((pending:PendingPairing)=>void)|undefined
+PairingCheck	export type PairingCheck={readonly status:'pending';}|{readonly status:'completed';readonly pid:string;readonly reply:string;}
+PairingConfirmation	export interface PairingConfirmation
+PairingConfirmation.code	readonly code:string
+PairingConfirmation.kid	readonly kid:string
+PairingHandle	export interface PairingHandle
+PairingHandle.link	readonly link:string
+PairingHandle.rid	readonly rid:string
+PairingOutcome	export interface PairingOutcome
+PairingOutcome.code	readonly code:Uint8Array
+PairingOutcome.kid	readonly kid:string
+PairingRegistration	export interface PairingRegistration
+PairingRegistration.eid	readonly eid:string
+PairingRegistration.epk	readonly epk:string
+PairingRegistration.request	readonly request:string
+PairingRelay	export interface PairingRelay
+PairingRelay.check	check(rid:string,options?:RelayCallOptions):Promise<PairingCheck>
+PairingRelay.finalise	finalise(rid:string,confirmation:PairingConfirmation,options?:RelayCallOptions):Promise<void>
+PairingRelay.getKey	getKey(eid:string,options?:RelayCallOptions):Promise<string>
+PairingRelay.register	register(registration:PairingRegistration,options?:RelayCallOptions):Promise<PairingHandle>
+PairingReplyParams	export interface PairingReplyParams
+PairingReplyParams.pid	pid:Uint8Array
+PairingReplyParams.reply	reply:string
+PairingRequest	export interface PairingRequest
+PairingRequest.eid	readonly eid:Uint8Array
+PairingRequest.request	readonly request:string
+PairingResult	export interface PairingResult
+PairingResult.code	readonly code:Uint8Array
+PairingResult.kid	readonly kid:string
+PairingWaitOptions	export interface PairingWaitOptions
+PairingWaitOptions.intervalMs	intervalMs?:number|undefined
+PairingWaitOptions.signal	signal?:AbortSignal|undefined
+PairingWaitOptions.timeoutMs	timeoutMs?:number|undefined
+PendingApproval	export interface PendingApproval
+PendingApproval.handle	readonly handle:string
+PendingApproval.scope	readonly scope:Scope
+PendingPairing	export interface PendingPairing extends PairingHandle
+PendingPairing.device	readonly device:{readonly user:string;readonly email:string;readonly hostname:string;}
+PendingPairing.eid	readonly eid:Uint8Array
+PendingPairing.payload	readonly payload:string
+PendingPairing.request	readonly request:string
+ProvisionConfig	export interface ProvisionConfig
+ProvisionConfig.allowKeysearch	allowKeysearch:boolean
+ProvisionConfig.ctx	ctx?:number|undefined
+ProvisionConfig.email	email:string
+ProvisionConfig.generateCsr	generateCsr?:boolean|undefined
+ProvisionConfig.hostname	hostname:string
+ProvisionConfig.origin	origin:string
+ProvisionConfig.policy	policy?:readonly DevicePolicyName[]|undefined
+ProvisionConfig.storage	storage?:ProvisionStorageConfig|undefined
+ProvisionConfig.trustedBackend	trustedBackend:boolean
+ProvisionConfig.trustedTime	trustedTime:boolean
+ProvisionConfig.user	user:string
+ProvisionParams	export interface ProvisionParams
+ProvisionParams.config	config:ProvisionConfig
+ProvisionParams.masterPassphrase	masterPassphrase:string
+ProvisionParams.userPassphrase	userPassphrase:string
+ProvisionResult	export interface ProvisionResult
+ProvisionResult.csr	readonly csr?:Uint8Array
+ProvisionResult.genuine	readonly genuine?:string
+ProvisionResult.instanceid	readonly instanceid:string
+ProvisionResult.rebootRequired	readonly rebootRequired?:boolean
+ProvisionResult.tokenIssued	readonly tokenIssued:boolean
+ProvisionStorageConfig	export interface ProvisionStorageConfig
+ProvisionStorageConfig.dnsd	dnsd:boolean
+ProvisionStorageConfig.ip	ip:string
+ProvisionStorageConfig.storageDisk0Size	storageDisk0Size:number
+ProvisionStorageConfig.storageMode	storageMode:StorageMode
+RedeemApprovalParams	export interface RedeemApprovalParams
+RedeemApprovalParams.authreply	authreply:string
+RedeemApprovalParams.scope	scope:Scope
+RelayCallOptions	export interface RelayCallOptions
+RelayCallOptions.signal	signal?:AbortSignal|undefined
+RepositoryStats	export interface RepositoryStats
+RepositoryStats.deleted	readonly deleted:number
+RepositoryStats.fragmented	readonly fragmented:number
+RepositoryStats.freeslots	readonly freeslots:number
+RepositoryStats.invalid	readonly invalid:number
+RepositoryStats.total	readonly total:number
+RestartResult	export interface RestartResult
+RestartResult.acknowledged	readonly acknowledged:boolean
+Role	export type Role={readonly kind:'user';}|{readonly kind:'master';}|{readonly kind:'app';readonly id:string;}
+SIGNATURE_ALGORITHMS	export declare const SIGNATURE_ALGORITHMS:readonly["SHA256WithECDSA","SHA384WithECDSA","SHA512WithECDSA","ECDSA","Ed25519","Ed25519ph","Ed25519ctx","Ed448","Ed448ph"]
+STORAGE_MODES	export declare const STORAGE_MODES:readonly[80,81,83,160,161,163]
+Scope	export type Scope=string|readonly string[]
+SearchKeysParams	export interface SearchKeysParams
+SearchKeysParams.descr	descr:Uint8Array
+SearchKeysParams.limit	limit?:number|undefined
+SearchKeysParams.match	match?:DescriptionMatch|undefined
+SearchKeysParams.mode	mode?:KeyMode|undefined
+SearchKeysParams.offset	offset?:number|undefined
+SearchKeysParams.returnPubkey	returnPubkey?:boolean|undefined
+SearchKeysParams.type	type?:KeyType|undefined
+SelftestFlags	export interface SelftestFlags
+SelftestFlags.integrity	readonly integrity?:boolean
+SelftestFlags.kat	readonly kat?:boolean
+SelftestFlags.temp	readonly temp?:boolean
+SelftestFlags.trng	readonly trng?:boolean
+SelftestResult	export interface SelftestResult
+SelftestResult.ccMode	readonly ccMode:number
+SelftestResult.flsRaw	readonly flsRaw:number
+SelftestResult.flsState	readonly flsState:number
+SelftestResult.katBusy	readonly katBusy?:boolean
+SelftestResult.lastEntropytestTs	readonly lastEntropytestTs:number
+SelftestResult.lastFlsState	readonly lastFlsState:number
+SelftestResult.lastKatTs	readonly lastKatTs:number
+SelftestResult.lastSelftestTs	readonly lastSelftestTs:number
+SelftestResult.repoStats	readonly repoStats:RepositoryStats
+SelftestResult.seState	readonly seState?:number
+SelftestResult.selftestTs	readonly selftestTs:number
+SelftestResult.selftests	readonly selftests?:SelftestFlags
+SessionInfo	export interface SessionInfo
+SessionInfo.expiresAt	readonly expiresAt:number
+SessionInfo.role	readonly role:Role|undefined
+SessionInfo.scope	readonly scope:Scope
+SessionInfo.scopes	readonly scopes:readonly string[]
+SignParams	export interface SignParams
+SignParams.alg	alg:SignatureAlgorithm
+SignParams.ctx	ctx?:Uint8Array|undefined
+SignParams.det	det?:boolean|undefined
+SignParams.kid	kid:string
+SignParams.msg	msg:Uint8Array
+SignatureAlgorithm	export type SignatureAlgorithm=(typeof SIGNATURE_ALGORITHMS)[number]
+StorageAccess	export type StorageAccess='ro'|'rw'
+StorageApi	export interface StorageApi
+StorageApi.lock	lock(slot:StorageSlot,options?:CallOptions):Promise<void>
+StorageApi.unlock	unlock(slot:StorageSlot,access:StorageAccess,options?:UnlockOptions):Promise<void>
+StorageMode	export type StorageMode=(typeof STORAGE_MODES)[number]
+StorageSlot	export type StorageSlot=0|1
+SystemApi	export interface SystemApi
+SystemApi.activateDashboard	activateDashboard(options?:CallOptions):Promise<void>
+SystemApi.attestation	attestation(options?:AttestationOptions):Promise<AttestationMaterial>
+SystemApi.attestationToken	attestationToken(params:AttestationTokenParams,options?:CallOptions):Promise<AttestationToken>
+SystemApi.bootstrapEpa	bootstrapEpa(bootstrap:EpaBootstrap,options?:CallOptions):Promise<EpaBootstrapResult>
+SystemApi.checkDashboard	checkDashboard(options?:UpgradeCheckOptions):Promise<UpgradeCheckResult>
+SystemApi.checkFirmware	checkFirmware(options?:UpgradeCheckOptions):Promise<UpgradeCheckResult>
+SystemApi.checkFirmwareSupport	checkFirmwareSupport(options?:CallOptions):Promise<FirmwareSupport>
+SystemApi.checkin	checkin(options?:CallOptions):Promise<CheckinResult>
+SystemApi.config	config(options?:CallOptions):Promise<DeviceConfig>
+SystemApi.defragCheck	defragCheck(options?:CallOptions):Promise<DefragReport>
+SystemApi.defragStart	defragStart(options?:CallOptions):Promise<DefragStartResult>
+SystemApi.generateCsr	generateCsr(options?:CallOptions):Promise<CsrResult>
+SystemApi.getCheckin	getCheckin(options?:CallOptions):Promise<string>
+SystemApi.health	health(options?:CallOptions):Promise<HealthReport>
+SystemApi.importTls	importTls(material:TlsCertificate|TlsBundle,options?:CallOptions):Promise<TlsImportResult>
+SystemApi.installFirmware	installFirmware(options?:CallOptions):Promise<RestartResult>
+SystemApi.postCheckin	postCheckin(checked:string,options?:CallOptions):Promise<CheckinResult>
+SystemApi.reboot	reboot(options?:CallOptions):Promise<RestartResult>
+SystemApi.rebootIntoUsbMode	rebootIntoUsbMode(options?:CallOptions):Promise<RestartResult>
+SystemApi.recoverTls	recoverTls(options?:CallOptions):Promise<TlsImportResult>
+SystemApi.selftest	selftest(options?:CallOptions):Promise<SelftestResult>
+SystemApi.shutdown	shutdown(options?:CallOptions):Promise<RestartResult>
+SystemApi.status	status(options?:CallOptions):Promise<SystemStatus>
+SystemApi.updateConfig	updateConfig(settings:ConfigUpdate,options?:CallOptions):Promise<ConfigUpdateResult>
+SystemApi.uploadDashboard	uploadDashboard(archive:BodySource,options?:CallOptions):Promise<void>
+SystemApi.uploadFirmware	uploadFirmware(image:BodySource,options?:FirmwareUploadOptions):Promise<void>
+SystemApi.version	version(options?:CallOptions):Promise<SystemVersion>
+SystemApi.wipe	wipe(options?:WipeOptions):Promise<RestartResult>
+SystemApi.writeAttestationCertificate	writeAttestationCertificate(certificate:AttestationCertificate,options?:CallOptions):Promise<void>
+SystemStatus	export interface SystemStatus
+SystemStatus.ccMode	readonly ccMode:number
+SystemStatus.clockSet	readonly clockSet:boolean
+SystemStatus.ctx	readonly ctx:number
+SystemStatus.defrag	readonly defrag?:string
+SystemStatus.flsState	readonly flsState:number
+SystemStatus.format	readonly format?:string
+SystemStatus.fwUpgrade	readonly fwUpgrade:boolean
+SystemStatus.hostname	readonly hostname?:string
+SystemStatus.https	readonly https?:boolean
+SystemStatus.initialised	readonly initialised:boolean
+SystemStatus.keyChainBroken	readonly keyChainBroken:boolean
+SystemStatus.keyStorageLocked	readonly keyStorageLocked:boolean
+SystemStatus.keystore	readonly keystore?:string
+SystemStatus.logger	readonly logger?:LoggerProblem|(string&{})
+SystemStatus.storage	readonly storage?:readonly string[]
+SystemStatus.temp	readonly temp:number
+SystemStatus.time	readonly time?:number
+SystemStatus.trustedTime	readonly trustedTime:boolean
+SystemStatus.ts	readonly ts?:string
+SystemStatus.uptime	readonly uptime:number
+SystemVersion	export interface SystemVersion
+SystemVersion.blc	readonly blc?:string
+SystemVersion.blk	readonly blk?:Uint8Array
+SystemVersion.bls	readonly bls?:Uint8Array
+SystemVersion.blv	readonly blv?:string
+SystemVersion.fwc	readonly fwc?:string
+SystemVersion.fwk	readonly fwk:Uint8Array
+SystemVersion.fws	readonly fws:Uint8Array
+SystemVersion.fwv	readonly fwv:string
+SystemVersion.hwv	readonly hwv:string
+SystemVersion.sdCid	readonly sdCid?:Uint8Array
+SystemVersion.sdCsd	readonly sdCsd?:Uint8Array
+SystemVersion.uis	readonly uis?:Uint8Array
+TLS_BUNDLE_KEY_LENGTH	export declare const TLS_BUNDLE_KEY_LENGTH=113
+TlsBundle	export interface TlsBundle
+TlsBundle.crt	crt:Uint8Array
+TlsBundle.emp	emp:Uint8Array
+TlsBundle.key	key:string
+TlsBundleObject	export type TlsBundleObject=Readonly<Record<string,unknown>>&{readonly crt:string;}
+TlsCertificate	export interface TlsCertificate
+TlsCertificate.crt	crt:Uint8Array
+TlsImportResult	export interface TlsImportResult
+TlsImportResult.rebootRequired	readonly rebootRequired:boolean
+TlsRecoveryRelay	export interface TlsRecoveryRelay
+TlsRecoveryRelay.obtainBundle	obtainBundle(genuine:string,options?:RelayCallOptions):Promise<TlsBundleObject>
+TotpParams	export interface TotpParams
+TotpParams.counter	counter?:undefined
+TotpParams.digits	digits?:6|8|undefined
+TotpParams.kid	kid:string
+TotpParams.mode	mode:'TOTP'
+TotpParams.period	period?:number|undefined
+TotpParams.time	time?:number|undefined
+UnlockOptions	export interface UnlockOptions extends CallOptions
+UnlockOptions.plainPath	plainPath?:boolean|undefined
+UpdateKeyParams	export interface UpdateKeyParams
+UpdateKeyParams.descr	descr?:Uint8Array|undefined
+UpdateKeyParams.kid	kid:string
+UpdateKeyParams.label	label?:string|undefined
+UpgradeCheckOptions	export interface UpgradeCheckOptions extends CallOptions
+UpgradeCheckOptions.intervalMs	intervalMs?:number|undefined
+UpgradeCheckOptions.totalTimeoutMs	totalTimeoutMs?:number|undefined
+UpgradeCheckResult	export interface UpgradeCheckResult
+UpgradeCheckResult.verified	readonly verified:boolean
+VerifyParams	export interface VerifyParams extends SignParams
+VerifyParams.det	det?:undefined
+VerifyParams.sign	sign:Uint8Array
+WIPE_MODES	export declare const WIPE_MODES:readonly["classic","factory"]
+WaitOptions	export interface WaitOptions
+WaitOptions.intervalMs	intervalMs?:number|undefined
+WaitOptions.signal	signal?:AbortSignal|undefined
+WaitOptions.timeoutMs	timeoutMs?:number|undefined
+WipeMode	export type WipeMode=(typeof WIPE_MODES)[number]
+WipeOptions	export interface WipeOptions extends CallOptions
+WipeOptions.mode	mode?:WipeMode|undefined
+WrapAlgorithm	export type WrapAlgorithm='AES128'|'AES192'|'AES256'
+WrapParams	export interface WrapParams
+WrapParams.alg	alg?:WrapAlgorithm|undefined
+WrapParams.hkdfCtx	hkdfCtx?:Uint8Array|undefined
+WrapParams.hkdfSalt	hkdfSalt?:Uint8Array|undefined
+WrapParams.iv	iv?:Uint8Array|undefined
+WrapParams.kid	kid:string
+WrapParams.msg	msg:Uint8Array
+WrapParams.peer	peer?:KeyPeer|undefined
+XWING_CIPHERTEXT_BYTES	export declare const XWING_CIPHERTEXT_BYTES=1120
+XWING_PUBLIC_KEY_BYTES	export declare const XWING_PUBLIC_KEY_BYTES=1216
+XwingDecapsParams	export interface XwingDecapsParams
+XwingDecapsParams.ct	ct:Uint8Array
+XwingDecapsParams.extKid	extKid:string
+XwingDecapsParams.kid	kid:string
+XwingEncapsParams	export interface XwingEncapsParams
+XwingEncapsParams.extKid	extKid:string
+XwingEncapsParams.kid	kid:string
+createNodeFetch	export declare function createNodeFetch(options?:NodeFetchOptions):FetchFunction
+uploadDeadlineMs	export declare function uploadDeadlineMs(bytes:number):number
+verifyLoggerKeyProof	export declare function verifyLoggerKeyProof(reply:LoggerKey,expectedNonce?:Uint8Array):Promise<boolean>
