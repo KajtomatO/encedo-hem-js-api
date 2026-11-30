@@ -35,8 +35,9 @@ cancelled: null
   section `1.0.0-rc.1` (the `Unreleased` items, a link to the migration
   notes); the annotated tag message — the release page text — drafted
   into `tmp/tag-v1.0.0-rc.1.txt` and given to the user as
-  `git tag -a v1.0.0-rc.1 -F <file>`. The user merges `development` into
-  `main`, tags and pushes; the release workflow stages the package under
+  `git tag -a v1.0.0-rc.1 -F <file>`. The user tags and pushes (rc.1 was
+  pushed through `main`; from 2026-11-30 a candidate is tagged and pushed
+  on `development` only, user decision); the release workflow stages the package under
   `rc` and `live.yml` runs on the tag (the first CI live evidence); the
   user approves; Claude verifies the install from the registry. Never
   push, never touch a tag.

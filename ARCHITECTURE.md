@@ -346,7 +346,11 @@ in M4 are fixed during M4A and frozen with 1.0.0 (REQ-API-015).
   candidate `X.Y.Z-rc.N`, tagged `vX.Y.Z-rc.N`, that goes through the same
   release workflow (staged on npm under the dist-tag `rc`, pre-release
   page on GitHub), is approved by the user and installs from the registry
-  before the final tag is created. Pushed tags are never moved or deleted;
+  before the final tag is created. A candidate is tagged on `development`
+  and pushed from there; `main` receives only the stable release, through
+  a GitHub pull request from `development`, and the final tag goes on
+  `main` after that merge (user decision 2026-11-30; `v1.0.0-rc.1` was
+  still pushed through `main`). Pushed tags are never moved or deleted;
   a version whose tag cannot be released is skipped (user rules
   2026-10-28). Release tags are annotated: the tag message is the release
   text, which the workflow publishes as a GitHub Release together with an

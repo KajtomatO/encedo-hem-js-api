@@ -3,7 +3,7 @@ id: REQ-BUILD-008
 title: Live CI job against a virtual HEM the job starts itself
 status: approved
 priority: must
-revision: 3
+revision: 4
 source: "user decision 2026-11-29 (standing approval; decisions 4–6: unattended live runs on a local disposable hem-playground module in M4A, a fresh self-hosted module per CI job on Linux with the policy matrix 0x0 / 0x7, disruptive tests only against the job's own loopback module behind EHEM_TEST_DISPOSABLE=1, api.encedo.com contact allowed, the hosted *.playground.ence.do modules never a target, the live job on workflow_dispatch and v* tags only, hem-playground pinned before the M4B gate, reference commit f475f49 until then); ref/api/hem-api-1.3.1.yaml (OAS 380-384 device policy, 863-905 auth/init needs a set clock); https://github.com/encedo/hem-playground; https://github.com/KajtomatO/encedo-hem-c-api (the same job shape, prototyped and replayed locally for its 2.0.0)"
 depends_on: ["REQ-BUILD-005", "REQ-BUILD-007", "REQ-TEST-003", "REQ-TEST-004", "REQ-API-009"]
 supersedes: null
@@ -25,7 +25,9 @@ a pinned commit and initialises itself with a generated passphrase.
   check stays as it is (a decision taken under user decision 2026-11-29,
   standing approval). GitHub offers a manual run only for a workflow
   present on the default branch (docs.github.com, "Manually running a
-  workflow"), and `main` receives it only with a release, so the first CI
+  workflow"), and `main` receives it only with a stable release (through
+  a pull request; candidates are tagged on `development`, user decision
+  2026-11-30), so the first CI
   evidence is the push of the tag `v1.0.0-rc.1`; a tag push runs the
   tagged commit's workflow.
 - **The module:** hem-playground checked out at a full 40-hex commit

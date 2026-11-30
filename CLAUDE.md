@@ -19,7 +19,11 @@ AI-assisted requirements and workplan process.
 - Steps move only by `git mv` between `workplan/todo|doing|done`; WIP limit 2;
   every commit subject during a step starts with `[STEP-<ID>]`.
 - Git: **never push**. Work on branch `development`; only stable releases are
-  merged into `main`, by the user (user decision 2026-10-27). Commit only while
+  merged into `main`, by the user through a GitHub pull request from
+  `development` (user decision 2026-10-27). Release candidates are tagged on
+  `development` and pushed from there, without touching `main`; the final
+  tag goes on `main` after the pull request is merged (user decision
+  2026-11-30). Commit only while
   implementing milestone steps or when the user asks directly. Never move,
   re-point or delete a tag; every release is preceded by a release candidate
   `vX.Y.Z-rc.N` through the release workflow (user rules 2026-10-28).

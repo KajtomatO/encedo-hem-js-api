@@ -32,7 +32,9 @@ cancelled: null
   the annotated tag message drafted into `tmp/tag-v1.0.0.txt` — naming the
   hem-playground pin and linking the migration notes — and given to the
   user as `git tag -a v1.0.0 -F <file>`. The user merges `development` into
-  `main`, tags and pushes, approves the staged package and the release
+  `main` through a GitHub pull request, tags the merged `main` and pushes
+  the tag (user decision 2026-11-30; any further candidate `1.0.0-rc.N`
+  is tagged and pushed on `development`), approves the staged package and the release
   page; Claude verifies `latest` 1.0.0 from the registry and the tag's
   `live.yml` run. Never push, never touch a tag. Size M.
 
