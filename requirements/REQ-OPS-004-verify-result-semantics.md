@@ -3,7 +3,7 @@ id: REQ-OPS-004
 title: Verify operations fail closed on the verified field
 status: needs-reverify
 priority: must
-revision: 4
+revision: 5
 source: start_point M2.2; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 339, 5443-5447, 5491-5494, 5870-5874, 7722-7730, 11796-11806, 11868-11886, 12013-12021, 12771-12777); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -66,6 +66,9 @@ are rewritten below.
 - [x] The TSDoc of each verify operation states which device-side failures
       also give `false` (the per-operation cases above) — STEP-M4A-030 (2026-11-29):
       `crypto.hmacVerify`, `crypto.verify`, `crypto.mldsaVerify`.
-- [ ] Live on the local virtual HEM: HMAC, ExDSA and ML-DSA verify each give
+- [x] Live on the local virtual HEM: HMAC, ExDSA and ML-DSA verify each give
       `true` for a good value and `false` for a tampered one (evidence in
-      REQ-OPS-005, REQ-OPS-007, REQ-OPS-014).
+      REQ-OPS-005, REQ-OPS-007, REQ-OPS-014). — STEP-M4A-270 (2026-11-30): those
+      three REQs' live boxes are ticked (STEP-M4A-060, STEP-M4A-140,
+      STEP-M4A-180), and the same tests passed again in run 20261130T001006Z (hem-playground f475f49f0d85c915977a7e0544720f994b75ea17, both policy legs: integration 26 files / 170 tests, disposable 12 files / 42 passed, 2 skipped)
+      (`tests/integration/signatures.test.ts`, `tests/integration/pqc.test.ts`).

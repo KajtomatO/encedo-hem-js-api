@@ -3,7 +3,7 @@ id: REQ-AUTH-005
 title: Scope chosen and token attached by the library
 status: needs-reverify
 priority: must
-revision: 9
+revision: 10
 source: start_point G9; start_point G10; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-11-29 (firmware 1.3.x only; every non-DIAG operation bound; standing approval); OAS 244-287, 7197-7198, 7275-7276, 7376-7377, 7507-7508 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-004", "REQ-AUTH-028"]
 supersedes: null
@@ -37,10 +37,18 @@ ARCHITECTURE.md §6 grows. The M1B evidence below is from firmware 1.2.2
 user decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] A table-driven unit test over every authenticated operation shows the
+- [x] A table-driven unit test over every authenticated operation shows the
       scope value or set requested at login equals the one listed for it in
       ARCHITECTURE.md §6, for the 1.3.1 operation list (rewritten
-      2026-11-29: the list now covers every non-DIAG 1.3.1 operation).
+      2026-11-29: the list now covers every non-DIAG 1.3.1 operation). —
+      STEP-M4A-270 (2026-11-30): `tests/unit/conformance.test.ts` (each operation
+      of `ALL_OPERATIONS`, the 73 bound ones with their request variants,
+      logs in for and sends the scope or set of its §6 entry; the map is
+      complete, or the test fails) and the new
+      `tests/unit/architecture-scopes.node.test.ts` (each operation's
+      declared scope appears in a §6 row of its group, two-value sets as
+      one token holding both; negative run: removing `keymgmt:imp` from §6
+      fails it).
 - [x] Crypto operations and key get request `keymgmt:use:<kid>` with the key
       id in lower-case hex.
 - [x] X-Wing encapsulation / decapsulation and HPKE with `ext_kid` request
@@ -57,6 +65,11 @@ user decision 2026-11-29 (standing approval).
       status, version, check-in without a token. `get` then `hmac` on one
       key needed exactly one login (tests/integration/crypto.test.ts).
       Firmware 1.2.2 evidence.
-- [ ] Live on the local virtual HEM: every operation's live test is accepted with the
+- [x] Live on the local virtual HEM: every operation's live test is accepted with the
       scope value or set the library chose (no 403), including X-Wing and
-      HPKE with `ext_kid` on one two-value token.
+      HPKE with `ext_kid` on one two-value token. — STEP-M4A-270 (2026-11-30),
+      run 20261130T001006Z (hem-playground f475f49f0d85c915977a7e0544720f994b75ea17, both policy legs: integration 26 files / 170 tests, disposable 12 files / 42 passed, 2 skipped): every live test passed with the scope the library chose; the
+      only 403s are the ones tests provoke (a `keymgmt:list` token on HMAC,
+      raw ECDH without the policy on the `none` leg); X-Wing encaps / decaps
+      (`tests/integration/pqc.test.ts`) and HPKE seal / open with `extKid`
+      (`tests/integration/hpke.test.ts`) each on one two-value token.

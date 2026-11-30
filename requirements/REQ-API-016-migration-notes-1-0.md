@@ -3,7 +3,7 @@ id: REQ-API-016
 title: Migration notes from 0.2.1 to 1.0.0
 status: approved
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; breaking changes allowed in 1.0.0 with migration notes); ref/api/hem-api-1.3.1.yaml (OAS 108, 339, 346, 434-438, 452-463, 478-480, 11397-11415, 11662-11679, 11708-11709); https://github.com/KajtomatO/encedo-hem-c-api (its "Migrating from 1.x" notes as the model)
 depends_on: ["REQ-API-015"]
 supersedes: null
@@ -56,6 +56,11 @@ same commit. Introduced in M4.
 - [x] The notes list every changed outcome of the rationale, each with what
       a 0.2.1 caller has to change. — STEP-M4A-010 (2026-11-29); items not yet in the code are
       marked planned with their step, and each step updates its item.
+      STEP-M4A-270 (2026-11-30): every item is in the code; the done /
+      planned markers and step ids are removed (a test refuses them) and the
+      upgrade path from 1.2.2 is complete (wipe over plain HTTP, provision,
+      TLS recovery; 1.2.x-derived keys and agreed-key ciphertexts,
+      [OAS] 452-463, 5155-5162); `tests/unit/migration-notes.node.test.ts`.
 - [ ] The notes are re-checked against the `1.0.0-rc.1` build at the M4A
       gate (STEP-M4A-290) and against the final build at the release gate
       (STEP-M4B-020).

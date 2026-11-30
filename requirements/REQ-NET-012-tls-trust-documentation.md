@@ -3,7 +3,7 @@ id: REQ-NET-012
 title: Custom TLS trust through the caller's fetch documented
 status: needs-reverify
 priority: must
-revision: 9
+revision: 10
 source: start_point §6 Q4; start_point G6; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-10-07 (methods built on REQ-NET-013); user decision 2026-11-29 (standing approval; firmware 1.3.x only; the Node.js transport kept); ref/api/hem-api-1.3.1.yaml (OAS 46 TLS 1.3 only and cipher suites, 48 handshake failure, 330 HSTS, 452-463 TLS material after the upgrade, 540-543 certificate replaced by check-in); https://github.com/encedo/hem-playground (Caddy's local CA in front of the local virtual HEM)
 depends_on: ["REQ-NET-001"]
 supersedes: null
@@ -50,12 +50,19 @@ approval). Introduced in M1.
 - [x] It states that browsers offer no such override.
 - [x] It states that the library has no TLS option and does not recover
       automatically from an expired device certificate.
-- [ ] It states that the device speaks TLS 1.3 only, names the two cipher
+- [x] It states that the device speaks TLS 1.3 only, names the two cipher
       suites [OAS] 46, and says that a failed handshake gives no HTTP reply
-      (reported as a transport failure, REQ-NET-006).
-- [ ] It notes that a device upgraded from 1.2.2 has no HTTPS until it is
+      (reported as a transport failure, REQ-NET-006). — STEP-M4A-260
+      (2026-11-30) wrote it, ticked at STEP-M4A-270 (2026-11-30): README
+      "Trusting the device's TLS certificate"; `tests/unit/readme.node.test.ts`.
+- [x] It notes that a device upgraded from 1.2.2 has no HTTPS until it is
       wiped and initialised again, and what HSTS then means for the
-      plain-HTTP wipe [OAS] 330, 452-463.
+      plain-HTTP wipe [OAS] 330, 452-463. — STEP-M4A-270 (2026-11-30): README TLS
+      section ("After the upgrade from firmware 1.2.2": HSTS factory default
+      off, a browser that saw it upgrades `http://` to that host name, so
+      the wipe runs from Node.js or by IP address; [OAS] 422 for the
+      max-age) and the browser section's HSTS bullet;
+      `tests/unit/readme.node.test.ts`.
 - [x] Live on the local virtual HEM: the suite reaches the module through
       `createNodeFetch({ ca })` with Caddy's root as the only trust anchor
       (the README's method), and a call without it (and without

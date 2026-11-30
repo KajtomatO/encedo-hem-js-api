@@ -3,7 +3,7 @@ id: REQ-API-017
 title: Coverage document for the 94 operations of OAS 1.3.1
 status: approved
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; bind every non-DIAG operation, DIAG routes out of scope — a decision taken by Claude under that approval); ref/api/hem-api-1.3.1.yaml (94 operationIds under `paths`, OAS 626-8948; OAS 34 DIAG builds); ref/api/README.md (SHA-256 of the vendored file)
 depends_on: []
 supersedes: REQ-API-014
@@ -39,15 +39,30 @@ than counted. Introduced in M4.
 - [x] A unit test reads every operationId of `ref/api/hem-api-1.3.1.yaml`
       (94) and fails if any is missing from the document. — STEP-M4A-010 (2026-11-29),
       `tests/unit/coverage-doc.node.test.ts`.
-- [ ] The same test fails unless exactly the 21 DIAG-only operations (the 17
+- [x] The same test fails unless exactly the 21 DIAG-only operations (the 17
       under `/api/diag/` and the four `upgrade` sub-routes named above) are
       marked out of scope, each with its reason, and every other operation
-      names a public call.
-- [ ] No row says that an operation is not sent: the plain `GET
+      names a public call. — STEP-M4A-270 (2026-11-30): the `pending (STEP-…)`
+      tolerance is gone; 73 bound rows each name calls of the public
+      surface, every bound operation description is named by its row;
+      `tests/unit/coverage-doc.node.test.ts` (negative run: a pending row
+      fails).
+- [x] No row says that an operation is not sent: the plain `GET
       /api/storage/unlock` (mode taken from the token scope) is reachable
-      through a public call like the two suffixed paths.
-- [ ] Path variants covered by one call are listed under that call.
-- [ ] Each row names the milestone of its call (M1 to M4).
+      through a public call like the two suffixed paths. — STEP-M4A-270
+      (2026-11-30): `storage.unlock(slot, access, { plainPath: true })` (bound by
+      STEP-M4A-210); `tests/unit/coverage-doc.node.test.ts`.
+- [x] Path variants covered by one call are listed under that call. —
+      STEP-M4A-270 (2026-11-30): section "One call, several operations" of
+      `docs/COVERAGE.md` (eight calls: `auth.login`, `system.checkin`,
+      `system.attestation`, `keys.list`, `keys.listAll`, `crypto.random`,
+      `storage.unlock`, `logger.list`); the test derives the list from the
+      rows and fails on a missing or incomplete entry.
+- [x] Each row names the milestone of its call (M1 to M4). — STEP-M4A-270
+      (2026-11-30): one milestone per call (`M1; `keys.createWithRecord` M4`
+      for a row whose calls differ), checked against the
+      `Introduced in M<n>.` of each call's emitted documentation;
+      `tests/unit/coverage-doc.node.test.ts`.
 - [x] The test checks that the SHA-256 of `ref/api/hem-api-1.3.1.yaml`
       equals the value recorded in `ref/api/README.md`. — STEP-M4A-010 (2026-11-29),
       `tests/unit/coverage-doc.node.test.ts`.

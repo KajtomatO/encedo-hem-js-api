@@ -3,7 +3,7 @@ id: REQ-API-002
 title: Typed errors that identify the cause of a failure
 status: needs-reverify
 priority: must
-revision: 9
+revision: 10
 source: start_point G14; ARCHITECTURE.md §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 334-358 status table, 434-435 status clean-up, 157-166 busy, 4627-4630, 5114-5118, 6541-6546)
 depends_on: []
 supersedes: null
@@ -79,7 +79,7 @@ decision 2026-11-29 (standing approval).
       STEP-M4A-020 (2026-11-29): `HemNotFoundError` (`NOT_FOUND`) and
       `HemRemoteLockError` (`REMOTE_LOCK`), `tests/unit/errors.test.ts`,
       `tests/unit/status-mapping.test.ts`.
-- [ ] The documentation of the 403, 404, 406, 409 and 503 classes states the
+- [x] The documentation of the 403, 404, 406, 409 and 503 classes states the
       1.3.1 meanings above ([OAS] 345-349, 357, 157-166); no TSDoc in `src/`
       still says that a device 406 means "not found" or "already exists"
       (grep recorded at STEP-M4A-270). Partial: the class documentation is
@@ -93,6 +93,15 @@ decision 2026-11-29 (standing approval).
       STEP-M4A-120 (2026-11-29): `keys.derive` states 406 (an unknown or
       unsuitable parent or peer, an HKDF or storage failure) and 409 (a key
       already derived among the causes) for 1.3.1, and re-messages both.
+      STEP-M4A-270 (2026-11-30): grep of `src/` for a 406 next to "not found",
+      "already", "exist", "missing" or "unknown": the remaining hits are the
+      1.3.1 meanings the reference gives those calls — `crypto.hmac` (every
+      failure 406, OAS 5348-5351), the attestation-certificate write
+      (certificate already stored, OAS 2990, 3056), `auth.redeemApproval`
+      (unknown pairing, OAS 1515-1525) — and "was 406 on 1.2.2" history
+      notes; none says that a device 406 means "not found" or "already
+      exists" in general. The README's error section states the same
+      meanings (`tests/unit/readme.node.test.ts`).
 - [x] (M1B) 401, 403 and 406 are each provoked on the real device and map as
       specified — firmware 1.2.2 record, kept as history; the 1.3.1 checks
       are the two criteria below. 2026-10-09: a wrong passphrase and a
@@ -101,7 +110,7 @@ decision 2026-11-29 (standing approval).
       and delete of a missing key, and unwrap of an altered blob → 406
       `HemOperationFailedError` (tests/integration/errors.test.ts,
       crypto.test.ts).
-- [ ] Live on the local virtual HEM: a wrong passphrase → 401
+- [x] Live on the local virtual HEM: a wrong passphrase → 401
       `HemUnauthenticatedError` ([OAS] 818); a call with a token of another
       scope → 403 `HemForbiddenError` ([OAS] 4622-4626); get of an unknown
       KID → 404 not-found class ([OAS] 4627-4630); importing the same public
@@ -110,6 +119,11 @@ decision 2026-11-29 (standing approval).
       Partial: 401, 403 and 404 in `tests/integration/errors.test.ts`
       (STEP-M4A-020); the duplicate import 409 in
       `tests/integration/keys-m2.test.ts` (STEP-M4A-100, 2026-11-29); the
-      unwrap 406 follows in STEP-M4A-150.
+      unwrap 406 follows in STEP-M4A-150. All five — STEP-M4A-270 (2026-11-30),
+      run 20261130T001006Z (hem-playground f475f49f0d85c915977a7e0544720f994b75ea17, both policy legs: integration 26 files / 170 tests, disposable 12 files / 42 passed, 2 skipped): wrong passphrase 401 `HemUnauthenticatedError`, HMAC with a
+      `keymgmt:list` token 403 `HemForbiddenError`, get and delete of a
+      missing key 404 `HemNotFoundError` (`tests/integration/errors.test.ts`),
+      import twice 409 `HemDeviceStateError` (`keys-m2.test.ts`), unwrap of
+      an altered blob 406 `HemOperationFailedError` (`crypto.test.ts`).
 - [ ] (M4B) the same five cases on the physical 1.3.1 device map as
       specified, and each error response is recorded with its status.

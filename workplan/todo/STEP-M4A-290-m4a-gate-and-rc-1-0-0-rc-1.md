@@ -666,6 +666,32 @@ cancelled: null
   `TLS_AES_128_GCM_SHA256`, which the device does not offer (D-13); the
   live test asserts only TLS 1.2 or later. REQ-NET-012 box 4 (TLS 1.3 facts
   in the README) is done and tested; STEP-M4A-270 owns that REQ.
+- STEP-M4A-270: the milestone column of `docs/COVERAGE.md` names the
+  milestone of each *call* (as its TSDoc states it), not the milestone in
+  which the operation was bound: rows whose operation came with an option
+  of an older call (the key list with public keys, the plain unlock, the
+  logger page size, the attestation nonce) now say M1 / M2 / M3 with "the
+  option since M4" in the note, and rows with calls of different
+  milestones say `M1; `keys.createWithRecord` M4`. The alternative is a
+  per-operation milestone, which REQ-API-017 box 5 ("the milestone of its
+  call") does not describe.
+- STEP-M4A-270: coverage corrections found while removing the pending
+  rows: `keys.listAll` is named on `GET /api/keymgmt/list/{offset}/{limit}`
+  (it pages through it) and `system.checkin` on both check-in rows.
+- STEP-M4A-270: `KNOWN-ISSUES.md` holds the five firmware 1.3.1 behaviours
+  as `OPEN` entries in the file's format although they are documented
+  behaviours, not defects; the alternative is a separate "Behaviours"
+  section outside the entry format.
+- STEP-M4A-270: the live boxes of REQ-API-002 (the five error cases),
+  REQ-AUTH-005 (every live test accepted with the library's scope, X-Wing
+  and HPKE `ext_kid` on one two-value token) and REQ-OPS-004 (true / false
+  for HMAC, ExDSA and ML-DSA verify) were ticked on this step's both-leg
+  live run, though no M4A step named them; REQ-AUTH-005 box 1 also rests
+  on a new check that ARCHITECTURE.md §6 lists every bound operation's
+  declared scope (`tests/unit/architecture-scopes.node.test.ts`).
+- STEP-M4A-270: REQ-NET-011 stays `needs-reverify` because of its box 4
+  (see the STEP-M4A-260 item above); STEP-M4A-270 did not add that live
+  browser test (its notes allow no code beyond docs and doc tests).
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
