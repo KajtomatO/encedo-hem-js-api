@@ -2,23 +2,27 @@
 
 Every operation of the API contract (`ref/api/hem-api-1.3.1.yaml`, 94
 operations, OAS 626-8948) and the public call of `@kajtomato/encedo-hem-sdk`
-that covers it. Several operations are hidden behind one call: the path
-variants of the key and log listings, the three unlock paths, the two random
-paths, attestation with and without a nonce, the two check-in steps, and the
-login challenge and proof. The logger key with a caller nonce is a call of its
-own (`logger.keyChallenge`). A unit
-test reads the operation ids from the contract, checks its SHA-256 against
-`ref/api/README.md`, and fails when one is missing here.
+that covers it: 73 operations are bound to public calls and the 21 of
+diagnostic builds are out of scope. Several operations are hidden behind one
+call: the path variants of the key and log listings, the three unlock paths,
+the two random paths, attestation with and without a nonce, the two check-in
+steps, and the login challenge and proof; they are listed under their call at
+the end ("One call, several operations"). The logger key with a caller nonce
+is a call of its own (`logger.keyChallenge`). A unit test reads the operation
+ids from the contract, checks its SHA-256 against `ref/api/README.md`, and
+fails when an operation is missing here, when a row names no public call or
+another milestone than the call's documentation, or when a call that covers
+several operations is not listed with all of them.
 
 <!-- implements: REQ-API-017 -->
 
 Columns: the contract's `operationId`; method and path; the public call on
-`HemClient` (`client.` omitted); the milestone that introduced the call.
-
-While release 1.0.0 is being built (milestone M4A), an operation that is
-not bound yet is marked `pending (STEP-…)` with the step that binds it;
-STEP-M4A-270 removes the last pending row. The 21 operations of diagnostic
-builds are out of scope (see the end).
+`HemClient` (`client.` omitted); the milestone that introduced the call — for
+a row with several calls, the milestone of the first, followed by each call
+introduced in another one (`M1; `keys.createWithRecord` M4`); a call that
+gained an option for this operation in a later milestone keeps its own
+milestone, and the note says when the option came. The 21 operations of
+diagnostic builds are out of scope (see the end).
 
 ## auth (9)
 
@@ -41,13 +45,13 @@ builds are out of scope (see the end).
 | `getSystemStatus` | `GET /api/system/status` | `system.status` | M1 | Also behind `system.health`, and the probe of the factory-fresh token policy. |
 | `getSystemVersion` | `GET /api/system/version` | `system.version` | M1 | Also read by `system.checkFirmwareSupport` (M4). |
 | `getSystemSelftest` | `GET /api/system/selftest` | `system.selftest` | M3 |  |
-| `getSystemCheckin` | `GET /api/system/checkin` | `system.getCheckin` | M1 | Also step 1 of `system.checkin` and of clock recovery. |
-| `postSystemCheckin` | `POST /api/system/checkin` | `system.postCheckin` | M1 | Also step 2 of `system.checkin` and of clock recovery. |
+| `getSystemCheckin` | `GET /api/system/checkin` | `system.getCheckin`, `system.checkin` | M1 | Step 1 of `system.checkin` and of clock recovery. |
+| `postSystemCheckin` | `POST /api/system/checkin` | `system.postCheckin`, `system.checkin` | M1 | Step 2 of `system.checkin` and of clock recovery. |
 | `getSystemConfig` | `GET /api/system/config` | `system.config` | M2 | Also read by `auth.beginPairing` (scope `auth:ext:pair`) and by the user passphrase change. |
-| `postSystemConfig` | `POST /api/system/config` | `system.updateConfig`, `system.generateCsr`, `system.importTls`, `system.recoverTls`, `auth.changePassphrase`, `system.wipe`, `system.bootstrapEpa` | M3 | One endpoint, seven calls (the factory wipe and the EPA bootstrap since M4): the dangerous uses (wipe in both forms, user-key rotation) are dedicated calls (REQ-API-012); TLS recovery writes the cloud's bundle; the EPA bootstrap is the not-initialised mode of an EPA (STEP-M4A-220). |
+| `postSystemConfig` | `POST /api/system/config` | `system.updateConfig`, `system.generateCsr`, `system.importTls`, `system.recoverTls`, `auth.changePassphrase`, `system.wipe`, `system.bootstrapEpa` | M3; `system.bootstrapEpa` M4 | One endpoint, seven calls (the factory wipe and the EPA bootstrap since M4): the dangerous uses (wipe in both forms, user-key rotation) are dedicated calls (REQ-API-012); TLS recovery writes the cloud's bundle; the EPA bootstrap is the not-initialised mode of an EPA (STEP-M4A-220). |
 | `getSystemConfigAttestation` | `GET /api/system/config/attestation` | `system.attestation` | M3 | Every build on 1.3.1, any valid token (mass-storage hardware only on 1.2.2); `csr`, `key` and `crt` as DER bytes (STEP-M4A-220). |
 | `postSystemConfigAttestation` | `POST /api/system/config/attestation` | `system.attestationToken` | M4 | Signed attestation token (compact JWS returned verbatim, header and payload decoded, nothing verified); with `kid` HTTPS only and `keymgmt:use:<kid>`, optionally with a proof of possession; without `kid` any valid token (STEP-M4A-230). |
-| `getSystemConfigAttestationNonce` | `GET /api/system/config/attestation/{nonce}` | `system.attestation` | M4 | The `nonce` option of the attestation call: the challenge as unpadded base64url in the path, a `genuine` checked to be bound to it (STEP-M4A-230). |
+| `getSystemConfigAttestationNonce` | `GET /api/system/config/attestation/{nonce}` | `system.attestation` | M3 | The `nonce` option of the attestation call (since M4): the challenge as unpadded base64url in the path, a `genuine` checked to be bound to it (STEP-M4A-230). |
 | `postSystemConfigProvisioning` | `POST /api/system/config/provisioning` | `system.writeAttestationCertificate` | M3 | Mass-storage hardware (PPA) only; factory step; `genuine` and `crt` lengths checked before sending (STEP-M4A-220). |
 | `getSystemUpgradeUsbmode` | `GET /api/system/upgrade/usbmode` | `system.rebootIntoUsbMode` | M3 | Restarts the device into the bootloader's USB mode; every build, only refusal 409 (STEP-M4A-250). |
 | `getSystemUpgradeCheckFw` | `GET /api/system/upgrade/check_fw` | `system.checkFirmware` | M3 | Polled until the verification ends; PPA only; 404 nothing staged, 406 sticky until the next upload, 409 disk format, 500 retry (STEP-M4A-250). |
@@ -71,15 +75,15 @@ builds are out of scope (see the end).
 |---|---|---|---|---|
 | `getKeymgmtList` | `GET /api/keymgmt/list` | `keys.list` | M1 | `keys.list()` without parameters. |
 | `getKeymgmtListOffset` | `GET /api/keymgmt/list/{offset}` | `keys.list` | M1 | `keys.list({ offset })`. |
-| `getKeymgmtListOffsetLimit` | `GET /api/keymgmt/list/{offset}/{limit}` | `keys.list` | M1 | `keys.list({ offset, count })`; the path segment is `{limit}` on 1.3.1 (`{count}` on 1.2.2). |
-| `getKeymgmtListOffsetLimitPubkey` | `GET /api/keymgmt/list/{offset}/{limit}/pubkey` | `keys.list`, `keys.listAll` | M4 | `keys.list({ withPubkey: true })` and `keys.listAll({ withPubkey: true })`; public keys only with the device policy `pubkey_in_list`. |
+| `getKeymgmtListOffsetLimit` | `GET /api/keymgmt/list/{offset}/{limit}` | `keys.list`, `keys.listAll` | M1 | `keys.list({ offset, count })`, and every page of `keys.listAll()`; the path segment is `{limit}` on 1.3.1 (`{count}` on 1.2.2). |
+| `getKeymgmtListOffsetLimitPubkey` | `GET /api/keymgmt/list/{offset}/{limit}/pubkey` | `keys.list`, `keys.listAll` | M1 | `keys.list({ withPubkey: true })` and `keys.listAll({ withPubkey: true })` (the option since M4); public keys only with the device policy `pubkey_in_list`. |
 | `postKeymgmtSearch` | `POST /api/keymgmt/search` | `keys.search` | M1 | Also run by `keys.findByDescription`; the `type` / `mode` filters and `returnPubkey` (policy `pubkey_in_search`) since M4. |
 | `getKeymgmtGetKid` | `GET /api/keymgmt/get/{kid}` | `keys.get` | M1 |  |
 | `deleteKeymgmtDeleteKid` | `DELETE /api/keymgmt/delete/{kid}` | `keys.delete` | M1 | Implemented in M1B; also removes a mobile-app pairing. |
-| `postKeymgmtCreate` | `POST /api/keymgmt/create` | `keys.create`, `keys.createWithRecord` | M1 | `keys.createWithRecord` (M4) returns the stored record, with the public key on request. |
+| `postKeymgmtCreate` | `POST /api/keymgmt/create` | `keys.create`, `keys.createWithRecord` | M1; `keys.createWithRecord` M4 | `keys.createWithRecord` (M4) returns the stored record, with the public key on request. |
 | `postKeymgmtUpdate` | `POST /api/keymgmt/update` | `keys.update` | M2 |  |
 | `postKeymgmtImport` | `POST /api/keymgmt/import` | `keys.import` | M2 |  |
-| `postKeymgmtDerive` | `POST /api/keymgmt/derive` | `keys.derive`, `keys.deriveWithRecord` | M2 | `keys.deriveWithRecord` (M4) returns the stored record, with the public key on request. |
+| `postKeymgmtDerive` | `POST /api/keymgmt/derive` | `keys.derive`, `keys.deriveWithRecord` | M2; `keys.deriveWithRecord` M4 | Redesigned for firmware 1.3.x (since 1.0.0, M4): HKDF-SHA512 over the ECDH secret with a `peer`, or over the secret of an HMAC `SHA2-*` parent without one, salt `hkdfSalt`, info `encedo-derive:v1:<target type>`; reproducible, but keys derived under firmware 1.2.x are not reproduced (OAS 5142-5162). `keys.deriveWithRecord` returns the stored record, with the public key on request. |
 
 ## crypto (21)
 
@@ -94,7 +98,7 @@ builds are out of scope (see the end).
 | `postCryptoCipherDecrypt` | `POST /api/crypto/cipher/decrypt` | `crypto.decrypt` | M2 |  |
 | `postCryptoCipherWrap` | `POST /api/crypto/cipher/wrap` | `crypto.wrap` | M1 |  |
 | `postCryptoCipherUnwrap` | `POST /api/crypto/cipher/unwrap` | `crypto.unwrap` | M1 |  |
-| `postCryptoEcdh` | `POST /api/crypto/ecdh` | `crypto.ecdh`, `crypto.ecdhHkdf` | M2 | `crypto.ecdh` the raw secret or its digest; `crypto.ecdhHkdf` (M4) the HKDF outputs through `hkdf_args`. |
+| `postCryptoEcdh` | `POST /api/crypto/ecdh` | `crypto.ecdh`, `crypto.ecdhHkdf` | M2; `crypto.ecdhHkdf` M4 | `crypto.ecdh` the raw secret or its digest; `crypto.ecdhHkdf` (M4) the HKDF outputs through `hkdf_args`. |
 | `postCryptoKdf` | `POST /api/crypto/kdf` | `crypto.kdf` | M4 | HKDF or SP 800-108 output from a stored HMAC SHA2 key. |
 | `getCryptoRandom` | `GET /api/crypto/random` | `crypto.random` | M4 | 32 random bytes: `crypto.random()` without a length; one call with `getCryptoRandomN`. |
 | `getCryptoRandomN` | `GET /api/crypto/random/{n}` | `crypto.random` | M4 | 1 to 8192 random bytes: `crypto.random(n)`; one call with `getCryptoRandom`. |
@@ -112,7 +116,7 @@ builds are out of scope (see the end).
 | Operation id | Method and path | Public call | Milestone | Note |
 |---|---|---|---|---|
 | `getStorageLock` | `GET /api/storage/lock` | `storage.lock` | M3 | Mass-storage hardware only. |
-| `getStorageUnlock` | `GET /api/storage/unlock` | `storage.unlock` | M4 | `storage.unlock(slot, access, { plainPath: true })`: the device takes the mode from the token scope (`storage:disk<N>` read-only, `storage:disk<N>:rw` writable). Mass-storage hardware only. |
+| `getStorageUnlock` | `GET /api/storage/unlock` | `storage.unlock` | M3 | `storage.unlock(slot, access, { plainPath: true })` (the option since M4): the device takes the mode from the token scope (`storage:disk<N>` read-only, `storage:disk<N>:rw` writable). Mass-storage hardware only. |
 | `getStorageUnlockRw` | `GET /api/storage/unlock/rw` | `storage.unlock` | M3 | `storage.unlock(slot, 'rw')`. |
 | `getStorageUnlockRo` | `GET /api/storage/unlock/ro` | `storage.unlock` | M3 | `storage.unlock(slot, 'ro')`. |
 
@@ -124,7 +128,7 @@ builds are out of scope (see the end).
 | `getLoggerKeyNonce` | `GET /api/logger/key/{nonce}` | `logger.keyChallenge` | M4 | `logger.keyChallenge(challenge)`: the proof over a 32- to 64-byte caller challenge; checked locally with `verifyLoggerKeyProof`. |
 | `getLoggerList` | `GET /api/logger/list` | `logger.list` | M2 | `logger.list()` without parameters. |
 | `getLoggerListOffset` | `GET /api/logger/list/{offset}` | `logger.list` | M2 | `logger.list({ offset })`. |
-| `getLoggerListOffsetLimit` | `GET /api/logger/list/{offset}/{limit}` | `logger.list` | M4 | `logger.list({ offset, limit })`; offset 0 when only a limit is given. |
+| `getLoggerListOffsetLimit` | `GET /api/logger/list/{offset}/{limit}` | `logger.list` | M2 | `logger.list({ offset, limit })` (the `limit` option since M4); offset 0 when only a limit is given. |
 | `getLoggerFile` | `GET /api/logger/{file}` | `logger.download` | M2 | Mass-storage hardware only. |
 
 ## diag (17)
@@ -149,6 +153,20 @@ builds are out of scope (see the end).
 | `getDiagCfgTearMode` | `GET /api/diag/cfg_tear/{mode}` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
 | `getDiagMemdumpAddressLength` | `GET /api/diag/memdump/{address}/{length}` | out of scope | — | DIAG builds only; release images answer 404 (OAS 34, D11). |
 
+## One call, several operations
+
+The path variants and steps that one public call covers, each listed under
+its call (the rows above name the call for each of them):
+
+- `auth.login`: `getAuthToken`, `postAuthToken`.
+- `system.checkin`: `getSystemCheckin`, `postSystemCheckin`.
+- `system.attestation`: `getSystemConfigAttestation`, `getSystemConfigAttestationNonce`.
+- `keys.list`: `getKeymgmtList`, `getKeymgmtListOffset`, `getKeymgmtListOffsetLimit`, `getKeymgmtListOffsetLimitPubkey`.
+- `keys.listAll`: `getKeymgmtListOffsetLimit`, `getKeymgmtListOffsetLimitPubkey`.
+- `crypto.random`: `getCryptoRandom`, `getCryptoRandomN`.
+- `storage.unlock`: `getStorageUnlock`, `getStorageUnlockRw`, `getStorageUnlockRo`.
+- `logger.list`: `getLoggerList`, `getLoggerListOffset`, `getLoggerListOffsetLimit`.
+
 ## Out of scope
 
 - **The DIAG routes (21 operations).** Everything under `/api/diag/` (17)
@@ -158,5 +176,8 @@ builds are out of scope (see the end).
   scope by decision D11 of `ARCHITECTURE.md`.
 - **Endpoints outside the 1.3.1 contract.** The library targets the
   contract as published; an endpoint it does not list is not bound.
+- **Private-key export.** Firmware 1.3.x has no route that returns a
+  private key (OAS 437), so there is nothing to bind: `keys.get`, the
+  listings and the record-returning calls give public parts only.
 - **PKCS#11 and native code**, and the device's static web dashboard, are
   not API operations and out of scope (D11).

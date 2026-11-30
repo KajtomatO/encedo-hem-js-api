@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ALL_OPERATIONS } from '../../src/api/operations.js';
+import { documentedMethods } from '../support/doc-check.js';
 import { parseSurface } from '../support/surface.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -25,6 +26,31 @@ const rows = [...document.matchAll(/^\| `(\w+)` \| `([A-Z]+ [^`]+)` \| ([^|]+) \
   milestone: (m[4] as string).trim(),
   note: (m[5] as string).trim(),
 }));
+
+/** The `.d.ts` files of the build. */
+function declarationFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    return entry.isDirectory() ? declarationFiles(path) : path.endsWith('.d.ts') ? [path] : [];
+  });
+}
+
+/** `<namespace>.<method>` → the milestone its emitted TSDoc states ("Introduced in M<n>."). */
+const classNamespace: Record<string, string> = { SystemApi: 'system', KeysApi: 'keys', CryptoApi: 'crypto', AuthApi: 'auth', LoggerApi: 'logger', StorageApi: 'storage' };
+const documentedMilestone = new Map<string, string | undefined>(
+  (existsSync(join(root, 'dist')) ? declarationFiles(join(root, 'dist')) : [])
+    .flatMap((file) => documentedMethods(readFileSync(file, 'utf8')))
+    .map((m) => [`${classNamespace[m.className] ?? m.className}.${m.method}`, /Introduced in (M\d+)\./.exec(m.doc)?.[1]] as const),
+);
+
+/** The milestone column: the first call's milestone, then `; \`<call>\` M<n>` for each call introduced in another one. */
+function milestones(row: { milestone: string; calls: string[] }): Map<string, string> {
+  const match = /^(M[1-4])((?:; `[a-z]+\.[a-zA-Z]+` M[1-4])*)$/.exec(row.milestone);
+  expect(match, `milestone column "${row.milestone}"`).not.toBeNull();
+  const exceptions = new Map([...(match?.[2] ?? '').matchAll(/`([a-z]+\.[a-zA-Z]+)` (M[1-4])/g)].map((m) => [m[1] as string, m[2] as string]));
+  for (const call of exceptions.keys()) expect(row.calls, `${row.milestone}: ${call} is a call of the row`).toContain(call);
+  return new Map(row.calls.map((call) => [call, exceptions.get(call) ?? (match?.[1] as string)]));
+}
 
 /** The 21 operations only DIAG builds serve (OAS 34): `/api/diag/*` and four upgrade sub-routes. */
 const isDiagOnly = (endpoint: string): boolean =>
@@ -71,7 +97,7 @@ describe('docs/COVERAGE.md', () => {
   });
 
   // verifies: REQ-API-017
-  it('maps every other operation to a public call of the surface, or marks it pending with the step that binds it', () => {
+  it('maps every other operation to a public call of the surface, with no pending row', () => {
     const surface = parseSurface(snapshot);
     // `<Class>Api.<method>` entries become `<namespace>.<method>`; KeysApi is `client.keys`.
     const namespaces: Record<string, string> = { KeysApi: 'keys' };
@@ -83,24 +109,53 @@ describe('docs/COVERAGE.md', () => {
         return [`${namespace}.${method}`];
       }),
     );
-    for (const row of rows.filter((r) => r.callText !== 'out of scope')) {
-      expect(row.milestone, `${row.id}: milestone`).toMatch(/^M[1-4]$/);
-      const pending = /^pending \((STEP-M4A-\d{3})\)$/.exec(row.callText);
-      if (pending) {
-        // Tolerated only until STEP-M4A-270, and only with a step that exists in the workplan.
-        const step = pending[1] as string;
-        const exists = ['todo', 'doing', 'done'].some((dir) => existsSync(join(root, 'workplan', dir)) && readdirSync(join(root, 'workplan', dir)).some((f) => f.startsWith(`${step}-`)));
-        expect(exists, `${row.id}: ${step} in workplan/`).toBe(true);
-        continue;
-      }
+    const bound = rows.filter((r) => r.callText !== 'out of scope');
+    expect(bound).toHaveLength(73);
+    for (const row of bound) {
+      expect(row.callText, `${row.id}: no pending row`).not.toMatch(/pending|STEP-/);
       expect(row.calls.length, `${row.id}: a public call`).toBeGreaterThan(0);
       for (const call of row.calls) expect(named.has(call), `${row.id}: ${call} in the public surface`).toBe(true);
     }
+    expect(document).not.toMatch(/pending \(STEP-/);
     for (const spec of ALL_OPERATIONS) {
       const row = rows.find((r) => r.endpoint === `${spec.method} ${spec.path}`);
       expect(row, `${spec.name}: ${spec.method} ${spec.path} listed`).toBeDefined();
-      expect(row?.callText.startsWith('pending'), `${spec.name}: bound, so not pending`).toBe(false);
+      // The login challenge (`auth.challenge`) is internal to `auth.login` and has no public method.
+      if (documentedMilestone.has(spec.name)) expect(row?.calls, `${spec.method} ${spec.path}: names ${spec.name}`).toContain(spec.name);
+      else expect(spec.name, `${spec.name} has no public method`).toBe('auth.challenge');
     }
+  });
+
+  // verifies: REQ-API-017, REQ-API-007
+  it('names for each call the milestone its documentation states (M1 to M4)', () => {
+    expect(existsSync(join(root, 'dist')), 'run `npm run build` first').toBe(true);
+    for (const row of rows.filter((r) => r.callText !== 'out of scope')) {
+      for (const [call, milestone] of milestones(row)) {
+        expect(documentedMilestone.get(call), `${row.id}: ${call} is documented as introduced in ${milestone}`).toBe(milestone);
+      }
+    }
+    for (const row of rows.filter((r) => r.callText === 'out of scope')) expect(row.milestone, row.id).toBe('—');
+  });
+
+  // verifies: REQ-API-017
+  it('lists each call that covers several operations under that call, with all of them', () => {
+    const section = document.slice(document.indexOf('\n## One call, several operations\n'), document.indexOf('\n## Out of scope'));
+    expect(section.length, 'section "One call, several operations"').toBeGreaterThan(40);
+    const listed = new Map([...section.matchAll(/^- `([a-z]+\.[a-zA-Z]+)`: (.+)\.$/gm)].map((m) => [m[1] as string, [...(m[2] as string).matchAll(/`(\w+)`/g)].map((i) => i[1] as string)]));
+    const byCall = new Map<string, string[]>();
+    for (const row of rows) for (const call of row.calls) byCall.set(call, [...(byCall.get(call) ?? []), row.id]);
+    const several = new Map([...byCall].filter(([, ids]) => ids.length > 1));
+    expect([...listed.keys()].sort()).toEqual([...several.keys()].sort());
+    for (const [call, ids] of several) expect(listed.get(call), call).toEqual(ids);
+    // The variants the requirement names are among them.
+    for (const call of ['keys.list', 'logger.list', 'storage.unlock', 'crypto.random', 'system.attestation', 'system.checkin', 'auth.login']) expect(several.has(call), call).toBe(true);
+    expect(listed.get('storage.unlock')).toEqual(['getStorageUnlock', 'getStorageUnlockRw', 'getStorageUnlockRo']);
+  });
+
+  // verifies: REQ-API-017
+  it('notes that the firmware has no private-key export', () => {
+    const section = document.slice(document.indexOf('\n## Out of scope'));
+    expect(section).toMatch(/Private-key export\.\*\* Firmware 1\.3\.x has no route that returns a\s+private key \(OAS 437\)/);
   });
 
   // verifies: REQ-API-017
