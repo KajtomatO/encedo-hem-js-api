@@ -3,7 +3,7 @@ id: REQ-BUILD-008
 title: Live CI job against a virtual HEM the job starts itself
 status: approved
 priority: must
-revision: 2
+revision: 3
 source: "user decision 2026-11-29 (standing approval; decisions 4–6: unattended live runs on a local disposable hem-playground module in M4A, a fresh self-hosted module per CI job on Linux with the policy matrix 0x0 / 0x7, disruptive tests only against the job's own loopback module behind EHEM_TEST_DISPOSABLE=1, api.encedo.com contact allowed, the hosted *.playground.ence.do modules never a target, the live job on workflow_dispatch and v* tags only, hem-playground pinned before the M4B gate, reference commit f475f49 until then); ref/api/hem-api-1.3.1.yaml (OAS 380-384 device policy, 863-905 auth/init needs a set clock); https://github.com/encedo/hem-playground; https://github.com/KajtomatO/encedo-hem-c-api (the same job shape, prototyped and replayed locally for its 2.0.0)"
 depends_on: ["REQ-BUILD-005", "REQ-BUILD-007", "REQ-TEST-003", "REQ-TEST-004", "REQ-API-009"]
 supersedes: null
@@ -78,25 +78,25 @@ repeatable; the pin is reviewed before the release gate (user note
 2026-11-29). Introduced in M4.
 
 **Acceptance criteria:**
-- [ ] A unit test in the style of `tests/unit/ci.node.test.ts` checks
+- [x] A unit test in the style of `tests/unit/ci.node.test.ts` checks
       `live.yml`: triggers `workflow_dispatch` and `push` of tags `v*`
       only; a Linux `runs-on`; the policy matrix with both legs and
       `fail-fast: false`; the hem-playground `ref` a 40-hex commit;
       `permissions: contents: read`; no `secrets.` reference; the
       integration step before the disposable step, `EHEM_TEST_DISPOSABLE`
       only on the init and disposable steps; the leak check before the
-      upload; the teardown under `always()`.
-- [ ] `ci.yml` and its check are unchanged: pushes and pull requests run
-      no live test (REQ-BUILD-005).
+      upload; the teardown under `always()`. — STEP-M4A-280 (2026-11-30): `tests/unit/live-workflow.node.test.ts` reads `live.yml` structurally (`scripts/workflow-yaml.mjs`, equal to PyYAML on the three workflows) and as text: every item above; the `ref` is the output of a step that reads `scripts/hem-playground.pin` and refuses anything but 40 hex (REQ-TEST-015: no ref of its own); `ubuntu-24.04`; also 127.0.0.1-only publication (`EHEM_PLAYGROUND_LOOPBACK=127.0.0.1`, the port check with `--only 127.0.0.1`), the `/etc/hosts` line, a loopback `EHEM_TEST_URL` the guard admits, `persist-credentials: false`, the 0600 masked passphrase files never in `$GITHUB_ENV` or an output, the upload path and 7-day retention, the job summary and the outbound hosts in the header.
+- [x] `ci.yml` and its check are unchanged: pushes and pull requests run
+      no live test (REQ-BUILD-005). — STEP-M4A-280 (2026-11-30): `ci.yml` and `tests/unit/ci.node.test.ts` not touched; `tests/unit/live-workflow.node.test.ts` also checks that `ci.yml` and `release.yml` name no `EHEM_` variable, `live.yml` or live suite.
 - [x] The init helper, on a fresh local module, checks in, initialises with
       the given policy, waits for the format and reads the policy back
       (exit 0); on an initialised module, a non-loopback host or without
       `EHEM_TEST_DISPOSABLE=1` it exits non-zero without an init; its
       output carries no passphrase. — STEP-M4A-060 (2026-11-29): `scripts/playground-init.mjs` (baseline run 20261129T045940Z, hem-playground f475f49, both policy legs): exit 0 with check-in, provisioning, format wait and policy read back on both legs; exit 1 "not a fresh module" on an initialised module, with no check-in or init request (final run 20261129T052737Z, both legs: `scripts/live-local.sh` runs the helper a second time on each leg's initialised module and fails the leg otherwise; `tests/unit/live-scripts.node.test.ts`); exit 2 for a non-loopback host, without the opt-in and for a hosted module, before any network use (`tests/unit/live-guards.node.test.ts`, network spy preloaded); the leak check found neither passphrase in its log.
-- [ ] A local replay of the committed job on the dev host — fresh clone of
+- [x] A local replay of the committed job on the dev host — fresh clone of
       hem-playground at the pinned commit, a fresh module per policy, both
       legs green on both suites, leak check clean — with per-suite results
-      and timings recorded (STEP-M4A-280).
+      and timings recorded (STEP-M4A-280). — STEP-M4A-280 (2026-11-30): replay run 20261130T012459Z of the committed `live.yml` (21ba00e) by `scripts/live-replay.mjs`, hem-playground f475f49f0d85c915977a7e0544720f994b75ea17 cloned fresh per leg (manager 171dde8, manager/sdk 612d14c), published on 127.0.0.1 only: leg `none` PASSED in 380 s (integration 26 files / 170 passed in 287 s, disposable 12 files / 42 passed, 2 skipped in 78 s), leg `all` PASSED in 382 s (170 passed in 289 s; 42 passed, 2 skipped in 78 s); "leak check clean (5 logs, both passphrases, fixed-string)" on both; no masked value in the console log or the uploaded logs. Declared differences from a runner: port 18443 (the job: 443), no `/etc/hosts` write (Node resolves `test.localhost` to 127.0.0.1 through `scripts/replay-hosts.mjs`), the hem-playground clone from a local clone.
 - [ ] The push of `v1.0.0-rc.1` runs both legs green; the run id, per-leg
       times, the leak-check lines, the playground commit and the image
       digests are recorded (STEP-M4A-290).
@@ -105,5 +105,5 @@ repeatable; the pin is reviewed before the release gate (user note
 - [ ] Before the release gate the playground pin is reviewed and set to a
       recorded commit or tag, and the local harness uses the same pin
       (STEP-M4B-020).
-- [ ] `tests/README.md` documents the job: triggers, what it contacts, what
-      it uploads, and how to replay it locally.
+- [x] `tests/README.md` documents the job: triggers, what it contacts, what
+      it uploads, and how to replay it locally. — STEP-M4A-280 (2026-11-30): section "The live job in CI (`.github/workflows/live.yml`)".

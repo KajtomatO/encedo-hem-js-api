@@ -697,6 +697,41 @@ cancelled: null
   STEP-M4A-260 run did for REQ-NET-003 with its box 5 open. Decide whether
   an open non-(M4B) box should hold a REQ at `needs-reverify`; for
   REQ-NET-011 add the browser test to a step or relabel the box (M4B).
+- STEP-M4A-280: the CI live job publishes Caddy on `127.0.0.1:443` only
+  (`EHEM_PLAYGROUND_LOOPBACK=127.0.0.1` → `scripts/playground.compose.ipv4.yaml`,
+  the port check run with `--only 127.0.0.1`) and reaches it as
+  `https://test.localhost` through an `/etc/hosts` line — REQ-BUILD-008 as
+  written — while the local harness keeps `127.0.0.1` + `[::1]` on 18443
+  (the STEP-M4A-060 item above is still open). The job's hosts step accepts a
+  synthesised `::1` beside `127.0.0.1` (refused at once, nothing is published
+  there) rather than failing; it fails on any non-loopback address. If the
+  wording becomes "loopback 127.0.0.1 and ::1, dedicated port", the IPv4 mode
+  can go. Observed on the dev host while replaying: `getaddrinfo` now answers
+  `test.localhost` with `::1` then `127.0.0.1` and Node connects to
+  `127.0.0.1` after a refused `::1` (the README's STEP-M4A-060 deviation
+  paragraph says Node does not fall back; that held for an answer of `::1`
+  only), but `tests/integration/reach.test.ts` "by IP address" uses the first
+  address and fails there; the replay therefore stands in for the job's
+  hosts line in Node (`scripts/replay-hosts.mjs`).
+- STEP-M4A-280: `NODE_EXTRA_CA_CERTS` is not set in the job, although the
+  step notes named it beside `EHEM_TEST_CACERT`: with it set,
+  `reach.test.ts` skips its check that the default trust refuses the module,
+  and REQ-BUILD-008 asks for Caddy's root as the only extra anchor.
+- STEP-M4A-280: the job runs on `ubuntu-24.04` (REQ-BUILD-008 notes), with
+  the action majors the other workflows use (`checkout@v4`,
+  `setup-node@v4`, `upload-artifact@v4`), `timeout-minutes: 45`,
+  `concurrency: live-<ref>` without cancelling a running job, port 443 on
+  the runner (none of the dev host's constraints apply there), a data key
+  (`PG_DATA_KEY`) now in every generated `.env`, local runs included.
+- STEP-M4A-280: `release.yml` does not wait for `live.yml` on a tag; the two
+  run independently (REQ-BUILD-008 box 5 is the user's decision).
+- STEP-M4A-280: the evidence of the job is a replay of the committed
+  `live.yml` by `scripts/live-replay.mjs` (a small runner: `run:` steps with
+  `bash -eo pipefail`, `if:`, `env:`, outputs, masks; stand-ins for the four
+  actions) with a YAML-subset reader in `scripts/workflow-yaml.mjs` shared
+  with the unit test (no YAML dependency; cross-checked against PyYAML on the
+  three workflows, and `actionlint` 1.7.7 clean on `live.yml`). The
+  GitHub-hosted run is first evidenced at the `v1.0.0-rc.1` push.
 
 **Definition of done**
 - [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
