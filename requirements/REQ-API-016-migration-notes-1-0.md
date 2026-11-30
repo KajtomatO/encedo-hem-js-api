@@ -3,7 +3,7 @@ id: REQ-API-016
 title: Migration notes from 0.2.1 to 1.0.0
 status: approved
 priority: must
-revision: 3
+revision: 4
 source: user decision 2026-11-29 (standing approval; breaking changes allowed in 1.0.0 with migration notes); ref/api/hem-api-1.3.1.yaml (OAS 108, 339, 346, 434-438, 452-463, 478-480, 11397-11415, 11662-11679, 11708-11709); https://github.com/KajtomatO/encedo-hem-c-api (its "Migrating from 1.x" notes as the model)
 depends_on: ["REQ-API-015"]
 supersedes: null
@@ -63,4 +63,9 @@ same commit. Introduced in M4.
       [OAS] 452-463, 5155-5162); `tests/unit/migration-notes.node.test.ts`.
 - [ ] The notes are re-checked against the `1.0.0-rc.1` build at the M4A
       gate (STEP-M4A-290) and against the final build at the release gate
-      (STEP-M4B-020).
+      (STEP-M4B-020). — Partial, STEP-M4A-290 (2026-11-30), M4A part done:
+      against the `1.0.0-rc.1` build of 061df80 the notes-vs-surface test
+      passes (every removed or changed 0.2.1 entry named), the changed-outcome,
+      upgrade-path and link tests pass, and the surface did not change at the
+      gate (`npm run surface:update` added nothing), so no item was added.
+      Open: the final build at STEP-M4B-020.

@@ -3,7 +3,7 @@ id: REQ-BUILD-006
 title: A versioned release at the end of each milestone
 status: needs-reverify
 priority: must
-revision: 8
+revision: 9
 source: start_point G4; ARCHITECTURE.md §4; ARCHITECTURE.md §10; user rules 2026-10-28 (release candidate first, tags never moved); user decision 2026-11-03 (annotated tags, tag message drafted for the user); user decision 2026-11-29 (standing approval; firmware 1.3.x only, new version 1.0.0 with first candidate 1.0.0-rc.1, breaking changes with migration notes; M3B cancelled; the release candidate may be cut at the M4A gate, 1.0.0 after M4B)
 depends_on: ["REQ-API-015", "REQ-BUILD-001"]
 supersedes: null
@@ -58,7 +58,12 @@ tagged after the M4B gate. Revised in M4 — re-approved: user decision
       suite and the live suites on the local virtual HEM (both policy legs)
       passed; its tag message is drafted into a file for the user, and the
       candidate is staged by the workflow under `rc`, approved by the user
-      and installed from the registry.
+      and installed from the registry. — Partial, STEP-M4A-290 (2026-11-30):
+      `package.json` `1.0.0-rc.1` set in 061df80 after `npm run check`
+      (183 files, 7290 passed, 2 skipped) and the both-leg live run
+      20261130T025205Z passed; tag message drafted into
+      `tmp/tag-v1.0.0-rc.1.txt` for the user. Open: the user's tag and push,
+      the staging under `rc`, the approval and the install from the registry.
 - [ ] `1.0.0` is tagged only after a `1.0.0-rc.N` passed the physical
       validation on a 1.3.1 device (STEP-M4B-010), on a commit whose CI and
       local live runs are pinned to a recorded hem-playground commit or tag
@@ -74,9 +79,13 @@ tagged after the M4B gate. Revised in M4 — re-approved: user decision
       `CHANGELOG.md`, 0.1.0 entry (2026-10-20) and 0.2.1 entry (which
       notes the skipped 0.2.0), each with the device findings callers must
       know; release candidates have no entry.
-- [ ] The 1.0.0 changelog entry also states that 1.x supports firmware
+- [x] The 1.0.0 changelog entry also states that 1.x supports firmware
       1.3.x only, that devices on 1.2.2 stay on 0.2.1, and links the
-      migration notes (REQ-API-016).
+      migration notes (REQ-API-016). — STEP-M4A-290 (2026-11-30): `CHANGELOG.md`
+      entry "1.0.0 — release candidate 1.0.0-rc.1 (2026-11-30)" (the 1.0.0
+      entry, no separate candidate entry) states all three;
+      `tests/unit/migration-notes.node.test.ts` checks the link. Re-read at
+      the release gate (STEP-M4B-020).
 - [x] The packed archive installs into an empty Node 24 project and imports
       — `tests/unit/pack-install.node.test.ts` packs, installs offline into
       a temporary ESM project and imports `HemClient`, `HEM_API_VERSION`

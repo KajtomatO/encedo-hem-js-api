@@ -3,7 +3,7 @@ id: REQ-API-015
 title: Public surface re-frozen at 1.0.0
 status: approved
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; firmware 1.3.x only, version 1.0.0, first candidate 1.0.0-rc.1, breaking changes allowed in this one release with migration notes, then the public surface re-freezes); ARCHITECTURE.md §4; https://github.com/KajtomatO/encedo-hem-c-api (its 2.0 baseline requirement as the model)
 depends_on: []
 supersedes: REQ-API-008
@@ -51,11 +51,29 @@ back for the whole 1.x line. The C SDK made the same move for its 2.0.0
       M4A commit; its failure message names this requirement. — partial,
       STEP-M4A-010 (2026-11-29): `tests/unit/surface.node.test.ts` reads the
       working snapshot and is green from this step on; the box closes at the
-      M4A gate (STEP-M4A-290).
-- [ ] At the RC gate the working snapshot equals the surface of the
+      M4A gate (STEP-M4A-290). Not ticked at STEP-M4A-290 (2026-11-30): the
+      surface test was run at every M4A commit that changed its inputs
+      (`src/`, `tests/surface/`, the surface test and helpers, the build
+      configuration, `package.json`; 52 commits from 153b0ec to 061df80,
+      each built and tested in its own worktree): 48 green, 4 red —
+      b5e06f5 (STEP-M4A-180), bfa6d33 (STEP-M4A-190), d7edcf8 and 87bf378
+      (STEP-M4A-210) added exports whose snapshot update came in the next
+      commit of the same step (d7edcf8 also did not build). The last commit
+      of every step, and every commit since 9a4f256, is green; the failure
+      message names this requirement. As worded the box does not hold; the
+      user decides whether it becomes "green at the end of every M4A step"
+      (then it can be ticked on this evidence) or stays open.
+- [x] At the RC gate the working snapshot equals the surface of the
       `1.0.0-rc.1` build; the freezing commit is recorded in the gate
-      step's evidence (STEP-M4A-290).
-- [ ] After the freeze, a unit test shows that a changed or removed snapshot
+      step's evidence (STEP-M4A-290). — STEP-M4A-290 (2026-11-30): on the
+      `1.0.0-rc.1` build `npm run surface:update` left
+      `tests/surface/public-api.txt` byte-identical (1004 entries) and both
+      surface checks passed (no removed or changed entry, none missing);
+      freezing commit 061df80 copies it to
+      `tests/surface/public-api-1.0.0.txt` (SHA-256 `8f8f6879…fdff91ce`, held
+      by `tests/unit/surface.node.test.ts`) and sets `FROZEN_SNAPSHOT` and the
+      version in the same commit.
+- [x] After the freeze, a unit test shows that a changed or removed snapshot
       entry fails the surface test and an added entry passes (negative test
       recorded). — partial, STEP-M4A-010 (2026-11-29): the logic is tested on
       the helper only (`tests/unit/surface.test.ts` "surface freeze switch":
@@ -63,6 +81,14 @@ back for the whole 1.x line. The C SDK made the same move for its 2.0.0
       was edited, an addition passes); the switch `FROZEN_SNAPSHOT` in
       `tests/unit/surface.node.test.ts` stays null until 1.0.0-rc.1. The box
       closes at STEP-M4A-290 with a negative run against the real frozen file.
+      STEP-M4A-290 (2026-11-30), runs against the real frozen file with
+      `FROZEN_SNAPSHOT` set, each restored afterwards: `AES_BLOCK_BYTES`
+      changed to 17 in `src/` with the working snapshot hand-edited to match
+      → fails "frozen at 1.0.0, changed: AES_BLOCK_BYTES"; the export removed
+      from `src/index.ts` and from the working snapshot → fails "frozen at
+      1.0.0, removed: AES_BLOCK_BYTES"; the frozen file itself edited →
+      fails the SHA-256 check; a new export `ZZ_FREEZE_PROBE` plus
+      `npm run surface:update` → passes (5 of 5).
 - [x] The README versioning section states the 1.x promise: the public
       surface only grows within 1.x, 1.x targets firmware 1.3.x only, and
       0.2.1 is the last release for firmware 1.2.2. — STEP-M4A-010 (2026-11-29),

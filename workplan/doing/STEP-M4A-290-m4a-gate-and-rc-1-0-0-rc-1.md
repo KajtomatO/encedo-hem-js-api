@@ -7,9 +7,9 @@ traces:
   architecture: ["ARCHITECTURE.md#8-testing-policy", "ARCHITECTURE.md#10-milestones", "ARCHITECTURE.md#101-m4-decomposition-record", "ARCHITECTURE.md#4-public-api--conventions"]
 depends_on: ["STEP-M4A-010", "STEP-M4A-020", "STEP-M4A-030", "STEP-M4A-040", "STEP-M4A-050", "STEP-M4A-060", "STEP-M4A-070", "STEP-M4A-080", "STEP-M4A-090", "STEP-M4A-100", "STEP-M4A-110", "STEP-M4A-120", "STEP-M4A-130", "STEP-M4A-140", "STEP-M4A-150", "STEP-M4A-160", "STEP-M4A-170", "STEP-M4A-180", "STEP-M4A-190", "STEP-M4A-200", "STEP-M4A-210", "STEP-M4A-220", "STEP-M4A-230", "STEP-M4A-240", "STEP-M4A-250", "STEP-M4A-260", "STEP-M4A-270", "STEP-M4A-280"]
 evidence:
-  commits: []
-  tests: []
-  notes: null
+  commits: ["87b6cdc", "71a4296", "061df80"]
+  tests: ["verifies: REQ-AUTH-013 (tests/unit/scope-sets.test.ts 'overlapping sets', made order-independent)", "verifies: REQ-API-015 (tests/unit/surface.node.test.ts: FROZEN_SNAPSHOT tests/surface/public-api-1.0.0.txt, new test 'keeps the frozen 1.0.0 snapshot as committed at 1.0.0-rc.1' with its SHA-256; tests/unit/surface.test.ts)", "verifies: REQ-API-016 (tests/unit/migration-notes.node.test.ts against the 1.0.0-rc.1 build)", "verifies: REQ-API-017 (tests/unit/coverage-doc.node.test.ts, no pending row)", "verifies: REQ-BUILD-006, REQ-BUILD-007 (tests/unit/pack-install.node.test.ts packs 1.0.0-rc.1; tests/unit/release.node.test.ts)", "verifies: REQ-BUILD-008 (tests/unit/live-workflow.node.test.ts)", "verifies: REQ-TEST-001 (npm run check: 183 files, 7290 passed, 2 skipped, Node 24 and headless Chromium)", "live: REQ-TEST-007, REQ-TEST-014 (scripts/live-local.sh --policy both, run 20261130T025205Z)"]
+  notes: "Gate 2026-11-30 on 061df80 (package.json 1.0.0-rc.1). (1) Flake before the gate: tests/unit/scope-sets.test.ts 'overlapping sets' asserted the order of two concurrent logins ([keymgmt:list] then the set). Root cause: a timing assumption of the test, not a race in src/auth/session.ts — the two acquisitions are independent by design (REQ-AUTH-013: the set is not covered by the keymgmt:list acquisition in flight), both wait for the one PBKDF2 derivation, then each signs its proof with Web Crypto (X25519 + HMAC, completed off the main thread), so which POST /api/auth/token reaches the fake first is not defined. Reproduced in one process: 1 of 40 iterations reversed without load, 5 of 100 under six CPU-bound processes on 4 cores; Chromium 0 of 30. Fix 71a4296: the two logins in any order, exactly two challenges, and both keymgmt:list calls carry the keymgmt:list token (the second joined the first acquisition). Proof: the 100-iteration in-process loop under load passed the new assertions (5 reversed orders among them); the file 50x in a loop in Node under six CPU burners: 50/50 green; 10x in Chromium under the same load: 10/10 green; then the full npm run check green. (2) npm run check (build + typecheck + Node v24.21.0 + headless Chromium) on the freeze tree: 183 files, 7290 passed, 2 skipped. (3) Surface: on the rc build npm run surface:update left tests/surface/public-api.txt byte-identical (1004 entries), both surface checks green; 061df80 commits tests/surface/public-api-1.0.0.txt (copy, SHA-256 8f8f6879437d027c8eed80e2c914a1573327956ac8a52bfce4e1cce1fdff91ce, pinned by a new test) and sets FROZEN_SNAPSHOT and the version in the same commit. Negative runs against the real frozen file (all restored): AES_BLOCK_BYTES 16->17 in src with the working snapshot hand-edited -> fails 'frozen at 1.0.0, changed: AES_BLOCK_BYTES'; the export removed from src/index.ts and the working snapshot -> fails 'frozen at 1.0.0, removed: AES_BLOCK_BYTES'; the frozen file edited -> fails the SHA-256 test; a new export ZZ_FREEZE_PROBE + surface:update -> 5/5 pass. History check for REQ-API-015 box 2: the surface test built and run at each of the 52 M4A commits that changed its inputs (153b0ec..061df80, own worktree): 48 green, 4 red (b5e06f5 STEP-M4A-180, bfa6d33 STEP-M4A-190, d7edcf8 and 87bf378 STEP-M4A-210: new exports, snapshot updated in the next commit of the step; d7edcf8 also failed to build); every step's last commit green — box left open with the finding (review list). Migration notes re-checked against the rc build: notes-vs-surface, changed-outcome, upgrade-path and link tests pass; no surface change at the gate, so no new item. (4) Live gate run 20261130T025205Z: EHEM_PLAYGROUND_SOURCE=<local hem-playground clone> npm run live:local -- --policy both on 061df80; hem-playground f475f49f0d85c915977a7e0544720f994b75ea17 (2026-11-26; manager 171dde8, manager/sdk 612d14c), https://test.localhost:18443, Compose project hem-js, fwv 'Encedo nGINE FW v1.3.1-sim', hwv 'PPA rev 2.2'; images caddy:2.10-alpine 4c6e91c6ed0e, redis:7.4-alpine 7f7d30b7fdd0, hem-js-playground:latest c4fbe9655ed8 (leg none) / e8a87e51f935 (leg all, rebuilt). Leg none: init exit 0, policy read back [] (requested []), second init refused (exit 1), integration 26 files / 170 passed, disposable 12 files / 42 passed, 2 skipped (D-25, D-27), leak check clean (5 logs, both passphrases), down with no container or volume left, 377 s. Leg all: policy read back [raw_ecdh_enabled, pubkey_in_search, pubkey_in_list] as requested, the same counts, leak check clean, down clean, 379 s. Run PASSED; no test todo (itLater has no caller left). The commits after 061df80 change only records (REQs, ARCHITECTURE.md, this step), no code, test or package content. No *.playground.ence.do, my.ence.do or physical device was contacted; api.encedo.com only through the harness; no hem.env read. (5) Other gate checks: docs/COVERAGE.md has no pending row (coverage test green); .github/workflows/live.yml present (REQ-BUILD-008 test green); tag scan over the 150 REQs of the M4A steps: every one has a verifies: tag; two had no implements: tag — REQ-API-016 (now on the README link) and REQ-TEST-009 (now on the disposable URL guard, tests/support/target-guard.ts). (6) Release: CHANGELOG entry '1.0.0 — release candidate 1.0.0-rc.1 (2026-11-30)' (one 1.0.0 entry, no separate rc entry — review list), preamble names the M4A-gate exception; README status names 1.0.0-rc.1 and the frozen surface; tag message drafted in tmp/tag-v1.0.0-rc.1.txt (first line '1.0.0-rc.1 - firmware 1.3.1, first release candidate of 1.0.0 (M4A)', Changed / New, as the C SDK's tag messages); for the user: git tag -a v1.0.0-rc.1 -F tmp/tag-v1.0.0-rc.1.txt on the merge commit in main. Earlier tags v0.1.0, v0.2.1-rc.1, v0.2.1 are lightweight (short commit messages), so this is the first annotated one. No tag created, nothing pushed, nothing merged. (7) REQ boxes: REQ-API-015 rev 3 (boxes 3 and 4 ticked, box 2 open with the history finding); REQ-API-016 rev 4 (box 4 partial: the M4A part done, the final build at STEP-M4B-020); REQ-BUILD-006 rev 9 (the 1.0.0 changelog box ticked; the rc box partial: set and drafted, staging and install wait for the user); REQ-TEST-007 rev 3 (final gate run recorded under box 4; box 2 still waits for the loopback-wording decision); REQ-TEST-014 rev 5 (box 3 ticked). REQ-BUILD-007 rc box, REQ-BUILD-008 tag-run and release-wait boxes, REQ-TEST-012 box 5 wait for the user's tag push. (8) Open items for the user (conservative option taken): see 'Condensed review list' in this step, sections B (needs your choice) to E (M4B boxes); new at this gate: REQ-API-015 box 2 wording, the CHANGELOG rc heading, REQ-API-019 box 2 owner."
 reopened: []
 cancelled: null
 ---
@@ -739,10 +739,152 @@ cancelled: null
   non-(M4B) box (REQ-TEST-004 box 6, the m3b-cycle decision; REQ-TEST-012
   box 5, the CI run at this step), and REQ-OPS-010 to `verified` with only
   its (M4B) box open. Same question as the STEP-M4A-270 item above.
+- STEP-M4A-290: the scope-sets "overlapping sets" flake (STEP-M4A-230 item
+  above) was a timing assumption of the test, not a race in
+  `src/auth/session.ts`: two acquisitions run side by side and the order in
+  which their proofs reach the device depends on when each Web Crypto
+  signature completes (off the main thread); 1 in 40 runs reversed it in one
+  process without load, 5 in 100 under load. The test now asserts the two
+  logins in any order, two challenges, and that the second `keymgmt:list`
+  call joined the first acquisition (its bearer). Nothing to decide.
+- STEP-M4A-290: REQ-API-015 box 2 ("green on every M4A commit") is not
+  ticked: 4 of the 52 commits that changed the surface inputs were red
+  (b5e06f5, bfa6d33, d7edcf8, 87bf378: exports whose snapshot update came in
+  the next commit of the same step); the last commit of every step is green.
+  Reword to "green at the end of every M4A step" (then tick) or keep open.
+- STEP-M4A-290: the CHANGELOG keeps one entry for 1.0.0, headed
+  "1.0.0 — release candidate 1.0.0-rc.1 (2026-11-30)", rather than a
+  separate `1.0.0-rc.1` section as these notes say, because REQ-BUILD-006
+  and the CHANGELOG preamble say release candidates have no entry of their
+  own. Alternative: a separate `## 1.0.0-rc.1` section (then REQ-BUILD-006's
+  wording changes).
+- STEP-M4A-290: the frozen snapshot is also pinned by SHA-256 in
+  `tests/unit/surface.node.test.ts` (a further candidate that changes a
+  frozen entry must update the file, the hash and the migration notes).
+- STEP-M4A-290: gate tag check — two M4A REQs had no `implements:` tag:
+  REQ-API-016 (now on the README link to the migration notes; the tag in
+  `docs/MIGRATION-1.0.md` is outside the scanned locations) and REQ-TEST-009
+  (now on the disposable URL guard in `tests/support/target-guard.ts`, which
+  keeps the disposable suite off any non-loopback host such as the unit).
+  Every M4A REQ has a `verifies:` tag.
+- STEP-M4A-290: REQ-API-019 box 2 (key update: an empty description is sent
+  as the removal) appears met by `keys.update` (`src/api/keymgmt.ts`) and
+  `tests/unit/keys-update-import-derive.test.ts`, but no M4A step lists the
+  box; not ticked here (REQ-API-019 is not in this step). Tick it or assign it.
+
+**Condensed review list (M4A gate, 2026-11-30)** — the list above grouped by theme, one line per item with its step; also in the git-ignored `tmp/m4a-review-list.md` for the user.
+
+#### A. REQs and documents approved under the standing approval
+
+- 128 REQs cite "user decision 2026-11-29 (standing approval)": 118 `verified`, 8 `approved`, 1 `needs-reverify`, 1 `superseded` [decomposition, M4A-010…280]
+- `approved` (open boxes, M4A gate or later): REQ-API-015, REQ-API-016, REQ-API-017, REQ-BUILD-008, REQ-TEST-007, REQ-TEST-009, REQ-TEST-014, REQ-TEST-015 [290 / M4B]
+- `needs-reverify`: REQ-BUILD-006 (versions, the rc staging, the 1.0.0 tag) [290, M4B-020]
+- `superseded`: REQ-TEST-005 by REQ-TEST-007 (virtual HEM) and REQ-TEST-009 (physical unit); REQ-API-008 by REQ-API-015 [decomposition]
+- REQ-OPS-016…024 (ECDH HKDF, random, KDF, OTP generate/verify, X-Wing encaps/decaps, HPKE seal/open) read `draft` at the decomposition, were set `approved` by the lead; now `verified` rev 2, each with one (M4B) box [160, 170, 180, 190]
+- M4 decomposition (ARCHITECTURE.md §10.1) and the impact analysis (`docs/M4-IMPACT-ANALYSIS.md`, §6.2) [decomposition]
+- Architecture decisions taken by Claude (D19 and §4/§6): keep `node:https`; bind every non-DIAG operation; DIAG routes out of scope; `X-Request-ID` in; EPA handled where the OAS defines the reply, no slot helpers [decomposition]
+
+#### B. Needs your choice — the conservative option was taken and a box left open
+
+- Loopback wording: local harness publishes on 127.0.0.1 **and** [::1] port 18443; REQ-TEST-007 box 2 / REQ-BUILD-008 say "127.0.0.1 only" — reword (then tick) or go back to IPv4 only [060, 280]
+- `scripts/m3b-cycle.mjs` (provision, wipe, reboot; M3B cancelled): keep, fold into the init helper, or remove — blocks REQ-TEST-004 box 6 [050, 240, 250]
+- REQ-SYS-033 criterion 2 ("no other call reads the version") vs `system.recoverTls` reading it to refuse an EPA: reword REQ-SYS-033 or move the EPA check to the status [220]
+- REQ-API-004 criterion 5: are the `genuine` tokens, the TLS-bundle `key` string and the attestation header `jwk` "opaque tokens" (tick) or does the REQ change [220, 230]
+- Plain-HTTP door: the harness publishes HTTPS only (D-15); publish a loopback HTTP port or settle at M4B — REQ-NET-003 box 5, REQ-SYS-035 live box [220, 260]
+- REQ-NET-011 box 4 (live CORS from headless Chromium on a disposable module) has no M4A step: add a step or relabel (M4B) [260, 270]
+- REQ status rule: REQ-API-004, REQ-API-019, REQ-NET-003, REQ-NET-011, REQ-SYS-033, REQ-SYS-035, REQ-TEST-004, REQ-TEST-012 are `verified` by the §3.2 rule with one open non-(M4B) box each — should they read `needs-reverify` [270, 280]
+- REQ-API-015 box 2 ("surface test green on every M4A commit"): 4 of 52 surface-relevant commits were red (snapshot update one commit later in steps 180, 190, 210); every step's last commit is green — reword to "at the end of every step" (then tick) or keep open [290]
+- REQ-API-019 box 2 (key update: an empty description is sent as the removal) looks met by `keys.update` and `tests/unit/keys-update-import-derive.test.ts`, but no M4A step lists it — tick or assign [290]
+- REQ-SYS-012 statement says `ctx` 0..4 294 967 295; the library checks 0..2 147 483 647 (device clamps at int32, OAS 10589-10594) — amend the statement [080]
+- Whether `release.yml` waits for `live.yml` on a tag (REQ-BUILD-008 box); today they run independently [280]
+- `ext/token` 403 (clock not set): no automatic check-in + re-redeem, as the C SDK does; the error says what to do [200]
+- 404 of a PPA-only operation stays `HemUnsupportedError` (404 as `cause`) also where it likely means "not found" [020]
+- `cc_mode` never sent at provisioning, not offered (REQ-AUTH-022 rev 3); alternative an optional `ccMode` [050]
+- `storage.unlock(slot, 'ro')` requests `storage:disk<N>`, not `storage:disk<N>:ro`; suffixed paths stay default, plain path by option [210]
+- REQ-TEST-012 box 5 and REQ-BUILD-007 / REQ-BUILD-008 rc boxes wait for your `v1.0.0-rc.1` push (CI live run, staging, release page) [280, 290]
+
+#### C. Claude's design choices (implemented; alternative recorded in the step)
+
+- Every device 503 is `HemRemoteLockError` (also defrag "no RAM"), message names both readings [020, 240]
+- `ProvisionResult.tokenIssued`; provisioning `ip` octets checked [050]
+- No `auth.prefetch`: `auth.login(scopes)` with a set is the prefetch [070]
+- `SessionInfo.scope` / `PendingApproval.scope` became `Scope`; new `SessionInfo.scopes` (typed break, in migration notes) [070]
+- TSDoc scope grammar of the docs check, with parenthetical notes kept [070]
+- Any-token call with nothing cached probes `inited` first when it is a fresh-device op, else logs in for `keymgmt:list` [070]
+- Scope values quoted verbatim in errors (≤ 64 chars) [070]
+- `system.checkFirmwareSupport()` (not `checkFirmware`), `FirmwareSupport`, `MIN_FIRMWARE_VERSION` [080]
+- Health facts `keyStorageUsable`, `keyChainBroken`, `loggerOk`, `remoteLocked`; open string unions; optional `SelftestFlags`; `status()` requires `cc_mode` [080]
+- Passphrase change: proof form from the token `sub`; master session keeps tokens; one whole repeat after a 401; `{"updated":false}` resolves [090]
+- New exports `HPKE_KEY_TYPES`, `IMPORT_KEY_MODES`/`ImportKeyMode`, `IMPORT_PUBKEY_BYTES`; `KeyDetails.type` optional; 406/400/409 re-messaged [100]
+- `keys.update` field by field, neither field → `HemValidationError('params')`, `null` refused [110]
+- `keys.derive` keeps scope `keymgmt:gen` and the echo guard; `peer: null`/`{}` refused; no local derive helper [120]
+- `keys.createWithRecord` / `keys.deriveWithRecord` → `CreatedKey`; `listAll(ListAllKeysOptions)` [130]
+- ExDSA local rules (Ed25519ctx ctx, ECDSA digest size, `det`); `MAX_EXDSA_SIGNATURE_BYTES`; 70-byte peer cap on every agreed-key op [140]
+- Removed agreed-key `ctx` refused at run time; `iv` required in types; `CIPHER_ALGORITHMS` in contract order; `MAX_AAD_BYTES`, `MAX_HKDF_SALT_BYTES` [150]
+- `crypto.ecdhHkdf` separate call, `HkdfDerivation {salt, info, length}`; raw-ECDH 403 message names both remedies; reply checks [160]
+- `crypto.random(length?)`; `crypto.kdf(KdfParams)`; OTP discriminated union and reply step checks; all four `sensitive` [170]
+- `mlkemDecaps` returns `{alg, sharedSecret}` (break); X-Wing reuses ML-KEM result types; ML-DSA mode/msg/ctx checks [180]
+- HPKE: `hpkeSeal` union of recipient forms, three operation descriptions by `variant`, suite/KEM reply checks fail closed [190]
+- REQ-API-019 read as covering fixed-size optional binaries (wrap `iv`, decrypt `tag`) [190]
+- `mobileApproval` `ctx`/`note` checked at construction [200]
+- `logger.keyChallenge`, stand-alone `verifyLoggerKeyProof`; `logger.list` needs `offset`/`listed`; cut-off download → `HemProtocolError` [210]
+- `system.bootstrapEpa` with a PPA guard; `importTls` refusals before sending; `wipe({mode:'factory'})`; recoverTls attestation on the `system:config` token; strict `genuine` pattern; new size exports [220]
+- `system.attestation({nonce})` option; `attestationToken` keeps the kid case; typed decoded token, no verify helpers; `pop` sizes for some key [230]
+- `HemDefragRefusedError` for the reclaim-report 409; `defragStart` outcome rules; restarting calls: a dropped login is `HemUnreachableError` [240]
+- Upload deadline helper `uploadDeadlineMs` (exported); upgrade scopes unchanged; leftover `checkDashboard` result discarded once [250]
+- `CallOptions.requestId` on the call's own requests and approval requests, never on a login or the `inited` probe [260]
+- Coverage milestone column = milestone of the call; `KNOWN-ISSUES.md` holds the five 1.3.1 behaviours as `OPEN` entries [270]
+- CI live job: IPv4-only mode on 443, no `NODE_EXTRA_CA_CERTS`, ubuntu-24.04, replay runner as local evidence [280]
+- Gate: the `1.0.0` CHANGELOG entry is headed "release candidate 1.0.0-rc.1" instead of a separate rc entry (REQ-BUILD-006: candidates have no entry of their own) [290]
+- Gate: the frozen snapshot `tests/surface/public-api-1.0.0.txt` is also pinned by SHA-256 in the surface test [290]
+- Gate: `implements: REQ-TEST-009` added on the disposable URL guard; `implements: REQ-API-016` on the README link [290]
+- Gate: the "overlapping sets" flake was a test assumption (login order of two concurrent acquisitions depends on Web Crypto completion), not a session race; test made order-independent [290]
+
+#### D. Simulator differences (docs/FW-1.3.1-DIFFERENCES.md) to settle at M4B
+
+- D-01 TLS on the HTTPS port (Caddy, not the device's TLS 1.3 / keystore cert) [060]
+- D-02 device RTC vs uptime clock rules [060]
+- D-03 login-challenge check order on an uninitialised module [060]
+- D-04 after shutdown the proxy answers 502, not silence [060]
+- D-05 check-in cloud actions and `newcrt` not exercised [080]
+- D-06 no release CIDs `fwc`/`blc` in `version` [080]
+- D-07 selftest `repo_stats` values [080]
+- D-10 HMAC verify with an asymmetric kid: 404 vs `verified:false` [030]
+- D-11 busy window after `auth/init` (OAS-internal conflict) [060]
+- D-13 HTTP layer / TLS 1.3 suite differences [260]
+- D-14 HSTS / DoS-protection defaults [080]
+- D-15 factory wipe and plain HTTP (no HTTP port published) [220]
+- D-16 `version.fwk` vs check-in `aud` [080]
+- D-17 user-key change with a bad proof: reply body [090]
+- D-18 search envelope without `invalid` [100]
+- D-19 updated key keeps its list position [110]
+- D-20 HPKE seal to an ED25519 pair: 403 vs 400 [190]
+- D-21 `ext/mac` low-order `epk`: 400 vs 500 [200]
+- D-22 `ext/validate` low-order `epk` check order [200]
+- D-23 audit-log line terminator [210]
+- D-24 `gen_csr` reply [220]
+- D-25 TLS import on an initialised module (test skipped) [220]
+- D-26 provisioning certificate on an uninitialised module [220]
+- D-27 TLS recovery through the provisioning cloud (test skipped) [220]
+- D-28 HTTPS bootstrap once per power-up [220]
+- D-30 defrag report and start [240]
+- D-31 upgrade family (image signature, install, usbmode) [250]
+- Simulator only, nothing to settle on the device: D-08 `storage_mode`, D-09 rate / key count, D-12 attestation chain, D-29 attestation `assurance` / signer
+
+#### E. REQs `verified` whose (M4B) boxes are still open (the physical 1.3.1 run, STEP-M4B-010)
+
+- REQ-API-002, -005, -011, -013 [M4B-010]
+- REQ-AUTH-006, -009, -014, -015, -021, -022, -024, -029, -031 [M4B-010]
+- REQ-KEY-001…010, -012 [M4B-010]
+- REQ-NET-009, -011, -012 [M4B-010]
+- REQ-OPS-002, -003, -005…024 [M4B-010]
+- REQ-SYS-001, -002, -003, -005, -008…011, -013…016, -018, -019, -022, -025…027, -030…033, -035…042 [M4B-010]
+- REQ-TEST-010, -011, -016 [M4B-010]
+- Also `approved` with (M4B) boxes: REQ-TEST-009 (the unit), REQ-TEST-014 box 4, REQ-API-015 box 6 and REQ-BUILD-006 (1.0.0 release gate, STEP-M4B-020), REQ-BUILD-008 pin box (M4B-020)
 
 **Definition of done**
-- [ ] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
-- [ ] Surface frozen at the RC build; migration notes re-checked.
-- [ ] Version, CHANGELOG `1.0.0-rc.1`, tag message draft handed to the user; staged package approved and verified from the registry; the tag's `live.yml` run green (or its failure turned into a fix step).
-- [ ] Review list of the standing approvals delivered to the user.
-- [ ] Trace matrix regenerated; gate recorded in §10.
+- [x] Gate evidence: `npm run check` counts, both-leg live log, coverage and tag checks.
+- [x] Surface frozen at the RC build; migration notes re-checked.
+- [ ] Version, CHANGELOG `1.0.0-rc.1`, tag message draft handed to the user; staged package approved and verified from the registry; the tag's `live.yml` run green (or its failure turned into a fix step). — Partial (2026-11-30): version, CHANGELOG and the tag message draft (`tmp/tag-v1.0.0-rc.1.txt`) done; the tag, staging, approval, registry install and the tag's `live.yml` run wait for the user.
+- [x] Review list of the standing approvals delivered to the user.
+- [ ] Trace matrix regenerated; gate recorded in §10. — Partial (2026-11-30): gate recorded in ARCHITECTURE.md §10 (M4A); the trace matrix is regenerated at the step's finalisation, after review.
