@@ -1,7 +1,7 @@
 ---
 id: REQ-NET-014
 title: Caller-supplied request ID sent as X-Request-ID
-status: approved
+status: verified
 priority: should
 revision: 2
 source: user decision 2026-11-29 (standing approval; optional caller-supplied X-Request-ID is in — a decision taken by Claude under that approval); ref/api/hem-api-1.3.1.yaml (OAS 111 X-Request-ID, 135 not on 414 / 405, 194 no Expose-Headers, 197 preflight, 331 echo)

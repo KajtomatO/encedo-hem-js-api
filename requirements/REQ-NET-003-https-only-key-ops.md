@@ -1,7 +1,7 @@
 ---
 id: REQ-NET-003
 title: Key-management, crypto and key-attestation calls refused over plain HTTP
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point G8; start_point G16; user decision 2026-11-29 (standing approval; every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 289-296 TLS required, 354 status 418); https://github.com/encedo/hem-playground (plain HTTP on the local virtual HEM answers 418 for key management and crypto)

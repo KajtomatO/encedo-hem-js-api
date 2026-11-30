@@ -1,7 +1,7 @@
 ---
 id: REQ-NET-009
 title: Only headers the device's CORS policy allows
-status: needs-reverify
+status: verified
 priority: must
 revision: 7
 source: start_point §6 Q6; user decision 2026-11-29 (standing approval; optional caller-supplied X-Request-ID is in, the header allow-list grows — a decision taken by Claude under that approval); ref/api/hem-api-1.3.1.yaml (OAS 30-31 builds, 107 uploads, 111 X-Request-ID, 195-202 preflight, 418-420 CORS changes)
