@@ -1,7 +1,7 @@
 ---
 id: REQ-TEST-009
 title: The physical 1.3.1 unit and what tests may do to it
-status: approved
+status: verified
 priority: must
 revision: 1
 source: user decision 2026-11-29 (standing approval; decisions 2-5 — firmware 1.3.x only, M3B cancelled, M4B validates the release candidate on a 1.3.1 device with the user, disruptive tests on physical modules stay attended); ref/api/hem-api-1.3.1.yaml (OAS 452-463 key storage unreadable after the upgrade, wipe and init again; 40-47 addresses and HTTPS start; 1337, 9974 paired keys carry descr EXTAID<pid>); https://github.com/KajtomatO/encedo-hem-c-api (the same unit, its physical validation of 2.0.0 pending)
