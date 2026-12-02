@@ -42,5 +42,5 @@ cancelled: null
 - [ ] Pin reviewed and set to a commit or tag; both-leg local run on it; `live.yml` and the local script read it.
 - [ ] B gate recorded in §10; no open difference-log row.
 - [ ] Surface frozen and equal to the final build; migration notes re-checked; `npm run check` green.
-- [ ] Version 1.0.0, CHANGELOG dated, tag message draft handed to the user; published as `latest` and verified from the registry; the tag's `live.yml` run green.
+- [ ] Version 1.0.0, CHANGELOG dated, tag message draft handed to the user; published as `latest` and verified from the registry; the tag's `live.yml` run green (this also closes the REQ-BUILD-008 box left open at STEP-M4A-290: the `v1.0.0-rc.1` tag run was red only in its job summary).
 - [ ] REQ-BUILD-006 complete; trace matrix regenerated.

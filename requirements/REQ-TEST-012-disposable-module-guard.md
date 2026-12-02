@@ -3,7 +3,7 @@ id: REQ-TEST-012
 title: Disposable-module guard — disruptive live tests and the init helper run only against a loopback module with an explicit opt-in
 status: verified
 priority: must
-revision: 3
+revision: 4
 source: "user decision 2026-11-29 (standing approval; decision 5 — disruptive tests automatically only against a disposable loopback module the run itself created, behind EHEM_TEST_DISPOSABLE=1 and a parsed-loopback-host guard: WHATWG URL, userinfo, query, fragment and non-loopback hosts refused); https://github.com/encedo/hem-playground (local and hosted modules report the same `-sim` firmware); ref/api/hem-api-1.3.1.yaml (OAS 1622-1634 version readable without a token in any state); https://github.com/KajtomatO/encedo-hem-c-api (the same guard and refusal vectors for its 2.0.0, there on libcurl's parser)"
 depends_on: ["REQ-TEST-003", "REQ-TEST-008", "REQ-TEST-010"]
 supersedes: null
@@ -93,13 +93,16 @@ Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
 - [x] Every file under `tests/disposable/` opens with the guarded
       `describe`, and the init helper calls the guard before its first
       request (grep-style unit test). — STEP-M4A-060 (2026-11-29): `tests/unit/harness.node.test.ts` "disposable tests" (the guarded describe; the init helper's guard before the library import and its first request).
-- [ ] In the local live script and in the CI live job the disposable tests
+- [x] In the local live script and in the CI live job the disposable tests
       run, not skipped, on both policy legs (counts in the run log).
       Partial (STEP-M4A-280, 2026-11-30): the local script (runs since
       STEP-M4A-060) and the replay run 20261130T012459Z of the committed `live.yml` (21ba00e) by `scripts/live-replay.mjs`: 12 files, 42 passed, 2 skipped (the two
       skips are the simulator differences D-25 and D-27 of
       `15-tls-import-recovery.test.ts`, not the guard) on both legs; the
       GitHub-hosted run of the job is evidenced at the `v1.0.0-rc.1` push
-      (STEP-M4A-290).
+      (STEP-M4A-290). Completed (STEP-M4A-290, 2026-12-02): on GitHub
+      the disposable suite ran on both legs in the tag run 46443152183 and in the
+      dispatched run 46974958222 (12 files, 42 passed, 2 skipped per leg, counts in
+      the uploaded logs).
 - [x] `tests/README.md` documents `EHEM_TEST_DISPOSABLE`, the host rule,
       the address check and the disposable project. — STEP-M4A-060 (2026-11-29): "Environment", "Guards" item 2 and "The disposable project".

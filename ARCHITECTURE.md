@@ -1044,9 +1044,11 @@ the user decision of 2026-11-29.
   clean; `docs/COVERAGE.md` without a pending row; `live.yml` present; the
   surface frozen as `tests/surface/public-api-1.0.0.txt`. Open for the
   user: the tag `v1.0.0-rc.1` (message drafted), the staged package, the
-  first CI live run, and the review list in the step. M4A is passed
-  pending the user's tag; STEP-M4A-290 stays in `workplan/doing/` until
-  then.
+  first CI live run, and the review list in the step. **Closed
+  2026-12-02:** the user tagged `v1.0.0-rc.1` and approved the staged
+  package; it installs from the registry under `rc`. The tag's CI live run
+  failed only in its job-summary step (fixed); the fixed workflow ran
+  green on both legs. M4A is complete.
 - **M4B — firmware 1.3.1: physical validation.** With the user, on the
   physical unit (D10): upgrade to 1.3.1, wipe over plain HTTP, provision;
   the full live suite and the attended checks against the unit (real

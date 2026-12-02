@@ -3,7 +3,7 @@ id: REQ-BUILD-006
 title: A versioned release at the end of each milestone
 status: needs-reverify
 priority: must
-revision: 9
+revision: 10
 source: start_point G4; ARCHITECTURE.md §4; ARCHITECTURE.md §10; user rules 2026-10-28 (release candidate first, tags never moved); user decision 2026-11-03 (annotated tags, tag message drafted for the user); user decision 2026-11-29 (standing approval; firmware 1.3.x only, new version 1.0.0 with first candidate 1.0.0-rc.1, breaking changes with migration notes; M3B cancelled; the release candidate may be cut at the M4A gate, 1.0.0 after M4B)
 depends_on: ["REQ-API-015", "REQ-BUILD-001"]
 supersedes: null
@@ -54,7 +54,7 @@ tagged after the M4B gate. Revised in M4 — re-approved: user decision
       (STEP-M2B-080); 0.2.1 set and published 2026-11-03 (STEP-M2B-090,
       `npm view @kajtomato/encedo-hem-sdk version` → `0.2.1`). 1.0.0 is
       checked at the release gate (STEP-M4B-020).
-- [ ] `1.0.0-rc.1` is set at the M4A gate (STEP-M4A-290), after every unit
+- [x] `1.0.0-rc.1` is set at the M4A gate (STEP-M4A-290), after every unit
       suite and the live suites on the local virtual HEM (both policy legs)
       passed; its tag message is drafted into a file for the user, and the
       candidate is staged by the workflow under `rc`, approved by the user
@@ -62,8 +62,14 @@ tagged after the M4B gate. Revised in M4 — re-approved: user decision
       `package.json` `1.0.0-rc.1` set in 061df80 after `npm run check`
       (183 files, 7290 passed, 2 skipped) and the both-leg live run
       20261130T025205Z passed; tag message drafted into
-      `tmp/tag-v1.0.0-rc.1.txt` for the user. Open: the user's tag and push,
-      the staging under `rc`, the approval and the install from the registry.
+      `tmp/tag-v1.0.0-rc.1.txt` for the user. Completed 2026-12-02: the user
+      tagged and pushed `v1.0.0-rc.1` (2026-11-30, on c82c3ce), Release run
+      46443151986 staged it, the user approved it (`npm view` dist-tags:
+      `rc` 1.0.0-rc.1, `latest` 0.2.1); installed from the registry into an
+      empty project: version 1.0.0-rc.1, `HEM_API_VERSION` 1.3.1, 107
+      exports, `npm audit signatures` verified the attestation, and the
+      installed `dist/` and `package.json` are byte-identical to the build
+      of the tagged commit.
 - [ ] `1.0.0` is tagged only after a `1.0.0-rc.N` passed the physical
       validation on a 1.3.1 device (STEP-M4B-010), on a commit whose CI and
       local live runs are pinned to a recorded hem-playground commit or tag

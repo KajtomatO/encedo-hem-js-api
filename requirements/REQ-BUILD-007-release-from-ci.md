@@ -3,7 +3,7 @@ id: REQ-BUILD-007
 title: Releases are published from CI on a version tag
 status: verified
 priority: must
-revision: 9
+revision: 10
 source: user decision 2026-10-27; approved 2026-10-27; user decision 2026-11-29 (M3B cancelled; the next release candidate is 1.0.0-rc.1 at the M4A gate)
 depends_on: ["REQ-BUILD-005", "REQ-BUILD-006"]
 supersedes: null
@@ -136,11 +136,17 @@ workflow does not depend on the firmware version.
       cannot be edited, only replaced — the user chose staged publishing
       instead (2026-10-28), 0.2.0 is skipped because tags are never moved,
       and a release candidate goes first.
-- [ ] The next release candidate's tag, annotated, publishes its
+- [x] The next release candidate's tag, annotated, publishes its
       pre-release page with the tag message and the install block, and the
       integrity in that block equals the registry's `dist.integrity` once
       the version is approved — first live run of the published-release
       path (STEP-M2B-095 implemented it). The next candidate is
       `v1.0.0-rc.1`, at the M4A gate (STEP-M4A-290) — carried from M2B —
       user decision 2026-11-29 (M3B, which was to cut it, is cancelled; the
-      check needs the registry and GitHub, not the device).
+      check needs the registry and GitHub, not the device). — STEP-M4A-290 (2026-12-02): `v1.0.0-rc.1`
+      (annotated, pushed by the user 2026-11-30) published its pre-release
+      page at 2026-11-30T14:51:14Z with the tag message and the install
+      block; the block's integrity
+      `sha512-ncKGsfVW9iegTBvzgji2ib+jIAqazr2nx26WgALGRU0axIxlyT7JLF5EqDzyIRJV2tfkZar+Gakhwn6S1mJaXw==`
+      equals `npm view @kajtomato/encedo-hem-sdk@1.0.0-rc.1 dist.integrity`
+      after the user's approval.

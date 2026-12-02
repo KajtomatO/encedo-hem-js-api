@@ -3,7 +3,7 @@ id: REQ-BUILD-008
 title: Live CI job against a virtual HEM the job starts itself
 status: approved
 priority: must
-revision: 4
+revision: 5
 source: "user decision 2026-11-29 (standing approval; decisions 4–6: unattended live runs on a local disposable hem-playground module in M4A, a fresh self-hosted module per CI job on Linux with the policy matrix 0x0 / 0x7, disruptive tests only against the job's own loopback module behind EHEM_TEST_DISPOSABLE=1, api.encedo.com contact allowed, the hosted *.playground.ence.do modules never a target, the live job on workflow_dispatch and v* tags only, hem-playground pinned before the M4B gate, reference commit f475f49 until then); ref/api/hem-api-1.3.1.yaml (OAS 380-384 device policy, 863-905 auth/init needs a set clock); https://github.com/encedo/hem-playground; https://github.com/KajtomatO/encedo-hem-c-api (the same job shape, prototyped and replayed locally for its 2.0.0)"
 depends_on: ["REQ-BUILD-005", "REQ-BUILD-007", "REQ-TEST-003", "REQ-TEST-004", "REQ-API-009"]
 supersedes: null
@@ -101,7 +101,19 @@ repeatable; the pin is reviewed before the release gate (user note
       and timings recorded (STEP-M4A-280). — STEP-M4A-280 (2026-11-30): replay run 20261130T012459Z of the committed `live.yml` (21ba00e) by `scripts/live-replay.mjs`, hem-playground f475f49f0d85c915977a7e0544720f994b75ea17 cloned fresh per leg (manager 171dde8, manager/sdk 612d14c), published on 127.0.0.1 only: leg `none` PASSED in 380 s (integration 26 files / 170 passed in 287 s, disposable 12 files / 42 passed, 2 skipped in 78 s), leg `all` PASSED in 382 s (170 passed in 289 s; 42 passed, 2 skipped in 78 s); "leak check clean (5 logs, both passphrases, fixed-string)" on both; no masked value in the console log or the uploaded logs. Declared differences from a runner: port 18443 (the job: 443), no `/etc/hosts` write (Node resolves `test.localhost` to 127.0.0.1 through `scripts/replay-hosts.mjs`), the hem-playground clone from a local clone. After the review fix 7d3fe80 (the hosts step requires Node to answer `test.localhost` with 127.0.0.1 only; the stand-in applies from that step on): replay run 20261130T020328Z PASSED both legs with the same counts (none 380 s, all 382 s), leak check clean.
 - [ ] The push of `v1.0.0-rc.1` runs both legs green; the run id, per-leg
       times, the leak-check lines, the playground commit and the image
-      digests are recorded (STEP-M4A-290).
+      digests are recorded (STEP-M4A-290). — Partial (2026-12-02): the tag
+      run 46443152183 ran every suite green on both legs, but its always() "Job
+      summary" step failed (vitest colours its output on the runner, the
+      count grep matched nothing under `-eo pipefail`), so the run is red;
+      fixed in 0b8d730 with a regression test. The fixed workflow,
+      dispatched on `development` (0b8d730), run 46974958222: both legs green,
+      jobs 6 min 36 s (none) and 6 min 40 s (all); integration 26 files /
+      170 passed, disposable 12 files / 42 passed, 2 skipped, per leg;
+      "leak check clean (5 logs, both passphrases, fixed-string)" on both;
+      hem-playground f475f49f0d85c915977a7e0544720f994b75ea17; app base
+      node:24-alpine@sha256:da569d43a16b…, caddy:2.10-alpine sha256:aac61abc4024,
+      redis:7.4-alpine sha256:bb8953020f65. A green run on a tag push is
+      still to be shown: at the next tag (STEP-M4B-020).
 - [ ] Whether the release workflow on a tag waits for this job is decided
       by the user and recorded; until then the two run independently.
 - [ ] Before the release gate the playground pin is reviewed and set to a
