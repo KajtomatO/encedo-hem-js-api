@@ -1,7 +1,7 @@
 ---
 id: REQ-TEST-007
 title: Unattended live runs use a fresh local virtual HEM started for the run
-status: approved
+status: verified
 priority: must
 revision: 4
 source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — M4A live runs on a local disposable hem-playground module run by Docker Compose, a fresh module per run, contact with api.encedo.com allowed); https://github.com/encedo/hem-playground (reference commit f475f49, reporting "Encedo nGINE FW v1.3.1-sim"); ref/api/hem-api-1.3.1.yaml (OAS 863-866 auth/init needs a set clock, 1800-1812 check-in in any state, 157-166 the busy window after init); https://github.com/KajtomatO/encedo-hem-c-api (the same target for its 2.0.0)

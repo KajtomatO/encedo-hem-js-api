@@ -1,7 +1,7 @@
 ---
 id: REQ-TEST-014
 title: Policy-dependent live tests assert the branch of the module's own policy
-status: approved
+status: verified
 priority: must
 revision: 6
 source: user decision 2026-11-29 (standing approval; decision 5 — policy matrix 0x0 / 0x7, no policy names vs raw_ecdh_enabled + pubkey_in_search + pubkey_in_list); ref/api/hem-api-1.3.1.yaml (OAS 380-384 the policy is set once at init, 9655-9664 `policy` in the init configuration, 4343-4347 `pubkey_in_list`, 4455-4459 `pubkey_in_search`, 6590-6598 and 6700-6703 `raw_ecdh_enabled`); https://github.com/KajtomatO/encedo-hem-c-api (the same two legs for its 2.0.0)

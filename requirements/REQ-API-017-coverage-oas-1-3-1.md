@@ -1,7 +1,7 @@
 ---
 id: REQ-API-017
 title: Coverage document for the 94 operations of OAS 1.3.1
-status: approved
+status: verified
 priority: must
 revision: 3
 source: user decision 2026-11-29 (standing approval; bind every non-DIAG operation, DIAG routes out of scope — a decision taken by Claude under that approval); ref/api/hem-api-1.3.1.yaml (94 operationIds under `paths`, OAS 626-8948; OAS 34 DIAG builds); ref/api/README.md (SHA-256 of the vendored file)
