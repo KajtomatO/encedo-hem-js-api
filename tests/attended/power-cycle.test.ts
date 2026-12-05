@@ -1,9 +1,10 @@
 // Attended: the client across a soft reboot and a cold boot, and with the device
-// unplugged. A person reboots, unplugs and replugs the device when asked; the test
-// notices from the device's status. Run by file with EHEM_ALLOW_DISRUPTIVE=1.
+// unplugged. The client reboots the device after the person's go; the person
+// unplugs and replugs it when asked; the test notices from the device's status.
+// Run by file with EHEM_ALLOW_DISRUPTIVE=1.
 import { beforeAll, expect, it } from 'vitest';
 import { type HemClient, HemUnreachableError } from '../../src/index.js';
-import { describeAttended, say, yourTurn } from '../support/attended-env.js';
+import { describeAttended, say, waitForGo, yourTurn } from '../support/attended-env.js';
 import { deviceClient } from '../support/device-env.js';
 import { DeviceRecorder, describeError, probeClient, waitForDown, waitForRestart, waitForUp } from '../support/device-watch.js';
 
@@ -21,15 +22,21 @@ describeAttended('power cycle and reboot', () => {
   });
 
   // verifies: REQ-AUTH-008 — ARCHITECTURE.md §11 risk 4: does a soft reboot clear the clock?
+  // verifies: REQ-SYS-029, REQ-API-013
   it('keeps working across a soft reboot with exactly one new login', async () => {
     say('plan: (1) soft reboot, (2) unplug + replug, (3) unplug and leave out, (4) replug. Only act on YOUR TURN.');
     await client.keys.list();
     const before = await probe.system.status();
     say(`baseline: uptime ${before.uptime} s, clock ${before.clockSet ? 'set' : 'unset'}, logins so far ${recorder.proofs}`);
 
-    yourTurn('(1) soft reboot the device: ../encedo-hem-c-api/dev tool reboot');
-    const restart = await waitForRestart(probe, 15 * MINUTES);
-    say(`(1) restart seen after ${Math.round(restart.ms / 1000)} s (unreachable on the way: ${restart.sawDown}); uptime ${restart.status.uptime} s, clock ${restart.status.clockSet ? 'SET' : 'UNSET'}`);
+    // The library reboots the device (REQ-SYS-029); the watch starts first, so it has the uptime before the restart.
+    await waitForGo('1', '(1) the client reboots the device with system.reboot()');
+    const watching = waitForRestart(probe, 15 * MINUTES);
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    const sent = Date.now();
+    const reboot = await client.system.reboot();
+    const restart = await watching;
+    say(`(1) reboot: acknowledged ${reboot.acknowledged}; answering again ${Math.round((Date.now() - sent) / 1000)} s after the request (unreachable on the way: ${restart.sawDown}); uptime ${restart.status.uptime} s, clock ${restart.status.clockSet ? 'SET' : 'UNSET'}`);
 
     const proofs = recorder.proofs;
     const checkins = recorder.checkins;
