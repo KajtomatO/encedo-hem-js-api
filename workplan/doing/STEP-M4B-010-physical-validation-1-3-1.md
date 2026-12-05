@@ -9,7 +9,18 @@ depends_on: ["STEP-M4A-290"]
 evidence:
   commits: []
   tests: []
-  notes: null
+  notes: >-
+    Agreed with the user 2026-12-05, before the first device request: a
+    physical PPA already upgraded to 1.3.1 and provisioned by the user
+    (no wipe, no provisioning, no policy change; the unit's own policy is
+    read back), reached over USB at https://192.168.7.1. Attended checks
+    chosen: reboot and power (reboot, power cycle, USB mode, shutdown),
+    passphrase and storage (passphrase change and back, storage lock and
+    unlock, defrag reclaim), browser CORS, and approval with the already
+    paired phone (no new pairing). Not chosen, carried by that decision:
+    TLS import, factory wipe, provisioning-certificate write, EPA
+    bootstrap, signed firmware or dashboard images. Each disruptive action
+    is still confirmed individually.
 reopened: []
 cancelled: null
 ---
