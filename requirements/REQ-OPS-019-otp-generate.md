@@ -1,9 +1,9 @@
 ---
 id: REQ-OPS-019
 title: HOTP and TOTP code computed on the device
-status: needs-reverify
+status: verified
 priority: must
-revision: 4
+revision: 5
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 441, 5572-5733, 5578-5583, 5682-5713, 11808-11886); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-009", "REQ-NET-003"]
 supersedes: null
@@ -75,7 +75,7 @@ sending; class, status and body are unchanged. Re-approved: user decision
       step bracketed by the status reads and to the host's step, and the
       same code as the call with `time` = step × 30; verified without `time`
       through REQ-OPS-020.
-- [ ] A 400 of the OTP route keeps `HemBadRequestError` with its status,
+- [x] A 400 of the OTP route keeps `HemBadRequestError` with its status,
       operation and body, and its message names a stored key that is not a
       `SHA1` key; a 400 of the login keeps its own message; the message
-      carries no code [OAS] 5682-5690.
+      carries no code [OAS] 5682-5690. — closed by STEP-M4B-030 (2026-12-08): unit `tests/unit/crypto-random-kdf-otp.test.ts`, `tests/unit/random-kdf-otp-docs.node.test.ts`; live `tests/integration/random-kdf-otp.test.ts`, a SHA2-256 key gives 400 (local virtual HEM run 20261208T153054Z, both policy legs).

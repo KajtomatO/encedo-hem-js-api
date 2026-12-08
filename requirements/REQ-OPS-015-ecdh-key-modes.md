@@ -1,9 +1,9 @@
 ---
 id: REQ-OPS-015
 title: ECDH-agreed keys for HMAC, cipher and wrap
-status: needs-reverify
+status: verified
 priority: must
-revision: 7
+revision: 8
 source: start_point M2.1; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 85-86, 385-387, 497-501, 5306-5317, 5348-5351, 5405-5410, 6000-6012, 6305-6316, 11642-11679, 11724-11749); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-001", "REQ-OPS-002", "REQ-OPS-003", "REQ-OPS-005", "REQ-OPS-008", "REQ-OPS-009", "REQ-API-019"]
 supersedes: null
@@ -103,9 +103,9 @@ class, status and body are unchanged. Re-approved: user decision 2026-12-08
       device decrypts locally under the HKDF-SHA512 key
       (`encedo-encrypt:v1:aes256-gcm:`) and on the device, another salt or
       context 406; the agreed-key HMAC (32 bytes) equals the local one.
-- [ ] With a peer, a 406 of `crypto.hmac` keeps `HemOperationFailedError` with
+- [x] With a peer, a 406 of `crypto.hmac` keeps `HemOperationFailedError` with
       its status, operation and body, and its message names an unknown `kid`
       or a repository that is not ready, a `kid` that is not an ECDH private
       key, an `ext_kid` not found, without ECDH or on another curve, a peer
       key of the wrong length or not a valid point, an ECDH or HMAC failure,
-      and not the stored-key key-type reading [OAS] 5348-5351, 5405-5410.
+      and not the stored-key key-type reading [OAS] 5348-5351, 5405-5410. — closed by STEP-M4B-030 (2026-12-08): unit `tests/unit/crypto-ecdh.test.ts` (an `extKid` and a `pubkey` peer); no live case (none was planned by the approved analysis).

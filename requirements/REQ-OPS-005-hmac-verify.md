@@ -1,9 +1,9 @@
 ---
 id: REQ-OPS-005
 title: Verify an HMAC
-status: needs-reverify
+status: verified
 priority: must
-revision: 8
+revision: 9
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 5437-5570, 5491-5494, 5542-5550, 11761-11806); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-004", "REQ-AUTH-005", "REQ-API-005", "REQ-API-002"]
 supersedes: null
@@ -65,9 +65,9 @@ OTP).
       MAC `true`, an altered MAC and another message `false`; stored-key
       verify with an asymmetric key gave `verified: false`, the reference's
       outcome (the virtual HEM's 404 is row D-10).
-- [ ] In stored-key mode, a 404 of the `crypto.hmacVerify` route keeps
+- [x] In stored-key mode, a 404 of the `crypto.hmacVerify` route keeps
       `HemNotFoundError` with its status, operation and body, and its message
       names an unknown key, a key repository that is not ready or unreadable,
       and a symmetric key that is not an HMAC key (AES, `SHA1`); with a peer,
       and for a 404 of the login the call ran, the message is unchanged [OAS]
-      5491-5494, 5542-5546.
+      5491-5494, 5542-5546. — closed by STEP-M4B-030 (2026-12-08): unit `tests/unit/crypto-sign-verify.test.ts`, `tests/unit/crypto-ecdh.test.ts` (with a peer, unchanged), `tests/unit/cipher-docs.node.test.ts`; live `tests/integration/signatures.test.ts`, an AES key gives 404 with the stored-key reading (local virtual HEM run 20261208T153054Z, both policy legs).

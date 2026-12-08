@@ -1,9 +1,9 @@
 ---
 id: REQ-OPS-001
 title: HMAC with a stored key
-status: needs-reverify
+status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point §3; ref/api/hem-api-1.3.1.yaml (OAS 289-296, 5295-5435, 5306-5317, 5348-5351, 5405-5410, 11724-11759); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-NET-003"]
 supersedes: null
@@ -48,9 +48,9 @@ class, status and body are unchanged. Re-approved: user decision 2026-12-08
       bytes long and is the same for the same message twice — firmware
       1.2.2 record, kept as history. 2026-10-09: 32 bytes, identical for the
       same message, different for another (tests/integration/crypto.test.ts).
-- [ ] Without a peer, a 406 of the `crypto.hmac` route keeps
+- [x] Without a peer, a 406 of the `crypto.hmac` route keeps
       `HemOperationFailedError` with its status, operation and body, and its
       message names an unknown key, a key repository that is not ready, a
       stored key that is not an HMAC key (`SHA1`, AES, asymmetric) and an HMAC
       failure; a 406 of the login the call ran keeps its own message [OAS]
-      5348-5351, 5405-5410.
+      5348-5351, 5405-5410. — closed by STEP-M4B-030 (2026-12-08): unit `tests/unit/crypto.test.ts`, `tests/unit/cipher-docs.node.test.ts`; live `tests/integration/crypto.test.ts`, an AES key gives 406 with the stored-key reading (local virtual HEM run 20261208T153054Z, both policy legs).

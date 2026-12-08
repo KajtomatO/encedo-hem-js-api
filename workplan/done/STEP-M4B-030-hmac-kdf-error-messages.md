@@ -7,8 +7,8 @@ traces:
   architecture: ["ARCHITECTURE.md#4-public-api--conventions", "ARCHITECTURE.md#6-protocol-bindings"]
 depends_on: ["STEP-M4A-290"]
 evidence:
-  commits: []
-  tests: ["verifies: REQ-OPS-018, REQ-OPS-019, REQ-OPS-020 (tests/unit/crypto-random-kdf-otp.test.ts: kdf 400 message, class, status, operation, no body and no field; the login's 400 and the route's 404 / 406 / 409 keep their messages; OTP 400 of generate and verify, no code; the login's 400 keeps its message)", "verifies: REQ-OPS-001 (tests/unit/crypto.test.ts: hmac 406 without a peer names the stored-key readings, body kept; the login's 406 and the route's 409 keep their messages)", "verifies: REQ-OPS-015, REQ-OPS-005 (tests/unit/crypto-ecdh.test.ts: hmac 406 with an extKid or pubkey peer names the agreed-key readings, not the stored-key one; hmacVerify 404 with a peer keeps the plain message)", "verifies: REQ-OPS-005 (tests/unit/crypto-sign-verify.test.ts: stored-key hmacVerify 404 names the readings, body kept; the login's 404 keeps its message)", "verifies: REQ-OPS-018, REQ-OPS-019 (tests/unit/random-kdf-otp-docs.node.test.ts) and REQ-OPS-001, REQ-OPS-005, REQ-OPS-015 (tests/unit/cipher-docs.node.test.ts): the TSDoc sentence of kdf, otpGenerate, hmac and hmacVerify"]
+  commits: ["8e71b03", "77d5985"]
+  tests: ["verifies: REQ-OPS-018, REQ-OPS-019, REQ-OPS-020 (tests/unit/crypto-random-kdf-otp.test.ts: kdf 400 message, class, status, operation, no body and no field; the login's 400 and the route's 404 / 406 / 409 keep their messages; OTP 400 of generate and verify, no code; the login's 400 keeps its message)", "verifies: REQ-OPS-001 (tests/unit/crypto.test.ts: hmac 406 without a peer names the stored-key readings, body kept; the login's 406 and the route's 409 keep their messages)", "verifies: REQ-OPS-015, REQ-OPS-005 (tests/unit/crypto-ecdh.test.ts: hmac 406 with an extKid or pubkey peer names the agreed-key readings, not the stored-key one; hmacVerify 404 with a peer keeps the plain message)", "verifies: REQ-OPS-005 (tests/unit/crypto-sign-verify.test.ts: stored-key hmacVerify 404 names the readings, body kept; the login's 404 keeps its message)", "verifies: REQ-OPS-018, REQ-OPS-019 (tests/unit/random-kdf-otp-docs.node.test.ts) and REQ-OPS-001, REQ-OPS-005, REQ-OPS-015 (tests/unit/cipher-docs.node.test.ts): the TSDoc sentence of kdf, otpGenerate, hmac and hmacVerify", "live: tests/integration/random-kdf-otp.test.ts, tests/integration/crypto.test.ts, tests/integration/signatures.test.ts (local virtual HEM run 20261208T153054Z, both policy legs: integration 172/172 and disposable 42 passed, 2 skipped, per leg; the hmac 406 and hmacVerify 404 on an AES key and the kdf and OTP 400 carry the new messages)"]
   notes: >-
     Implemented as the approved impact analysis (2026-12-08, with OTP):
     module-private KDF_400, HMAC_406, HMAC_406_AGREED, HMAC_VERIFY_404 and
@@ -26,14 +26,16 @@ evidence:
     (17 new cases), plus 2 new cases in cipher-docs and 2 strings in
     random-kdf-otp-docs; `npm run build` then `npm run check` green on
     2026-12-08 (183 files, 7327 passed, 2 skipped), surface snapshot
-    unchanged. Live assertions added, not yet run: random-kdf-otp.test.ts
+    unchanged. Live assertions, passed on the local virtual HEM (run
+    20261208T153054Z, both legs): random-kdf-otp.test.ts
     (the SHA3-256 kdf 400 and the SHA2-256 OTP 400 also assert the message),
     crypto.test.ts (hmac on the AES key: 406 and the stored-key message),
     signatures.test.ts (the unknown-KID 404 message; a new EHEMTEST AES key,
     cleaned up by TestKeys: hmacVerify 404 and the key-type message).
     CHANGELOG bullet appended to `### Fixes from the physical run (milestone
-    M4B)` of the 1.0.0 entry. Pending: `npm run live:local` (both legs), the
-    criteria ticks with that run, and the trace-matrix regeneration.
+    M4B)` of the 1.0.0 entry. The six new criteria ticked with that run
+    and the unit tests; the six REQs back to verified (§4.3), revisions
+    OPS-018 r5, OPS-001 r7, OPS-015 r8, OPS-005 r9, OPS-019 r5, OPS-020 r5.
 reopened: []
 cancelled: null
 ---
@@ -157,6 +159,6 @@ cancelled: null
 **Definition of done**
 - [x] Impact analysis presented and approved by the user (including the OTP choice); the approved criteria added to REQ-OPS-018, REQ-OPS-001, REQ-OPS-015 and REQ-OPS-005 with their revisions bumped. — approved 2026-12-08 with OTP; REQ-OPS-019 and REQ-OPS-020 edited as well.
 - [x] `crypto.kdf` 400, `crypto.hmac` 406 (stored-key and agreed-key readings) and `crypto.hmacVerify` 404 of the call's own route carry the contract's readings in the message; class, status, operation and body unchanged; a login's error keeps its message; unit tests tagged `verifies:` pass. — plus the OTP 400 (approved option); see the evidence.
-- [ ] The live assertions pass on a fresh local virtual HEM, both policy legs, run quoted in the evidence.
+- [x] The live assertions pass on a fresh local virtual HEM, both policy legs, run quoted in the evidence.
 - [x] `npm run check` green with the surface unchanged; TSDoc updated; the CHANGELOG bullet in `### Fixes from the physical run (milestone M4B)` of the 1.0.0 entry, as named in the notes. — 2026-12-08: 183 files, 7327 passed, 2 skipped.
-- [ ] The new criteria ticked with their evidence; trace matrix regenerated.
+- [x] The new criteria ticked with their evidence; trace matrix regenerated.

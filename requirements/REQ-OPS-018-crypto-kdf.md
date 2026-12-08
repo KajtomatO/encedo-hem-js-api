@@ -1,9 +1,9 @@
 ---
 id: REQ-OPS-018
 title: Key material derived from a stored HMAC key
-status: needs-reverify
+status: verified
 priority: must
-revision: 4
+revision: 5
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 385-387, 441, 6739-6870, 6822-6850, 12364-12417); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-009", "REQ-API-019", "REQ-NET-003"]
 supersedes: null
@@ -65,9 +65,9 @@ STEP-M4B-030, approved with OTP).
       a created `SHA2-256` key equals the device HMAC of [1]32 || info ||
       [256]32; on a derived key it is byte-exact for 16, 32, 64 and 128 bytes
       and without info.
-- [ ] A 400 of the `crypto.kdf` route keeps `HemBadRequestError` with its
+- [x] A 400 of the `crypto.kdf` route keeps `HemBadRequestError` with its
       status, operation and body, and its message names the key-type reading
       (not an HMAC `SHA2-256` / `SHA2-384` / `SHA2-512` key) and a request the
       device refused as malformed; a 400 of the login the call ran keeps its
       own message; the message carries no request or output field [OAS]
-      6822-6829.
+      6822-6829. — closed by STEP-M4B-030 (2026-12-08): unit `tests/unit/crypto-random-kdf-otp.test.ts`, `tests/unit/random-kdf-otp-docs.node.test.ts`; live `tests/integration/random-kdf-otp.test.ts` (local virtual HEM run 20261208T153054Z, both policy legs).
