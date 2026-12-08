@@ -3,7 +3,7 @@ id: REQ-AUTH-009
 title: Login recovery when the device clock is wrong
 status: verified
 priority: must
-revision: 7
+revision: 8
 source: ARCHITECTURE.md §5; https://github.com/KajtomatO/encedo-hem-c-api (uptime-clock rule, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; standing approval); OAS 643-646, 685-687, 741-768, 9387-9389, 9486-9493, 9606-9609 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-001", "REQ-SYS-007"]
 supersedes: null
@@ -44,7 +44,7 @@ clock becomes the device clock. Applying the old drift test to an uptime
 `exp` would call every 401 "drift" and run a check-in for a wrong
 passphrase; the uptime floor 1631050000 is the contract's own lower bound
 for a clock-setting `iat` (OAS 741-742) and the rule [C-SDK] adopted. On
-1.3.1 the physical unit's clock ran about 46 ppm slow (M4B box below).
+1.3.1 the physical unit's clock ran about 46-48 ppm slow (M4B box below).
 The M1B evidence is from firmware 1.2.2. Re-approved: user decision
 2026-11-29 (standing approval).
 
@@ -98,10 +98,16 @@ The M1B evidence is from firmware 1.2.2. Re-approved: user decision
       afterwards; on 2026-12-07 the first call after the shutdown and power
       cycle (`tests/attended/restart-modes.test.ts`) and after the reclaim
       restart (`tests/attended/passphrase-storage.test.ts`) also succeeded
-      with the clock unset before it. The uptime `exp` with `trusted_ts` off
-      ([OAS] 9389) is not observable on this unit: switching `trusted_ts` off
-      is a configuration change the step did not make — that part is
-      carried by the user decision of 2026-12-07.
+      with the clock unset before it. With `trusted_ts` off, attended run
+      2026-12-08 (`tests/attended/open-items-m4.test.ts`, item-tts): the
+      option was written off with the clock set (host − device between 4.648
+      and 4.787 s); one fresh login (852 ms) set the device clock to the
+      login's `iat` — host − device between −0.368 and −0.157 s afterwards
+      ([OAS] 741-747); the option was written back on and a new login
+      worked. The uptime `exp` with `trusted_ts` off ([OAS] 9389) was not
+      observable: the clock stayed set, and the uptime is the device time
+      only before the first RTC set ([OAS] 747) — that part is carried by
+      the user decision of 2026-12-07.
 - [x] (M4B) the drift rate of the physical device's clock on 1.3.1 is
       measured and recorded (1.2.2: about 8 % fast). — STEP-M4B-010,
       read-only status reads against the NTP-synchronised host clock: host −
@@ -113,4 +119,11 @@ The M1B evidence is from firmware 1.2.2. Re-approved: user decision
       (uptime 6122 → 80 378 s; the clock last set by the client's automatic
       check-in after the last restart on 2026-12-07). The device clock runs
       slow by about 38-68 ppm (about 3.3-5.9 s a day), central estimate about
-      46 ppm (about 4 s a day) — far below the 1.2.2 drift.
+      46 ppm (about 4 s a day) — far below the 1.2.2 drift. Third point,
+      2026-12-08T14:46:36Z (`tests/attended/open-items-m4.test.ts`,
+      item-tts, before the option was switched): host − device between 4.648
+      and 4.787 s, about 6 878 s after the second point, measured the same
+      way — 32-63 ppm from these two tick measurements alone, consistent with
+      the first rate; combined, about 38-63 ppm (central estimate about 46-48
+      ppm, about 4 s a day). That run then set the device clock to the
+      host's (above).

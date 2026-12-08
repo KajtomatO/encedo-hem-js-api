@@ -3,7 +3,7 @@ id: REQ-TEST-009
 title: The physical 1.3.1 unit and what tests may do to it
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; decisions 2-5 — firmware 1.3.x only, M3B cancelled, M4B validates the release candidate on a 1.3.1 device with the user, disruptive tests on physical modules stay attended); ref/api/hem-api-1.3.1.yaml (OAS 452-463 key storage unreadable after the upgrade, wipe and init again; 40-47 addresses and HTTPS start; 1337, 9974 paired keys carry descr EXTAID<pid>); https://github.com/KajtomatO/encedo-hem-c-api (the same unit, its physical validation of 2.0.0 pending)
 depends_on: ["REQ-TEST-003", "REQ-TEST-004", "REQ-TEST-010"]
 supersedes: REQ-TEST-005
@@ -89,7 +89,8 @@ decision 2026-11-29 (standing approval).
       Certificate` and `Samsung SM-S938B (Android)` kept their key ids,
       types, labels, descriptions and timestamps, also across the reclaim;
       no `EHEMTEST` key remained, and the final snapshot listed the same
-      three keys and no leftover.
+      three keys and no leftover; so did a read-only snapshot at
+      2026-12-08T14:51Z, after the attended runs of that afternoon.
 - [x] (M4B) the configuration read after the run equals the one read
       before it, except for fields the user changed during the run. —
       STEP-M4B-010, the same snapshots: the configuration (policy, origin
@@ -103,4 +104,10 @@ decision 2026-11-29 (standing approval).
       run while every member was the same afterwards; last
       2026-12-07T14:26:35Z, during the passphrase change and back of
       `tests/attended/passphrase-storage.test.ts`. No other field changed;
-      the browser check made no configuration write.
+      the browser check made no configuration write. The attended runs of
+      2026-12-08 (`tests/attended/open-items-m4.test.ts`) changed the
+      passphrase and back and switched `trusted_ts` off and on again; the
+      read-only snapshot at 14:51Z, compared with the final one of 12:52Z,
+      had the same configuration (`trusted_ts` on, policy, origin, every
+      member), keys and storage; only `updatedAt` (last set by the
+      `trusted_ts` write back), `nonce`, temperature, clock and uptime moved.

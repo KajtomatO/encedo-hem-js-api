@@ -3,7 +3,7 @@ id: REQ-AUTH-030
 title: Operations that accept any valid token
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: user decision 2026-11-29 (firmware 1.3.x only; every non-DIAG operation bound; standing approval); OAS 252-257, 616, 6886-6889 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (any-token rule, 2.0.0); ARCHITECTURE.md §6 quirk 20
 depends_on: ["REQ-AUTH-004", "REQ-AUTH-005", "REQ-AUTH-008"]
 supersedes: null
@@ -36,7 +36,9 @@ acquisition.
 **Rationale:** Reusing any cached token costs no extra login and no phone
 approval. `keymgmt:list` is chosen for the fallback because it grants only
 read-only key listing and search (OAS 278) and the Encedo app knows it,
-whereas it shows `keymgmt:search` as unknown (quirk 20, ARCHITECTURE.md §6);
+whereas it showed `keymgmt:search` as unknown (quirk 20, ARCHITECTURE.md §6,
+observed 2026-10-12; a re-check on 2026-12-08 timed out without the app's
+display being observed, REQ-AUTH-018);
 [C-SDK] uses `keymgmt:search` for the same rule. The choice of
 `keymgmt:list` is Claude's under the standing approval (user decision
 2026-11-29 (standing approval)), on the STEP-M4A-290 review list.

@@ -3,8 +3,8 @@ id: REQ-SYS-013
 title: User passphrase change with proof of the current passphrase
 status: verified
 priority: must
-revision: 7
-source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 490-496 change since 1.3.0, 2056-2058 config `nonce`, 2247-2255 user-key change, 10412-10420 `spk` / `nonce`, 10605-10639 `userkey`, `userkey_hmac`, `userkey_nonce`, 2232-2233 roles); https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/encedo/encedo-manager
+revision: 8
+source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 490-496 change since 1.3.0, 2056-2058 config `nonce`, 2247-2255 user-key change, 2464-2466 the 400 body, 10412-10420 `spk` / `nonce`, 10605-10639 `userkey`, `userkey_hmac`, `userkey_nonce`, 2232-2233 roles); https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/encedo/encedo-manager
 depends_on: ["REQ-SYS-008", "REQ-AUTH-003", "REQ-AUTH-010", "REQ-AUTH-011"]
 supersedes: null
 superseded_by: null
@@ -80,4 +80,11 @@ decision 2026-11-29 (standing approval).
       with the new passphrase succeeded, the old one 401
       `HemUnauthenticatedError`; changed back in 1167 ms, the original
       passphrase logged in, the key list unchanged (3 keys). The unit ended
-      on its original passphrase.
+      on its original passphrase. Attended run 2026-12-08
+      (`tests/attended/open-items-m4.test.ts`, item-stale; difference-log
+      row D-17, settled): another client changed the passphrase to a
+      temporary one; a session that had logged in before that tried a change
+      and was refused with 400 `HemBadRequestError`, body `{"updated":false}`
+      as the reference states ([OAS] 2464-2466, 10612-10618; the virtual HEM
+      sends no body); the temporary passphrase still logged in, so the key
+      was unchanged; changed back, the original passphrase logs in.

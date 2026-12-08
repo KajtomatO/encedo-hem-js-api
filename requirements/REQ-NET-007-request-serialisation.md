@@ -3,7 +3,7 @@ id: REQ-NET-007
 title: One device request at a time
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: ARCHITECTURE.md §7; start_point §6 Q5; https://github.com/KajtomatO/encedo-hem-c-api; ref/api/hem-api-1.3.1.yaml (OAS 45-46 workers and listen backlog, 54 no pipelining, 157-166 busy window)
 depends_on: []
 supersedes: null
@@ -19,9 +19,14 @@ queued requests in the order the calls were made.
 
 **Rationale:** Firmware 1.3.1 serves plain HTTP with 2 workers and a
 listen backlog of 2, HTTPS with 3 workers and a backlog of 6 [OAS] 45-46,
-and does not support pipelining [OAS] 54. Firmware 1.2.2 could
-stall under sustained load until it was power-cycled [C-SDK]; whether 1.3.1
-still does has not been measured on a physical unit. JavaScript callers
+and does not support pipelining [OAS] 54. Firmware 1.2.2 could stall under
+sustained load until it was power-cycled [C-SDK]; the physical 1.3.1 unit
+did not stall in a one-minute run (2026-12-08,
+`tests/attended/open-items-m4.test.ts`, item-load): 30 s of back-to-back
+status and key-list calls from one client (392 calls, median 72 ms) and
+30 s from three clients at once (404 calls, median 213 ms) ended with no
+error and no restart — about 13 calls a second either way, with three
+clients each call taking about three times as long. JavaScript callers
 produce parallel calls easily (`Promise.all`), so the client queues them;
 one request at a time also keeps the single-use login nonces and the
 busy-window 409s [OAS] 157-166 in a predictable order. Revision 6 replaces

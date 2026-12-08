@@ -3,7 +3,7 @@ id: REQ-TEST-016
 title: Differences between the virtual HEM and the reference are logged and settled on hardware
 status: verified
 priority: must
-revision: 3
+revision: 4
 source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — the virtual HEM is the M4A test vehicle, the physical 1.3.1 unit validates the release candidate in M4B); ref/api/README.md (the virtual HEM is a test vehicle, not a source; differences go to docs/FW-1.3.1-DIFFERENCES.md); https://github.com/encedo/hem-playground; https://github.com/KajtomatO/encedo-hem-c-api (its difference log of the same simulator against the same reference)
 depends_on: ["REQ-TEST-007", "REQ-TEST-009"]
 supersedes: null
@@ -62,12 +62,17 @@ Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
       attended runs 2026-12-08 (`tests/attended/short-gaps-m4.test.ts`,
       gap-http; REQ-NET-013), including the header-block limit: about 8 KB
       answered 200, about 12 KB dropped without a byte ([OAS] 52, 100).
-      Carried by the user decision of 2026-12-05 (no wipe, no provisioning;
-      these checks not chosen): D-03, D-11, D-15, D-25, D-26, D-28 and D-31
-      (not its `usbmode` part, which stays open with D-34); D-22 and D-27 by
-      that decision, confirmed 2026-12-07; D-02 in part (the `trusted_ts`-off
-      challenge `exp`) by the user decision of 2026-12-07; 1.0.0 is not
-      blocked. Not met: D-05 and D-17 stay open with no decision, D-02 stays
-      open in the parts the log names, and D-34 (USB mode) stays open, to be
-      tested on a host that survives the re-enumeration (user decision
-      2026-12-07).
+      Settled by the attended runs 2026-12-08
+      (`tests/attended/open-items-m4.test.ts`): D-17 (item-stale: the stale
+      proof refused with 400 and the reference's body `{"updated":false}`)
+      and D-02 (item-tts: a `trusted_ts`-off login set the clock to its
+      `iat`; the drift measured 2026-12-07 and 2026-12-08), its
+      `trusted_ts`-off challenge `exp` carried by the user decision of
+      2026-12-07. Carried by the user decision of 2026-12-05 (no wipe, no
+      provisioning; these checks not chosen): D-03, D-11, D-15, D-25, D-26,
+      D-28 and D-31 (not its `usbmode` part, which stays open with D-34);
+      D-22 and D-27 by that decision, confirmed 2026-12-07; D-05 (check-in
+      cloud actions and `newcrt`, which only `api.encedo.com` can trigger)
+      by the user decision of 2026-12-08, to a later session or unit; 1.0.0
+      is not blocked. Not met: D-34 (USB mode) stays open, to be tested on a
+      host that survives the re-enumeration (user decision 2026-12-07).

@@ -3,7 +3,7 @@ id: REQ-AUTH-028
 title: Requested scopes checked against the 1.3.1 scope grammar
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 263-287, 409-410, 719-726, 734-739, 812-817, 1342, 1377-1379, 9199-9226 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (client-side scope grammar, 2.0.0)
 depends_on: ["REQ-API-005", "REQ-API-002"]
 supersedes: null
@@ -75,7 +75,13 @@ disk range is REQ-SYS-030/031's.
       device with 400, so the client rule matches the target; a difference is
       recorded in docs/FW-1.3.1-DIFFERENCES.md. — STEP-M4A-070 (2026-11-29):
       `tests/integration/scopes.test.ts`, run 20261129T055827Z, hem-playground
-      f475f49, both policy legs: 400 for each; no difference.
+      f475f49, both policy legs: 400 for each; no difference. Physical
+      unit, STEP-M4B-050, run 2026-12-08 started by the user's go (5 of 5
+      passed; `fwv` `Encedo nGINE FW v1.3.1-DIAG-DEBUG`): the nine-value
+      array refused with 400; `storage:disk2` issued a token (not used), as
+      a DEBUG build does ([OAS] 287, 9206-9207; difference-log row D-32);
+      the refusal by a release build is carried to a release image by the
+      user decision of 2026-12-07.
 - [x] The TSDoc of `auth.login` and of the approval calls states the grammar
       once and refers to it. — STEP-M4A-070 (2026-11-29): the grammar is
       stated at the exported type `Scope`; `auth.login`, `requestApproval`,

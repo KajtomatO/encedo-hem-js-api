@@ -3,7 +3,7 @@ id: REQ-AUTH-018
 title: Approval attempts end as approved, rejected or timed out
 status: verified
 priority: must
-revision: 4
+revision: 5
 source: start_point §3; https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-014", "REQ-AUTH-015", "REQ-AUTH-016"]
 supersedes: null
@@ -42,4 +42,9 @@ again. Introduced in M1.
       61 s after the submit with a 60 s limit. Observed 2026-10-12: the Encedo
       app shows a push for a scope it does not know (`keymgmt:search`) as
       unknown and offers no reject, so such a wait always times out; the
-      attended test uses `keymgmt:list` for all three outcomes.
+      attended test uses `keymgmt:list` for all three outcomes. Re-checked
+      on firmware 1.3.1, STEP-M4B-010, attended run 2026-12-08
+      (`tests/attended/open-items-m4.test.ts`, item-search): one
+      `keymgmt:search` push ended in `HemApprovalTimeoutError` after 181 s
+      (180 s limit); the user did not see the push, so what the app shows
+      for it was not observed — quirk 20 (ARCHITECTURE.md §6) stays open.

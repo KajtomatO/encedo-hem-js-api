@@ -195,7 +195,8 @@ Facts about the device that shape the design (firmware 1.3.1, [OAS]):
   clock is not set [OAS] 345: the login only when the `trusted_ts` policy
   is on [OAS] 643-646, 716; provisioning (`auth/init`) always [OAS] 863.
   With `trusted_ts` off, a successful login sets the clock from the
-  proof's `iat` [OAS] 741-747; check-in sets it too. Before the first set
+  proof's `iat` [OAS] 741-747 (shown on the physical unit, 2026-12-08);
+  check-in sets it too. Before the first set
   the device clock is the uptime, so the challenge `exp` is uptime + 60 s,
   not an epoch time [OAS] 9389. History: on 1.2.2 login failed with 403
   until a check-in set the clock [YAML], and the clock ran about 8 % fast
@@ -208,9 +209,14 @@ Facts about the device that shape the design (firmware 1.3.1, [OAS]):
   for it and the reply permits it; 401, 403, 412, 413, 414 and every 5xx
   close the connection [OAS] 298-319, 425. An idle connection is closed
   after 2 s, and the DoS protection (factory default on, 2 s) bounds the
-  whole header block [OAS] 52, 424. How the physical 1.3.1 unit behaves
-  under sustained load is an M4B item; the 1.2.2 unit could stall and then
-  needed a power cycle [C-SDK].
+  whole header block [OAS] 52, 424. The 1.2.2 unit could stall under
+  sustained load and then needed a power cycle [C-SDK]; the physical 1.3.1
+  unit did not (2026-12-08, STEP-M4B-010): 30 s of back-to-back calls from
+  one client (392 calls) and 30 s from three at once (404) gave no error,
+  no restart and no new login. Throughput stayed at about 13 calls a
+  second and the median latency rose from 72 to 213 ms, although HTTPS has
+  3 workers [OAS] 46 — consistent with the requests being served one after
+  another.
 - **Hardware variants.** The PPA build has mass storage: audit-log listing
   and download, storage control, provisioning certificate, firmware and
   dashboard upgrade exist only there [OAS] 30; another build answers 404
@@ -459,8 +465,11 @@ and [C-SDK] 2.0.0 logs in with it on the virtual HEM:
 - **Roles.** A client holds one credential. Whether it acts as user or
   master is decided by the device, by which registered key the derived key
   matches; the client exposes the role from the token's `sub` claim
-  [BRIEF G12]. Master login has not been verified by any §8 source (§11);
-  on 1.3.1 it is a virtual-HEM criterion and an M4B item.
+  [BRIEF G12]. Master login has not been verified by any §8 source (§11,
+  risk 9); on 1.3.1 it passed as a virtual-HEM criterion (STEP-M4A-060),
+  and the check on the physical unit, which has no known master
+  passphrase, is carried by the user decision of 2026-12-08 to a later
+  session or unit; 1.0.0 is not blocked.
 - **Credential lifecycle.** The derived private key is kept in memory
   (as a non-extractable `CryptoKey` where the runtime allows), bound to the
   `eid` it was derived for; the passphrase is not retained after
@@ -512,7 +521,8 @@ Recorded behaviour that callers must know [C-SDK]:
   scope means one push notification per key.
 - The app shows a push for a scope it does not know (observed with
   `keymgmt:search`) as unknown, with nothing to reject: the wait times out
-  (quirk 20).
+  (quirk 20). Re-checked on 1.3.1 (2026-12-08): the push timed out, but
+  what the app showed was not observed, so this stays open.
 - If no phone is paired, the request still succeeds and the wait simply
   times out.
 - The broker learns the caller's IP address and forwards its geolocation
@@ -631,10 +641,10 @@ the step that retired its 1.2.2 handling; the other rows still apply on
 | 14 | `GET /api/system/status` omits fields rather than sending defaults (`inited` only when false, `ts`/`time` only when the clock is set, `https` only over plain HTTP). | [YAML] | **Still applies**, with new conditional fields (`keystore`, `defrag`, …) and `hostname` depending on the `Host` header [OAS] 1565-1568. | Still applies: parsed into explicit booleans; the new fields parsed (STEP-M4A-080). |
 | 15 | Audit-log files are pipe-delimited text: a `#` banner line with the firmware name, then CRLF-terminated records; served as `text/plain`. The file of the current boot is locked (406) until the next boot. | [C-SDK]; device (2026-10-27) | **Changed**: format v2, every line signed [OAS] 442-443, 8229-8336; the open file is 409 [OAS] 8329. | Still applies (the format changed): returned verbatim, never parsed [BRIEF M2.3]; 409 documented and a body cut short of its `Content-Length` refused (STEP-M4A-210). |
 | 16 | Firmware 1.2.2 acknowledges a certificate delivered by check-in but never installs it. | [C-SDK] | **Fixed**: `newcrt` replaces the stored certificate [OAS] 542-543. | History: documented — `newcrt` renews the certificate (STEP-M4A-080, STEP-M4A-220); TLS import through config write stays the explicit path. |
-| 17 | The device clock runs about 8% fast and is unset after a cold boot. | [C-SDK] | **Changed**: the clock is still unset after a restart, but with `trusted_ts` off a login sets it from `iat` [OAS] 741-747; the physical unit (2026-12-07 to 2026-12-08, STEP-M4B-010) ran slow by 38-68 ppm (§11 risk 4). | Still applies in part: clock recovery (§5.2); with `trusted_ts` off a login sets the clock (STEP-M4A-070). |
+| 17 | The device clock runs about 8% fast and is unset after a cold boot. | [C-SDK] | **Changed**: the clock is still unset after a restart, but with `trusted_ts` off a login sets it from `iat` [OAS] 741-747; the physical unit (2026-12-07 to 2026-12-08, STEP-M4B-010) ran slow by about 38-63 ppm, and with `trusted_ts` switched off one login set its clock (§11 risk 4). | Still applies in part: clock recovery (§5.2); with `trusted_ts` off a login sets the clock (STEP-M4A-070). |
 | 18 | Header names are matched case-sensitively: a lowercase `content-length` gets 411, `content-type` 413, `authorization` is ignored. Node's `fetch` cannot spell `content-length` any other way. | device (2026-10-07) | **Fixed**: header names are case-insensitive [OAS] 51, 426-428. | History: the `node:https` transport is kept by decision (D3, REQ-NET-013) and no longer depends on the spelling (STEP-M4A-260). |
 | 19 | Responses say `connection: keep-alive` but the socket is closed after each response. | device (2026-10-07) | **Fixed**: keep-alive honoured under conditions [OAS] 298-319, 425. | History: one connection per request stays (D3), legal on 1.3.1 (STEP-M4A-260). |
-| 20 | The Encedo app accepts only the scopes it knows: a push for `keymgmt:search` is shown as unknown and cannot be rejected, so the wait times out. | device (2026-10-12) | **Unknown**: app and cloud behaviour, not firmware; [C-SDK] lists it among the broker findings that still hold. | Still unknown: unchanged advice; re-checked at M4B with the real app. |
+| 20 | The Encedo app accepts only the scopes it knows: a push for `keymgmt:search` is shown as unknown and cannot be rejected, so the wait times out. | device (2026-10-12) | **Unknown**: app and cloud behaviour, not firmware; [C-SDK] lists it among the broker findings that still hold. Re-checked on the physical unit (2026-12-08, STEP-M4B-010): the push got no answer and timed out after 181 s, but what the app showed was not observed. | Still unknown, open: unchanged advice. |
 | 21 | `POST /api/keymgmt/derive` refuses a `SECP*` target type with 406 whatever the `mode` (none, `ECDH`, `ECDH,ExDSA`) and the source (X25519 or P-256), although [YAML] lists the type; `CURVE25519`, `ED25519`, AES and `SHA*` targets derive. | device (2026-10-27, STEP-M2B-075) | **Obsolete per [OAS]**: SECP targets derive by scalar reduction [OAS] 5158, 5164-5167. | History: `SECP*` targets derive, with the library's `mode: ECDH` default (STEP-M4A-120; REQ-KEY-009 live on the virtual HEM); the physical unit is checked at M4B. |
 
 ### 6.1 Firmware 1.3.1 behaviours
@@ -1182,16 +1192,21 @@ Decomposed 2026-11-29 and approved under that day's standing approval
    `api.encedo.com`; the host's clock cannot set it. The client's automatic
    recovery got through with one check-in each time. A consumer with
    recovery off would be locked out after a restart of such a device, and
-   `api.encedo.com` must stay reachable. Drift (2026-12-07 to 2026-12-08,
-   about 20.6 h without a restart, host clock NTP-synchronised): the
-   device clock ran slow by 38-68 ppm, about 4 s a day (3.3-5.9 s),
-   against the ~8 % fast of 1.2.2.
+   `api.encedo.com` must stay reachable. Drift (three points,
+   2026-12-07T16:14Z to 2026-12-08T14:46Z, about 22.5 h without a restart,
+   host clock NTP-synchronised): the device clock ran slow by about
+   38-63 ppm, about 4 s a day (3.3-5.4 s), against the ~8 % fast of 1.2.2.
+   **Shown for `trusted_ts` off (physical unit, 2026-12-08):** with the
+   policy switched off, one fresh login set the clock to its `iat`; the
+   policy was then switched back on.
 5. **Undocumented broker.** The mobile-approval broker API was
    reconstructed and can change server-side [C-SDK]. Containment: it is
    isolated behind the approval relay interface.
 6. **Device stalls under sustained load** and then needs a power cycle
    [C-SDK]. Containment: serialisation and optional pacing; B-part suites
-   stay small.
+   stay small. **Not seen on 1.3.1 (physical unit, 2026-12-08,
+   STEP-M4B-010):** 30 s of back-to-back calls from one client, then 30 s
+   from three at once, gave no error and no restart (§2).
 7. **Certificate renewal.** Firmware 1.2.2 does not install certificates
    delivered by check-in (quirk 16), and TLS import arrives only in M3.
    Until then an expired device certificate needs a relaxed-trust `fetch`
@@ -1221,7 +1236,11 @@ Decomposed 2026-11-29 and approved under that day's standing approval
    exists for the M1B device (user, 2026-10-06), so the check is carried to
    M3B. M3B was cancelled (2026-11-29): a module the run provisions itself
    has a known master passphrase, so the master login becomes a
-   virtual-HEM criterion, and the physical check an `(M4B)` item.
+   virtual-HEM criterion, and the physical check an `(M4B)` item. The
+   virtual-HEM criterion passed (STEP-M4A-060). No master passphrase exists
+   for the physical unit of STEP-M4B-010 either: the physical check is
+   carried by the user decision of 2026-12-08 to a later session or unit;
+   1.0.0 is not blocked.
 10. **Description search alignment.** Matching happens on base64 text
     (quirk 8), so a byte prefix whose length is not a multiple of three may
     not match as expected. This is an inference, not a recorded fact.

@@ -29,7 +29,9 @@ skipped for it or left without it (REQ-TEST-016).
   or carried forward by a recorded user decision (REQ-TEST-016, REQ-TEST-009).
   A carried row stays *open*; its **Effect** ends with `Carried by the user
   decision of <date> (<why>)`, followed by where it goes when the decision
-  says so, and the run that carried it lists it.
+  says so, and the run that carried it lists it. A row whose other parts
+  were settled on the unit is *settled* with its carried part and that
+  decision stated in **State** (D-02, D-32).
 - Findings only: no credentials, tokens, key ids or wire logs. The raw run
   logs stay in the git-ignored `tmp/playground/logs/`.
 
@@ -46,10 +48,10 @@ documentation and not yet exercised by a test, with the step that will.
 | ID | Operation | OAS | Reference says | Virtual HEM (f475f49) | Effect on the tests | State |
 |---|---|---|---|---|---|---|
 | D-01 | TLS on the HTTPS port; TLS import, the provisioning certificate, TLS recovery | 46, 452-463 | The device terminates TLS 1.3 itself (two suites) with the certificate of its keystore record `DNS:<hostname>`; a TLS import, the check-in `newcrt` and the TLS recovery replace that certificate. | Observed: Caddy 2.10 terminates TLS with its local CA (a new root with every fresh volume; leaf issuer `Caddy Local Authority - ECC Intermediate`, 12 h); the module is chosen by the TLS server name. The init creates `TLS PrivateKey` / `TLS Certificate` records that are not the served certificate. Expected (hem-playground README): a TLS import is refused and the provisioning-certificate write answers 406, so TLS import, provisioning certificate and recovery cannot be shown. | adapted: `tests/integration/reach.test.ts` — trust is `EHEM_TEST_CACERT` (the exported Caddy root) as the only anchor; the recorded certificate is Caddy's. The TLS import and recovery live tests skip on the simulator (D-25, D-27). | settled (physical unit 2026-12-05, STEP-M4B-010: the device terminates TLS 1.3 itself (`TLS_CHACHA20_POLY1305_SHA256`) with a ZeroSSL ECC DV certificate for its host name, valid to 2027-03-02, which Node's bundled roots trust; TLS import, provisioning certificate, newcrt and recovery are D-25, D-26, D-05 and D-27) |
-| D-02 | The device clock (RTC) and the uptime clock | 741-749, 9387-9390 | Before the first RTC set the device time is the uptime, the challenge `exp` is uptime + 60; with `trusted_ts` off every login `iat` sets the RTC; the clock drifts. | Observed: a fresh module and a module after an API reboot report `clockSet` false until a check-in. Expected (C SDK log of the same commit, https://github.com/KajtomatO/encedo-hem-c-api): the simulator keeps the host's clock and only hides it until the RTC flag is set; the challenge `exp` is host time + 60; a login `iat` sets the flag the first time only; no drift. | none — the uptime-clock and drift rules are unit-tested (REQ-AUTH-009); `tests/attended/broker-drift.test.ts` stays attended. Carried in part by the user decision of 2026-12-07 (the challenge `exp` with `trusted_ts` off, which this unit, with `trusted_ts` on, cannot show); the drift was measured, and whether every `trusted_ts`-off login `iat` sets the RTC is open (run of STEP-M4B-010). | open |
+| D-02 | The device clock (RTC) and the uptime clock | 741-749, 9387-9390 | Before the first RTC set the device time is the uptime, the challenge `exp` is uptime + 60; with `trusted_ts` off every login `iat` sets the RTC; the clock drifts. | Observed: a fresh module and a module after an API reboot report `clockSet` false until a check-in. Expected (C SDK log of the same commit, https://github.com/KajtomatO/encedo-hem-c-api): the simulator keeps the host's clock and only hides it until the RTC flag is set; the challenge `exp` is host time + 60; a login `iat` sets the flag the first time only; no drift. | none — the uptime-clock and drift rules are unit-tested (REQ-AUTH-009); `tests/attended/broker-drift.test.ts` stays attended; on the unit `tests/attended/open-items-m4.test.ts` (item-tts) measures the clock around a `trusted_ts`-off login. | settled (physical unit 2026-12-07 and 2026-12-08, STEP-M4B-010: the clock drifts — host − device about 1 s at 2026-12-07T16:14:21Z, 4.35-4.43 s at 2026-12-08T12:51:58Z and 4.65-4.79 s at 14:46:36Z, with no restart: slow by about 38-63 ppm (central about 46-48 ppm, about 4 s a day); with `trusted_ts` switched off, one fresh login set the RTC, already set, to its `iat` (host − device −0.37 to −0.16 s after it, OAS 741-743), as the reference. The challenge `exp` with `trusted_ts` off before the first RTC set (uptime + 60, OAS 9389) was not shown — the unit runs with `trusted_ts` on and its clock set — and is carried by the user decision of 2026-12-07) |
 | D-03 | `GET /api/auth/token` (login challenge) on a module that is not initialised | 643-646 | Check order: 403 when `trusted_ts` is on and the RTC is not set, then 409 not initialised, then 409 busy. | Observed: after a classic wipe, before the check-in, the challenge answers 409. Expected (C SDK log): the simulator checks "not initialised / busy" (409) before its `trusted_ts` 403. Whether the wiped module has `trusted_ts` on is not reported. | adapted: `tests/disposable/10-wipe-reinit.test.ts` — the login before the check-in accepts 403 or 409 and records which. Carried by the user decision of 2026-12-05 (no wipe, no provisioning; not among the checks chosen in STEP-M4B-010) to a unit that may be wiped. | open |
 | D-04 | Reboot, shutdown and power | 544-547, 3858-3865, 3908-3915 | An API reboot restarts the device (seconds unreachable); after a shutdown the device needs a power cycle and gives no reply. | Observed: an API reboot is an instant new boot (status answers again within 1 s with uptime 0 and the clock unset); after a shutdown the module's connection is dropped and the proxy answers **502**. A container restart is not a power cycle (the boot state lives in Redis); a shut-down module stays down until it is reset (`scripts/playground.sh reset`) or the stack is torn down. | adapted: `tests/disposable/90-shutdown.test.ts` — after the shutdown the simulator's 502 is accepted beside "no reply"; it runs last. `tests/disposable/30-reboot.test.ts` asserts nothing about the unreachable window. Power-cycle tests stay attended. | settled (physical unit 2026-12-05 and 2026-12-07, STEP-M4B-010: an API reboot acknowledged, unreachable on the way and answering again 14 s after the request (uptime 7 s, clock unset); unplugged and plugged back, uptime 8 s and the clock unset; unplugged, no route to the device (`ENETUNREACH`); a shutdown acknowledged, then no reply at all (no 502) and the host lost the CDC-ECM device; back after a power cycle (uptime 8 s, clock unset) — as the reference. Each time the client came back with one new login, after the reboot and the power cycle through one automatic check-in) |
-| D-05 | `POST /api/system/checkin` cloud actions and `newcrt` | 540-543, 1914-1933 | With `trusted_backend` the backend's reply may carry an action (lock, wipe, reboot, brick, upgrade) that the device runs, and a `newcrt` that replaces the TLS certificate. | Observed: the check-in through `api.encedo.com` answers `OK` (once with a `newuis`); in the run of STEP-M4A-080 every check-in (fresh module, initialised module, after a wipe) answered `OK` and left the clock set, with no `newcrt`. Expected (hem-playground README): actions are reported but never run; `newcrt` is reported as `ERROR`. | none — actions, the token-cache drop on `L` (REQ-SYS-034) and `newcrt` are unit-tested only (STEP-M4A-080). | open |
+| D-05 | `POST /api/system/checkin` cloud actions and `newcrt` | 540-543, 1914-1933 | With `trusted_backend` the backend's reply may carry an action (lock, wipe, reboot, brick, upgrade) that the device runs, and a `newcrt` that replaces the TLS certificate. | Observed: the check-in through `api.encedo.com` answers `OK` (once with a `newuis`); in the run of STEP-M4A-080 every check-in (fresh module, initialised module, after a wipe) answered `OK` and left the clock set, with no `newcrt`. Expected (hem-playground README): actions are reported but never run; `newcrt` is reported as `ERROR`. | none — actions, the token-cache drop on `L` (REQ-SYS-034) and `newcrt` are unit-tested only (STEP-M4A-080). On the unit the check-in answered `OK` with a `newuis`, no action and no `newcrt` (STEP-M4B-010). Carried by the user decision of 2026-12-08 (only `api.encedo.com` can trigger the actions and `newcrt`) to a later session or unit; 1.0.0 is not blocked. | open |
 | D-06 | `GET /api/system/version` release CIDs | 1644-1647 | `fwc` / `blc` are present when the footer carries a CID (release builds). | Observed (also in the run of STEP-M4A-080): the reply has no `fwc` / `blc`; it carries the bootloader group (`blv` `Encedo Secure Bootloader v2.0.2`, `blk`, `bls`) and `uis`, no `sd_csd` / `sd_cid` (no token sent, initialised). | none — the CIDs are optional and asserted only when present (`tests/integration/system.test.ts`, REQ-TEST-011). | settled (physical unit 2026-12-05, STEP-M4B-010: `fwc` and `blc` present, also on this DIAG/DEBUG build) |
 | D-07 | `GET /api/system/selftest` `repo_stats` | 10232-10243 | `fragmented` and `freeslots` are computed from the key store. | Observed (run of STEP-M4A-080): every field of the 1.3.1 required list plus `selftests` and `se_state`; `repo_stats` `{total 2, deleted 48, invalid 0, fragmented 0, freeslots 510}` — `fragmented` stays 0 with 48 deleted records against 2 live ones. | none — presence and types only (`tests/integration/system.test.ts`). | settled (physical unit 2026-12-05, STEP-M4B-010: `repo_stats` `{total 3, deleted 173, invalid 0, fragmented 95, freeslots 22488}` — `fragmented` is computed, as the reference) |
 | D-08 | `POST /api/auth/init` `storage_mode` | 9626-9633 | One of 80, 81, 83, 160, 161, 163; anything else is 400. | Expected (C SDK log): any number is accepted. | none — the library refuses a value outside the list before any request (REQ-AUTH-022), so no live test sends one. | simulator only |
@@ -61,7 +63,7 @@ documentation and not yet exercised by a test, with the step that will.
 | D-14 | `GET /api/system/config` HSTS and DoS-protection settings | 330, 423-424 | Factory defaults: HSTS off, DoS protection on with 2 s. | Observed: a module initialised by the harness reports `http_option_hsts` true and `http_option_dosprot_mode` 0. | none — the configuration read reports what the device sends (`tests/integration/config-logger.test.ts` logs it). | settled (physical unit 2026-12-05, STEP-M4B-010: HSTS off and `http_option_dosprot_mode` 2 on the unit as the user provisioned it — the reference's defaults) |
 | D-15 | Factory wipe and plain HTTP | 452-463, 2228-2235 | After a factory wipe the device has no HTTPS until it is initialised again; over plain HTTP `status` reports `https: false`. | Expected (hem-playground README): `https: false` is reported over HTTP while Caddy keeps serving HTTPS. The harness publishes no plain-HTTP port. | recorded: `tests/disposable/12-factory-wipe.test.ts` — the `https` member of the status after the factory wipe and after the re-initialisation is logged, never asserted; the harness reaches the module through the proxy's HTTPS only (no plain-HTTP port is published), so the plain-HTTP reply after a factory wipe is a physical-device check (REQ-SYS-035, M4B). Carried by the user decision of 2026-12-05 (no wipe, no provisioning; not among the checks chosen in STEP-M4B-010) to a unit that may be wiped. | open |
 | D-16 | `GET /api/system/version` `fwk` | 1628-1629, 10149-10151 | `fwk` is the firmware footer's X25519 application key, the same bytes as the check-in challenge's `aud`; not the Ed25519 publisher key that `blk` shows. | Observed (run of STEP-M4A-080, both legs): `fwk` equals `blk` and differs from the check-in `aud`. | recorded: `tests/integration/system.test.ts` — the comparison of `fwk`, `blk` and the decoded `aud` is logged, never asserted. | settled (physical unit 2026-12-05, STEP-M4B-010: `fwk` equals the check-in `aud` and differs from `blk`, as the reference) |
-| D-17 | `POST /api/system/config` user-key change with a proof that does not check out | 2249-2261, 2464-2466, 10612-10618 | 400 with the body `{"updated":false}` when nothing else in the request changed; the key is not changed. | Observed (run of STEP-M4A-090, both legs): 400 with **no body**; the key is unchanged (the passphrase the other client set still logs in). | adapted: `tests/disposable/25-passphrase-change.test.ts` — the 400 (`HemBadRequestError`) and the unchanged key are asserted; the body is recorded and either `{"updated":false}` or none is accepted. The body is unit-tested in the passphrase-change unit tests. | open |
+| D-17 | `POST /api/system/config` user-key change with a proof that does not check out | 2249-2261, 2464-2466, 10612-10618 | 400 with the body `{"updated":false}` when nothing else in the request changed; the key is not changed. | Observed (run of STEP-M4A-090, both legs): 400 with **no body**; the key is unchanged (the passphrase the other client set still logs in). | adapted: `tests/disposable/25-passphrase-change.test.ts` — the 400 (`HemBadRequestError`) and the unchanged key are asserted; the body is recorded and either `{"updated":false}` or none is accepted. The body is unit-tested in the passphrase-change unit tests. On the unit `tests/attended/open-items-m4.test.ts` (item-stale) asserts the 400 and records the body. | settled (physical unit 2026-12-08, STEP-M4B-010: a session logged in before another client changed the user passphrase tried a change; it was refused with 400 (`HemBadRequestError`) and the body `{"updated":false}`, and the temporary passphrase still logged in, so the key was not changed — as the reference) |
 | D-18 | `POST /api/keymgmt/search` reply envelope | 11338, 11347-11354 | `KeyListEnvelope` requires `invalid` in the search reply too (unreadable records met from the start of the storage, no page slot). | Observed (run of STEP-M4A-100): the search reply has `offset`, `deleted`, `total`, `listed` and `list` but no `invalid`; the list reply carries `invalid` 0. | recorded: `tests/integration/keys.test.ts` — the member names of a search reply are logged, `invalid` is never asserted there; the library reads `invalid` as optional (0 when absent, REQ-KEY-004) and the list reply's `invalid` is asserted. | settled (physical unit 2026-12-05, STEP-M4B-010: the search reply carries `invalid` (0), as the reference) |
 | D-19 | `POST /api/keymgmt/update` — the rewritten record's place in `list` | 4898-4899 | The new record is appended at the end of the storage and the old one wiped, so the updated key moves to the end of `list`. | Observed (run of STEP-M4A-110, both legs): of four records (the two TLS records, key A, key B) key A stayed third and B last after a label-only update — the key keeps its position; the C SDK log of the same commit (https://github.com/KajtomatO/encedo-hem-c-api) saw the same for description and removal updates. | recorded: `tests/integration/keys-m2.test.ts` — the positions before and after a label-only update are logged, never asserted; the library documents "do not rely on the list order" (REQ-KEY-006). | settled (physical unit 2026-12-05, STEP-M4B-010: after a label-only update the key moved to the end of `list` (from fourth to fifth of five records), as the reference) |
 | D-20 | `POST /api/crypto/hpke/seal` to a stored key pair of a type that is no HPKE KEM (ED25519) | 7390-7397, 7450-7467 | Check order: key lookup (404), then the key type (400 for secp256k1, Edwards, ML-DSA, symmetric), then the `HPKE` flag of a key pair (403), so such a key pair is 400. | Observed (run of STEP-M4A-190, both legs): an ED25519 key pair (default mode) → **403**; the simulator checks the flag of a key pair before the type on seal. `hpke/open` was not probed with it; the C SDK log of the same commit (https://github.com/KajtomatO/encedo-hem-c-api) saw 400 there, the reference order. | adapted: `tests/integration/hpke.test.ts` — the ED25519 seal accepts 400 or 403 and records which (REQ-OPS-023); the library maps both by the status table, no client check. | settled (physical unit 2026-12-05, STEP-M4B-010: 400, as the reference) |
@@ -107,7 +109,11 @@ Attended on 2026-12-05:
 `tests/attended/passphrase-storage.test.ts`,
 `tests/attended/browser-cors-m4.test.ts` and
 `tests/attended/short-gaps-m4.test.ts`, whose gap-http check ran again on
-2026-12-08. Before and after group 2 (2026-12-07, the passphrase, storage
+2026-12-08; on 2026-12-08, under the user's go for these runs:
+`tests/integration/scopes.test.ts` alone (STEP-M4B-050), 5 of 5 passed,
+and the four items of
+`tests/attended/open-items-m4.test.ts`, one per run (user decision
+2026-12-08). Before and after group 2 (2026-12-07, the passphrase, storage
 and reclaim checks of `tests/attended/passphrase-storage.test.ts`) the three
 protected records (`TLS PrivateKey`, `TLS Certificate`, the paired phone's
 record), the policy, the origin list, the storage modes and the
@@ -118,13 +124,19 @@ the step (2026-12-05) and the one before group 2: the configuration (policy,
 origin list, every other member), the key list (the same three records) and the storage
 modes were the same; only `nonce`, `spk` (per boot), `updatedAt`
 (2026-12-07T14:26:35Z, during the passphrase check), the uptime, the
-temperature and the clock moved, and no `EHEMTEST` key was left. Rows
-settled: D-01, D-04, D-06, D-07, D-10, D-13, D-14, D-16, D-18 to D-21, D-23,
-D-24, D-30 and the new rows D-32 and D-33. Rows carried: D-03, D-11, D-15,
-D-22, D-25 to D-28 and D-31 (below), D-02 in part. Still open, not
-carried: D-02 (in part), D-05 and D-17, with no decision yet, and D-34,
-kept open by the user decision of 2026-12-07. Seen per row (settled or
-open) and for checks with no row:
+temperature and the clock moved, and no `EHEMTEST` key was left. A
+read-only snapshot after the 2026-12-08 afternoon runs, against that final
+one: the configuration (`trustedTime` true, policy, origin list, every
+other member), the key list (3 keys) and the storage modes were the same;
+only `updatedAt` (the two `trusted_ts` writes), `nonce`, the temperature,
+the clock and the uptime moved. Rows settled: D-01, D-02, D-04, D-06, D-07,
+D-10, D-13, D-14, D-16 to D-21, D-23, D-24, D-30 and the new rows D-32 and
+D-33. Rows carried: D-03, D-11, D-15, D-22, D-25 to D-28 and D-31 (below),
+and D-05 (user decision 2026-12-08); settled with a part carried by the
+user decision of 2026-12-07: D-02 and D-32. Still open, not carried: D-34, kept
+open by the user decision of 2026-12-07, and, with no row, what the app
+shows for a `keymgmt:search` push (not observed). Seen per row (settled or open)
+and for checks with no row:
 
 - Phone (D-33), 2026-12-05, the Encedo app on the already paired Android
   phone (no new pairing): `tests/attended/mobile-approval.test.ts` 5/5
@@ -145,22 +157,54 @@ open) and for checks with no row:
   4.43 s at 2026-12-08T12:51:58Z, about 74 257 s later, with no restart
   between them (uptime 6122 → 80 378 s) and the host clock
   NTP-synchronised: the device clock runs slow by about 38 to 68 ppm (about
-  3.3 to 5.9 s a day; central estimate about 46 ppm, 4 s a day). The
-  `trusted_ts`-off challenge `exp` (uptime + 60, OAS 9389) cannot be shown on
-  this unit, which has `trusted_ts` on, and is carried by the user decision
-  of 2026-12-07. Open, with no decision: that with `trusted_ts` off every
-  login `iat` sets the clock, not only the first (OAS 741-743) — so the row
-  stays open.
-- Check-in (D-05 stays open): `OK` with a `newuis`, no `newcrt` and no
-  action; the actions and `newcrt` were not shown, and no decision carries
-  them.
-- Passphrase (D-17 stays open), 2026-12-07: the user passphrase changed to a
+  3.3 to 5.9 s a day; central estimate about 46 ppm, 4 s a day). A third
+  point, 2026-12-08T14:46:36Z, from the moment the whole-second `time`
+  ticked over: host − device between 4.65 s and 4.79 s, so +0.22 to +0.43 s
+  over the about 6 878 s since the second point, 32 to 63 ppm by the tick
+  method alone; with the long baseline, about 38 to 63 ppm (central estimate
+  about 46 to 48 ppm, 4 s a day).
+  `tests/attended/open-items-m4.test.ts` (item-tts), 2026-12-08: `trusted_ts`
+  written false → `updated` true, no `reboot_required`, read back false;
+  the status then had `trustedTime` false and `clockSet` true; one fresh
+  login (852 ms) set the RTC to its `iat` — host − device −0.37 to −0.16 s
+  after it (OAS 741-743); `trusted_ts` written back true (`updated` true),
+  the status `clockSet` and `trustedTime` true, and a new login worked; the
+  run so reset the device clock to the host's. The `trusted_ts`-off
+  challenge `exp` before the first RTC set (uptime + 60, OAS 9389) cannot be
+  shown on this unit, which runs with `trusted_ts` on and its clock set, and
+  is carried by the user decision of 2026-12-07; the row is settled with
+  that carry.
+- Check-in (D-05): `OK` with a `newuis`, no `newcrt` and no action; the
+  actions and `newcrt` were not shown — only `api.encedo.com` can trigger
+  them — and are carried by the user decision of 2026-12-08 to a later
+  session or unit; 1.0.0 is not blocked.
+- Passphrase (D-17), 2026-12-07: the user passphrase changed to a
   temporary one in 433 ms (OAS 2247-2255); the client dropped its cached
   `system:config` token and continued with the new credential; the new
   passphrase logged in and the old one was refused with 401; changed back in
   1167 ms, the original logged in and the key list was unchanged (3 keys).
-  A change with a proof that does not check out (D-17) was not run, and
-  no decision carries it.
+  2026-12-08, `tests/attended/open-items-m4.test.ts` (item-stale): another
+  client changed the passphrase to a temporary one; a session that had
+  logged in before that tried a change and was refused with 400
+  (`HemBadRequestError`), body `{"updated":false}` (OAS 2252-2255,
+  2464-2466); the temporary passphrase still logged in; changed back, the
+  original logged in.
+- Scopes (D-32), 2026-12-08, `tests/integration/scopes.test.ts` alone
+  (STEP-M4B-050): 5 of 5 passed on `v1.3.1-DIAG-DEBUG` — `storage:disk2`
+  issued a token (never used), a nine-value array was refused with 400.
+- Key-search approval push (no row), 2026-12-08,
+  `tests/attended/open-items-m4.test.ts` (item-search): one `keymgmt:search`
+  push at 14:46:55Z got no answer and ended with `HemApprovalTimeoutError`
+  after 181 s. The user did not see the push, so what the app shows for
+  `keymgmt:search` was not observed; it stays open, with no decision.
+- Load (no row; three HTTPS workers, OAS 46), 2026-12-08,
+  `tests/attended/open-items-m4.test.ts` (item-load): one client, back-to-back `system.status()` and
+  `keys.list()`, 392 calls in 30.0 s, no error, no new login, latency min
+  67 / median 72 / p95 126 / max 134 ms; three clients at once, 404 calls
+  in 30.1 s, no error, latency 146 / 213 / 309 / 367 ms; no restart (uptime
+  87461 → 87525 s), `fls_state` 0. About 13 calls a second either way with
+  the latency about tripled — consistent with the requests being served one
+  after another; no stall.
 - Storage lock and unlock (no row; OAS 7802-7987), 2026-12-07, the status
   `storage` entry and the USB host's view per step: at the start disk 0
   `rw` (host 29 GiB, writable) and disk 1 `-` (host no medium); lock disk 0

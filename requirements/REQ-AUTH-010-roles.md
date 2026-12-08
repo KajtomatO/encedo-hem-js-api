@@ -3,7 +3,7 @@ id: REQ-AUTH-010
 title: User and master roles
 status: verified
 priority: must
-revision: 7
+revision: 8
 source: start_point G12; user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; virtual HEM policy); OAS 224-230, 252-257, 707-711, 2048-2049, 2232-2233 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-001"]
 supersedes: null
@@ -31,6 +31,10 @@ citations to the 1.3.1 contract; the master-role box, carried from M1B to
 M3B because the test device has no known master passphrase, is rewritten
 for the virtual HEM: a module the run creates is provisioned with a master
 passphrase the run knows (user decision 2026-11-29, decisions 3 and 5).
+A master-role login on the physical 1.3.1 unit (ARCHITECTURE.md §11, risk
+9) was not run — there is no master passphrase for it — and is carried to
+a later session or unit by the user decision of 2026-12-08; 1.0.0 is not
+blocked.
 
 **Acceptance criteria:**
 - [x] A token with `sub` `U` reports the user role, `M` the master role, and

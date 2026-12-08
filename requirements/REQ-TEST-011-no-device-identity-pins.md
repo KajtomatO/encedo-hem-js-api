@@ -3,7 +3,7 @@ id: REQ-TEST-011
 title: Live tests assume no device identity beyond what the target reports
 status: verified
 priority: must
-revision: 4
+revision: 5
 source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — the same live suite runs on the local virtual HEM, in CI and on the physical 1.3.1 unit); ref/api/hem-api-1.3.1.yaml (OAS 1565-1568 `hostname` in status depends on the `Host` header, 1644-1647 bootloader fields and release CIDs depend on the build, 40-43 factory addresses and host names by build); https://github.com/KajtomatO/encedo-hem-c-api (the same rule and `EHEM_TEST_HOSTNAME` for its 2.0.0)
 depends_on: ["REQ-TEST-003", "REQ-TEST-006", "REQ-TEST-010"]
 supersedes: null
@@ -78,4 +78,5 @@ alone. The C client of the same API adopted the same rule for its port to
       fix step, STEP-M4B-050, makes that test accept `storage:disk2` when the
       firmware string carries `-DEBUG` (naming row D-32), and the refusal by
       a release build, not observable on this unit, is carried to a release
-      image.
+      image. After that fix the test passed on the unit, 5 of 5
+      (STEP-M4B-050, run 2026-12-08).
