@@ -2,7 +2,7 @@
 id: STEP-M4B-040
 title: "package.json exported as a subpath, so a consumer can read the SDK version; HEM_API_VERSION documented as the contract version"
 milestone: M4B
-implements: ["REQ-BUILD-001", "REQ-API-010"]
+implements: ["REQ-API-021", "REQ-API-010"]
 traces:
   architecture: ["ARCHITECTURE.md#4-public-api--conventions", "ARCHITECTURE.md#9-directory-layout"]
 depends_on: ["STEP-M4A-290"]
@@ -44,12 +44,14 @@ cancelled: null
   package version is read from `@kajtomato/encedo-hem-sdk/package.json`.
   This sits inside REQ-API-010's existing README criterion; no REQ edit for
   it.
-- REQs (§6.1 change, so **first** a §6.2 impact analysis, then **stop**
-  for the user's approval before any REQ edit or code): REQ-BUILD-001 gains
-  a criterion — "the `exports` map also maps `./package.json`, and a plain
-  ESM file in Node 24 imports it with `with { type: 'json' }` from the
-  installed archive" — and goes to `needs-reverify` with a revision bump.
-  STEP-M1A-010 (done) is not reopened; this step carries the rework.
+- REQs: the impact analysis was presented on 2026-12-08 and the user chose
+  to record the obligation as a new requirement (not a REQ-BUILD-001
+  criterion), with the subpath export as the mechanism; REQ-API-021 "The
+  installed package's own version is readable by a consumer" was approved
+  as drafted, priority should (user decision 2026-12-08). REQ-BUILD-001 is
+  unchanged and stays verified; the pack-and-install evidence is a separate
+  test tagged `verifies: REQ-API-021`, sharing one packed and installed
+  archive through a `beforeAll`. STEP-M1A-010 (done) is not reopened.
 - Public surface: unchanged. The frozen snapshot
   `tests/surface/public-api-1.0.0.txt` lists the exported declarations of
   `dist/index.d.ts`; a new subpath in the `exports` map adds no entry and
@@ -57,8 +59,8 @@ cancelled: null
   is additive under the 1.x promise. Release: the surface rule does not by
   itself require a further candidate, but this changes how the published
   package resolves, which only a staged candidate exercises from the
-  registry; proposal: ship it, with STEP-M4B-030, in a `1.0.0-rc.2`, decided
-  by the user at STEP-M4B-020 (REQ-BUILD-006, user rules 2026-10-28).
+  registry; it ships, with STEP-M4B-030 and STEP-M4B-050, in `1.0.0-rc.2`, staged
+  before 1.0.0 (user decision 2026-12-08; STEP-M4B-020).
 - CHANGELOG target: `CHANGELOG.md` has no `Unreleased` heading; the 1.0.0
   entry (`## 1.0.0 — release candidate 1.0.0-rc.1 (2026-11-30)`) is the
   unreleased one, so it is the `Unreleased` list STEP-M4B-010's DoD names.
@@ -78,8 +80,8 @@ cancelled: null
   Size S.
 
 **Definition of done**
-- [ ] Impact analysis presented and approved by the user (subpath or version constant); the approved criterion added to REQ-BUILD-001 with its revision bumped.
+- [x] Impact analysis presented and approved by the user (subpath or version constant); the approved criterion added to REQ-BUILD-001 with its revision bumped. — presented 2026-12-08; the user chose a new requirement instead of a REQ-BUILD-001 criterion: REQ-API-021 approved as drafted (user decision 2026-12-08), with the subpath export.
 - [ ] `exports` maps `./package.json`; the packed archive installs into an empty Node 24 project and the JSON import returns the packed version; unit tests tagged `verifies:` pass.
 - [ ] TSDoc of `HEM_API_VERSION` and the README compatibility section say it is the contract version, not the package version, and how to read the package version.
 - [ ] `npm run check` green with the surface unchanged; the CHANGELOG bullet in `### Fixes from the physical run (milestone M4B)` of the 1.0.0 entry, as named in the notes.
-- [ ] The new criterion ticked with its evidence; trace matrix regenerated.
+- [ ] REQ-API-021's criteria ticked with their evidence; trace matrix regenerated.

@@ -5,7 +5,7 @@ milestone: M4B
 implements: ["REQ-API-015", "REQ-API-016", "REQ-BUILD-006", "REQ-BUILD-008", "REQ-TEST-015"]
 traces:
   architecture: ["ARCHITECTURE.md#8-testing-policy", "ARCHITECTURE.md#10-milestones", "ARCHITECTURE.md#4-public-api--conventions"]
-depends_on: ["STEP-M4B-010"]
+depends_on: ["STEP-M4B-010", "STEP-M4B-030", "STEP-M4B-040", "STEP-M4B-050"]
 evidence:
   commits: []
   tests: []
@@ -23,6 +23,14 @@ cancelled: null
   commit it resolves to; the scripts check out the commit); a change is a
   commit of its own with the reason and a local run of both legs on the
   new pin; `live.yml` reads the same file (REQ-BUILD-008).
+- Candidate (user decision 2026-12-08): `1.0.0-rc.2` is staged before
+  1.0.0, carrying the fixes of STEP-M4B-030, STEP-M4B-040 and
+  STEP-M4B-050: version `1.0.0-rc.2`, the tag message drafted into
+  `tmp/tag-v1.0.0-rc.2.txt` and given to the user as `git tag -a
+  v1.0.0-rc.2 -F <file>` on `development`; the user pushes it and approves
+  the staged package; Claude verifies it under `rc` from the registry (an
+  install that imports the package and `<package>/package.json`) and the
+  tag's `live.yml` run, before the 1.0.0 work below.
 - Gate: STEP-M4B-010 complete; the B gate recorded in ARCHITECTURE.md §10
   M4B; no open row in `docs/FW-1.3.1-DIFFERENCES.md` (REQ-TEST-016).
 - Surface (REQ-API-015): the final build's surface equals the frozen
@@ -39,6 +47,7 @@ cancelled: null
   `live.yml` run. Never push, never touch a tag. Size M.
 
 **Definition of done**
+- [ ] `1.0.0-rc.2` staged under `rc` from its tag on `development`, verified from the registry and by its `live.yml` run (user decision 2026-12-08).
 - [ ] Pin reviewed and set to a commit or tag; both-leg local run on it; `live.yml` and the local script read it.
 - [ ] B gate recorded in §10; no open difference-log row.
 - [ ] Surface frozen and equal to the final build; migration notes re-checked; `npm run check` green.

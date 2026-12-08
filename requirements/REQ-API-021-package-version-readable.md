@@ -1,10 +1,10 @@
 ---
 id: REQ-API-021
 title: The installed package's own version is readable by a consumer
-status: draft
+status: approved
 priority: should
-revision: 1
-source: user decision 2026-12-08 (STEP-M4B-040, the obligation recorded as a new requirement); reported by the first consumer during STEP-M4B-010
+revision: 2
+source: user decision 2026-12-08 (STEP-M4B-040, the obligation recorded as a new requirement; approved as drafted, priority should, user decision 2026-12-08); reported by the first consumer during STEP-M4B-010
 depends_on: ["REQ-BUILD-001", "REQ-API-010"]
 supersedes: null
 superseded_by: null
