@@ -29,7 +29,7 @@ cancelled: null
   beside `"."` (types and default unchanged); the `//` comment names the
   new subpath. `package.json` is always in the packed archive, so `files`
   is unchanged and REQ-BUILD-001's archive criterion still holds.
-- Alternative, not chosen (offered to the user in the impact analysis): an
+- Alternative, to be offered to the user in the impact analysis: an
   exported `SDK_VERSION` constant. It would add a surface entry (allowed:
   additions pass the surface test) but has to be kept equal to
   `package.json` `version` by a test at every release; the subpath is the

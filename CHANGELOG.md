@@ -555,6 +555,15 @@ surface is frozen again and only grows within 1.x.
   1.3.1 states M4 and each 0.2.1 operation keeps its milestone, and that
   ARCHITECTURE.md §6 lists every bound operation's scope.
 
+### Fixes from the physical run (milestone M4B)
+
+- **Tests — `storage:disk2` on a DEBUG build** (no library change): the
+  integration case for the raw logins the client refuses now expects a
+  token for `storage:disk2` when the device's firmware string carries
+  `-DEBUG`, as the contract says for an R&D build (OAS 35, 287), and the
+  400 on every other build. The physical unit runs such a build; it was
+  the one failure of its integration run (difference-log row D-32).
+
 ### Milestone M3, the full specification
 
 Every operation of the 1.2.2 reference was bound, implemented and

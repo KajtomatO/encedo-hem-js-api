@@ -94,22 +94,36 @@ describeDevice('scopes and scope sets', () => {
   });
 
   // verifies: REQ-AUTH-028
-  it('the device refuses the raw logins the client grammar refuses: storage:disk2 and a nine-value array, each with 400', async () => {
+  // D-32 (docs/FW-1.3.1-DIFFERENCES.md): `storage:disk2` names the internal
+  // volume, which only a DEBUG build has (OAS 287, 7821, 9206-9207); DEBUG is
+  // an R&D build, not a release image (OAS 35). A DEBUG build issues the
+  // token, any other build refuses it with 400. The token is never used.
+  it('the device refuses the raw logins the client grammar refuses: storage:disk2 (issued on a DEBUG build, D-32) and a nine-value array, with 400', async () => {
     const nine = ['keymgmt:list', 'keymgmt:search', 'keymgmt:gen', 'keymgmt:del', 'keymgmt:upd', 'keymgmt:imp', 'keymgmt:derive', 'keymgmt:get', 'logger:get'];
+    const { fwv } = await rawClient.system.version();
+    const debugBuild = fwv.includes('-DEBUG');
     const outcomes: Record<string, string> = {};
     for (const [name, scope] of [
       ['storage:disk2', 'storage:disk2'],
       ['nine values', nine],
     ] as const) {
-      const error = await rawLogin(scope, 300).then(
-        () => undefined,
-        (e: unknown) => e,
+      const result = await rawLogin(scope, 300).then(
+        (token) => ({ token }),
+        (error: unknown) => ({ error }),
       );
-      outcomes[name] = error instanceof Error ? `${error.name} ${(error as HemBadRequestError).status}` : 'issued a token';
+      if ('token' in result) {
+        outcomes[name] = 'issued a token';
+        expect(debugBuild && name === 'storage:disk2', `${name} issued a token on ${fwv}`).toBe(true);
+        expect(claimsOf(result.token)['scope']).toBe('storage:disk2');
+        continue;
+      }
+      const error = result.error;
+      outcomes[name] = error instanceof Error ? `${error.name} ${(error as HemBadRequestError).status}` : String(error);
+      expect(debugBuild && name === 'storage:disk2', `${name} refused on a DEBUG build`).toBe(false);
       expect(error, name).toBeInstanceOf(HemBadRequestError);
       expect((error as HemBadRequestError).status, name).toBe(400);
     }
-    log('raw logins outside the grammar', outcomes);
+    log('raw logins outside the grammar', { fwv, branch: debugBuild ? 'DEBUG build (D-32)' : 'release or simulator build', ...outcomes });
     // The client refuses both before any request.
     expect(() => deviceClient().auth.login('storage:disk2')).toThrow(HemValidationError);
     expect(() => deviceClient().auth.login(nine)).toThrow(HemValidationError);

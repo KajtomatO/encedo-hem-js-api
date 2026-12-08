@@ -8,8 +8,15 @@ traces:
 depends_on: ["STEP-M4A-290"]
 evidence:
   commits: []
-  tests: []
-  notes: null
+  tests: ["verifies: REQ-AUTH-028 (tests/integration/scopes.test.ts, local virtual HEM 2026-12-08, run 20261208T132812Z, both policy legs: 400 branch, fwv Encedo nGINE FW v1.3.1-sim; integration 170/170 and disposable 42 passed, 2 skipped, per leg)"]
+  notes: >-
+    The case reads `system.version()` once and branches on `fwv` carrying
+    `-DEBUG`; on the local virtual HEM it took the release-or-simulator
+    branch and both raw logins were refused with 400 on both legs.
+    `npm run check` green before the change (183 files, 7291 tests).
+    D-32's effect column now reads `adapted:`; the CHANGELOG bullet is in
+    `### Fixes from the physical run (milestone M4B)` of the 1.0.0 entry.
+    Open: the DEBUG branch on the physical unit, in a run the user starts.
 reopened: []
 cancelled: null
 ---
@@ -74,7 +81,7 @@ cancelled: null
   go — never automatically. Public surface unchanged. Size S.
 
 **Definition of done**
-- [ ] `tests/integration/scopes.test.ts` expects a token with scope `storage:disk2` when `fwv` carries `-DEBUG` and 400 on any other build; the nine-value 400 and the client refusals hold on every build; the case names D-32 and [OAS] 35, 287, 7821, 9206-9207.
+- [x] `tests/integration/scopes.test.ts` expects a token with scope `storage:disk2` when `fwv` carries `-DEBUG` and 400 on any other build; the nine-value 400 and the client refusals hold on every build; the case names D-32 and [OAS] 35, 287, 7821, 9206-9207.
 - [ ] The case passes on a fresh local virtual HEM, both policy legs (400 branch), run quoted in the evidence; the DEBUG branch passes on the physical unit in a run the user started, run quoted in the evidence.
-- [ ] D-32's effect column reads `adapted:` with this test; the release-build refusal stays carried to a release image (user decision 2026-12-07).
+- [x] D-32's effect column reads `adapted:` with this test; the release-build refusal stays carried to a release image (user decision 2026-12-07).
 - [ ] `npm run check` green with the surface unchanged; the CHANGELOG bullet in `### Fixes from the physical run (milestone M4B)` of the 1.0.0 entry, as named in the notes; trace matrix regenerated.
