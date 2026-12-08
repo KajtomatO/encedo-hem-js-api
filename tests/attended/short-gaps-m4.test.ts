@@ -199,6 +199,8 @@ describeAttended('short checks on the provisioned unit', () => {
     say(`(H) after E1: uptime ${sE1.uptime} s, fls ${String(sE1.flsState)}`);
     expect(sE1.uptime, 'no restart after E1').toBeGreaterThan(sE.uptime);
     note('E2 header block ~12 KB', await raw(trust, [st(`Connection: close\r\nX-D13-Pad: ${'a'.repeat(11_800)}\r\n\r\n`)], 3_000).catch((error: unknown) => ({ error: describeError(error) })));
+    // Uptime counts whole seconds: without the pause a read in the same second as sE1 shows no increase.
+    await sleep(1_000);
     const back = await waitForUp(probe, 5 * MINUTES);
     say(`(H) after: uptime ${back.uptime} s (after E1 ${sE1.uptime} s), fls ${String(back.flsState)}, initialised ${back.initialised}`);
     expect(back.initialised).toBe(true);
