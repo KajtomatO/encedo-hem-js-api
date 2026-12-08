@@ -3,7 +3,9 @@
 // is not authenticated, the HKDF-SHA512 derivation of the agreed-key mode and that
 // its 1.2.2 material does not decrypt or unwrap (OAS 497-501, 6000-6012,
 // 6151-6156, 6305-6316) — and the migration notes cover the removed ECB names, the
-// renamed HKDF context and the GCM IV.
+// renamed HKDF context and the GCM IV. The TSDoc of hmac and hmacVerify states that
+// their 406 / 404 message names the contract's readings (OAS 5348-5351, 5405-5410,
+// 5542-5546).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -69,6 +71,22 @@ describe('cipher and wrap documentation', () => {
   it('unwrap states the 24..2064-byte input and the 406 / 404 meanings', () => {
     const doc = docOf('unwrap');
     for (const text of ['24 to 2064 bytes and a multiple of 8', '`HemOperationFailedError` (406', '`HemNotFoundError` (404']) expect(doc, text).toContain(text);
+  });
+
+  // verifies: REQ-OPS-001, REQ-OPS-015
+  it('hmac states that every failure is 406 and that its message names the stored-key or the agreed-key readings', () => {
+    const doc = docOf('hmac');
+    for (const text of ['every failure of the operation as 406', "The 406's message names these readings: the stored-key ones without `peer`, the agreed-key ones with it."]) {
+      expect(doc, text).toContain(text);
+    }
+  });
+
+  // verifies: REQ-OPS-005
+  it('hmacVerify states the stored-key 404 readings and that its message names them', () => {
+    const doc = docOf('hmacVerify');
+    for (const text of ['a symmetric key that is not an HMAC key (AES, `SHA1`)', "In the stored-key mode the 404's message names these readings."]) {
+      expect(doc, text).toContain(text);
+    }
   });
 
   // verifies: REQ-API-019, REQ-OPS-015

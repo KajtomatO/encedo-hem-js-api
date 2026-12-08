@@ -1,9 +1,9 @@
 ---
 id: REQ-OPS-019
 title: HOTP and TOTP code computed on the device
-status: verified
+status: needs-reverify
 priority: must
-revision: 3
+revision: 4
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 441, 5572-5733, 5578-5583, 5682-5713, 11808-11886); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-009", "REQ-NET-003"]
 supersedes: null
@@ -39,6 +39,10 @@ remedies (check-in, or pass `time`). Statuses: 400 for field errors and a
 key that is not `SHA1`, 404 for an unknown key, 406 for an HMAC failure,
 409 for a device state or the unset clock [OAS] 5682-5713. A code is a
 credential (REQ-API-009). Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
+Revision 4 (M4B, STEP-M4B-030): a new criterion — the message of the route's
+400 names the key-type reading, since every field cause is refused before
+sending; class, status and body are unchanged. Re-approved: user decision
+2026-12-08 (impact analysis of STEP-M4B-030, approved with OTP).
 
 **Acceptance criteria:**
 - [x] The body is `{kid, mode}` plus `digits`, `period` and `time` (TOTP) or
@@ -71,3 +75,7 @@ credential (REQ-API-009). Introduced in M4. Approved: user decision 2026-11-29 (
       step bracketed by the status reads and to the host's step, and the
       same code as the call with `time` = step × 30; verified without `time`
       through REQ-OPS-020.
+- [ ] A 400 of the OTP route keeps `HemBadRequestError` with its status,
+      operation and body, and its message names a stored key that is not a
+      `SHA1` key; a 400 of the login keeps its own message; the message
+      carries no code [OAS] 5682-5690.

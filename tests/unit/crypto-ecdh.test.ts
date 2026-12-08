@@ -376,6 +376,42 @@ const FIXTURE = {
   wrapped: hex('54789e2752737de7c121d24d355e6ec1bb51c1121f4431725a48e8b9dff029112ce0b3c02783c82c'),
 };
 
+describe('error messages of the agreed-key HMAC', () => {
+  // verifies: REQ-OPS-015, REQ-API-002
+  it.each([
+    ['extKid', { extKid: PEER_KID }],
+    ['pubkey', { pubkey: PUBKEY }],
+  ] as const)('a 406 of crypto.hmac with a %s peer keeps the class, status, operation and body, and names the agreed-key readings, not the stored-key ones', async (_form, peer) => {
+    const fake = loginDevice().on('POST', '/api/crypto/hmac/hash', { status: 406, body: { note: 'from the device' } });
+    const error = await loggedInClient(fake).crypto.hmac({ kid: KID, msg: bytes(1), alg: 'SHA2-256', peer }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemOperationFailedError);
+    const e = error as HemOperationFailedError;
+    expect(e.status).toBe(406);
+    expect(e.operation).toBe('crypto.hmac');
+    expect(e.body).toEqual({ note: 'from the device' });
+    expect(e.message).toMatch(/^crypto\.hmac: HTTP 406 \(operation failed\): with a peer/);
+    for (const text of [
+      'an unknown kid or a key repository that is not ready',
+      'a kid that is not an ECDH private key',
+      'an ext_kid not found, without ECDH or on another curve',
+      'a peer key of the wrong length or not a valid point',
+      'an ECDH or HMAC failure',
+    ]) {
+      expect(e.message, text).toContain(text);
+    }
+    expect(e.message).not.toContain('not an HMAC key');
+    expect(e.message).not.toContain('without a peer');
+  });
+
+  // verifies: REQ-OPS-015, REQ-OPS-005
+  it('a 404 of crypto.hmacVerify with a peer keeps the plain message: in this mode every key failure is false (OAS 5491-5494)', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/hmac/verify', { status: 404 });
+    const error = await loggedInClient(fake).crypto.hmacVerify({ kid: KID, msg: bytes(1), mac: bytes(32), alg: 'SHA2-256', peer: { extKid: PEER_KID } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemNotFoundError);
+    expect((error as HemNotFoundError).message).toBe('crypto.hmacVerify: HTTP 404 (not found)');
+  });
+});
+
 describe('the agreed-key derivation, reproduced locally with Web Crypto', () => {
   // verifies: REQ-OPS-015
   it('labels: encedo-encrypt:v1:<alg in lower case>: and encedo-wrap:v1:aes<bits>:', () => {

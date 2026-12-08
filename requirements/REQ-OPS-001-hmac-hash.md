@@ -1,10 +1,10 @@
 ---
 id: REQ-OPS-001
 title: HMAC with a stored key
-status: verified
+status: needs-reverify
 priority: must
-revision: 5
-source: start_point §3; ref/api/hem-api-1.3.1.yaml (OAS 289-296, 5295-5435, 5306-5317, 5348-5351, 11724-11759); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
+revision: 6
+source: start_point §3; ref/api/hem-api-1.3.1.yaml (OAS 289-296, 5295-5435, 5306-5317, 5348-5351, 5405-5410, 11724-11759); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-NET-003"]
 supersedes: null
 superseded_by: null
@@ -32,6 +32,10 @@ checked criteria hold unchanged on 1.3.1 (`msg` 1..2048 bytes
 [OAS] 11737-11743, the 406 rule [OAS] 5348-5351). The (M1B) record is from
 firmware 1.2.2; the same live test re-runs on the local virtual HEM in
 STEP-M4A-140 and on the physical 1.3.1 device in STEP-M4B-010.
+Revision 6 (M4B, STEP-M4B-030): a new criterion — without a peer, the
+message of the route's 406 names the stored-key readings [OAS] 5405-5410;
+class, status and body are unchanged. Re-approved: user decision 2026-12-08
+(impact analysis of STEP-M4B-030, approved with OTP).
 
 **Acceptance criteria:**
 - [x] The body is `{kid, msg}` with the message in base64 and no `alg`; the
@@ -44,3 +48,9 @@ STEP-M4A-140 and on the physical 1.3.1 device in STEP-M4B-010.
       bytes long and is the same for the same message twice — firmware
       1.2.2 record, kept as history. 2026-10-09: 32 bytes, identical for the
       same message, different for another (tests/integration/crypto.test.ts).
+- [ ] Without a peer, a 406 of the `crypto.hmac` route keeps
+      `HemOperationFailedError` with its status, operation and body, and its
+      message names an unknown key, a key repository that is not ready, a
+      stored key that is not an HMAC key (`SHA1`, AES, asymmetric) and an HMAC
+      failure; a 406 of the login the call ran keeps its own message [OAS]
+      5348-5351, 5405-5410.

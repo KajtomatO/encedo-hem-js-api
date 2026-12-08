@@ -97,6 +97,8 @@ describeDevice('signatures and MACs on the device', () => {
     const unknown = randomKid();
     const error = await client.crypto.hmacVerify({ kid: unknown, msg: MSG, mac }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HemNotFoundError);
+    // The stored-key 404 names its readings (STEP-M4B-030, OAS 5542-5546).
+    expect((error as HemNotFoundError).message).toContain('an unknown key');
     // The reference answers verified: false (OAS 5491-5494), the virtual HEM 404 (docs/FW-1.3.1-DIFFERENCES.md D-10): either is accepted until M4B.
     const asymmetric = await client.crypto.hmacVerify({ kid: edKid, msg: MSG, mac }).then(
       (verified) => ({ outcome: 'verdict', verified }),
@@ -104,6 +106,19 @@ describeDevice('signatures and MACs on the device', () => {
     );
     log('hmacVerify with an asymmetric key in stored-key mode', asymmetric);
     expect([JSON.stringify({ outcome: 'verdict', verified: false }), JSON.stringify({ outcome: 'HemNotFoundError', status: 404 })]).toContain(JSON.stringify(asymmetric));
+  }, 60_000);
+
+  // verifies: REQ-OPS-005, REQ-API-002
+  it('a stored-key verify with an AES key is 404, HemNotFoundError, and the message names the key-type reading', async () => {
+    const aesKid = await keys.create({ type: 'AES256', descr: new TextEncoder().encode('EHEMTEST hmacVerify on an AES key') });
+    const error = await client.crypto.hmacVerify({ kid: aesKid, msg: MSG, mac: new Uint8Array(32) }).catch((e: unknown) => e);
+    log('hmacVerify with an AES key in stored-key mode', error instanceof Error ? { error: `${error.name} ${(error as HemNotFoundError).status}`, message: error.message } : { verified: error });
+    expect(error).toBeInstanceOf(HemNotFoundError);
+    const e = error as HemNotFoundError;
+    expect(e.status).toBe(404);
+    expect(e.operation).toBe('crypto.hmacVerify');
+    // The reading of a 404 in the stored-key mode (STEP-M4B-030, OAS 5491-5494, 5542-5546).
+    expect(e.message).toContain('a stored symmetric key that is not an HMAC key (AES or SHA1)');
   }, 60_000);
 
   // verifies: REQ-OPS-006, REQ-OPS-007

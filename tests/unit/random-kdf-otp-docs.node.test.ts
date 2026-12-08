@@ -1,7 +1,8 @@
 // The TSDoc of crypto.random, crypto.kdf, crypto.otpGenerate and crypto.otpVerify
 // in the emitted declarations: the any-token and no-token access of random, the
 // KDF constructions and key rule, the unset-clock 409 of TOTP, and the caller's
-// duty to refuse OTP replays (OAS 250-257, 5578-5583, 6741-6750, 6886-6889).
+// duty to refuse OTP replays, and that the 400 of kdf and OTP names the key type
+// (OAS 250-257, 5578-5583, 5682-5690, 6741-6750, 6822-6829, 6886-6889).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,7 @@ describe('random, KDF and OTP documentation', () => {
     for (const text of ['HKDF (RFC 5869', 'SP 800-108r1', 'K(i) = HMAC(key, [i]32 || info || [L]32)', '`SHA2-256`, `SHA2-384` or `SHA2-512`', '`keys.derive`', '`HemBadRequestError` (400)', '`HemNotFoundError` (404)', '`HemOperationFailedError` (406)']) {
       expect(doc, text).toContain(text);
     }
+    expect(doc).toContain("The 400's message names the key-type reading, and a request the device refused as malformed");
     for (const member of ['salt', 'info']) expect(memberDoc('KdfParams', member), member).toContain('Omit for none; an empty value is refused.');
     expect(memberDoc('KdfParams', 'info')).toContain('`encedo-`');
   });
@@ -48,7 +50,7 @@ describe('random, KDF and OTP documentation', () => {
   // verifies: REQ-OPS-019
   it('otpGenerate states the SHA1 key, the step, the unset-clock 409 and its remedies, and the reply checks', () => {
     const doc = docOf('otpGenerate');
-    for (const text of ['stored `SHA1` key', 'T = floor(`time` / `period`)', 'names the unset clock', '`system.checkin()` or pass `time`', 'does not carry the code']) {
+    for (const text of ['stored `SHA1` key', 'T = floor(`time` / `period`)', 'names the unset clock', '`system.checkin()` or pass `time`', 'does not carry the code', "The 400's message names the key-type reading"]) {
       expect(doc, text).toContain(text);
     }
   });

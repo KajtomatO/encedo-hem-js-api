@@ -79,6 +79,30 @@ describe('crypto.hmacVerify', () => {
     expect((error as HemNotFoundError).status).toBe(404);
   });
 
+  // verifies: REQ-OPS-005, REQ-API-002
+  it('a stored-key 404 keeps the class, status, operation and body, and its message names the key-type reading', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/hmac/verify', { status: 404, body: { note: 'from the device' } });
+    const error = await loggedInClient(fake).crypto.hmacVerify({ kid: KID, msg: MSG, mac: bytes(32) }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemNotFoundError);
+    const e = error as HemNotFoundError;
+    expect(e.status).toBe(404);
+    expect(e.operation).toBe('crypto.hmacVerify');
+    expect(e.body).toEqual({ note: 'from the device' });
+    expect(e.message).toMatch(/^crypto\.hmacVerify: HTTP 404 \(not found\): /);
+    for (const text of ['an unknown key', 'a key repository that is not ready or unreadable', 'a stored symmetric key that is not an HMAC key (AES or SHA1)']) {
+      expect(e.message, text).toContain(text);
+    }
+  });
+
+  // verifies: REQ-OPS-005
+  it('a 404 of the login the hmacVerify call runs keeps its own message', async () => {
+    const fake = new FakeFetch().on('GET', '/api/auth/token', { status: 404 });
+    const error = await loggedInClient(fake).crypto.hmacVerify({ kid: KID, msg: MSG, mac: bytes(32) }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemNotFoundError);
+    expect((error as HemNotFoundError).operation).not.toBe('crypto.hmacVerify');
+    expect((error as HemNotFoundError).message).not.toContain('HMAC key');
+  });
+
   // verifies: REQ-OPS-005, REQ-API-005
   it.each([
     [{ kid: KID, msg: MSG, mac: bytes(MAX_MAC_BYTES + 1) }, 'mac'],

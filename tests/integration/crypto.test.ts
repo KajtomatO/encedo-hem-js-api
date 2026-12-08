@@ -70,6 +70,18 @@ describeDevice('crypto operations with stored keys', () => {
     expect(sent.every((r) => r.status === 200)).toBe(true);
   });
 
+  // verifies: REQ-OPS-001, REQ-API-002
+  it('an HMAC with a stored AES key is 406, HemOperationFailedError, and the message names the stored-key readings', async () => {
+    const refused = await client.crypto.hmac({ kid: aesKid, msg: new TextEncoder().encode('EHEMTEST hmac on an AES key') }).catch((e: unknown) => e);
+    log('hmac on an AES key', refused instanceof HemError ? { error: `${refused.name} ${refused.status}`, message: refused.message } : 'computed');
+    expect(refused).toBeInstanceOf(HemOperationFailedError);
+    const e = refused as HemOperationFailedError;
+    expect(e.status).toBe(406);
+    expect(e.operation).toBe('crypto.hmac');
+    // The readings of a 406 without a peer (STEP-M4B-030, OAS 5348-5351, 5405-5410).
+    expect(e.message).toContain('a stored key that is not an HMAC key (SHA1, AES or asymmetric)');
+  });
+
   // verifies: REQ-OPS-002, REQ-OPS-003
   it('wraps a 32-byte key into 40 bytes and unwraps it back; one flipped bit raises HemOperationFailedError', async () => {
     const dataKey = crypto.getRandomValues(new Uint8Array(32));

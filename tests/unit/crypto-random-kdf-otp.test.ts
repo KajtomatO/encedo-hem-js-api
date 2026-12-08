@@ -290,6 +290,53 @@ describe('crypto.kdf', () => {
     expect((error as HemBadRequestError).status).toBe(status);
   });
 
+  // verifies: REQ-OPS-018, REQ-API-002, REQ-API-009
+  it('a 400 of the kdf route keeps HemBadRequestError, its status and operation, and its message names the key type and a malformed request, no field', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/kdf', { status: 400 });
+    const salt = enc('salt-value-in-the-request');
+    const info = enc('info-value-in-the-request');
+    const error = await loggedInClient(fake).crypto.kdf({ kid: KID, alg: 'HKDF', length: 32, salt, info }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemBadRequestError);
+    const e = error as HemBadRequestError;
+    expect(e.status).toBe(400);
+    expect(e.operation).toBe('crypto.kdf');
+    expect(e.message).toMatch(/^crypto\.kdf: HTTP 400 \(bad request\): /);
+    expect(e.message).toContain('not an HMAC SHA2-256 / SHA2-384 / SHA2-512 key');
+    expect(e.message).toContain('refused the request as malformed');
+    // The 400 body is empty (OAS 6829) and the call is sensitive: nothing of the request or a reply rides on the error.
+    expect(e.body).toBeUndefined();
+    expect(e.bodyText).toBeUndefined();
+    for (const text of exposed(error)) for (const secret of [b64(salt), b64(info), 'okm', 'salt-value', 'info-value']) expect(text).not.toContain(secret);
+  });
+
+  // verifies: REQ-OPS-018
+  it('a 400 of the kdf route with a body keeps the class and status the sensitive call gives it, plus the reading', async () => {
+    const plain = await loggedInClient(loginDevice().on('POST', '/api/crypto/kdf', { status: 400, body: { okm: 'c2VjcmV0' } }))
+      .crypto.kdf({ kid: KID, alg: 'HKDF', length: 32 })
+      .catch((e: unknown) => e);
+    expect(plain).toBeInstanceOf(HemBadRequestError);
+    expect((plain as HemBadRequestError).body).toBeUndefined();
+    expect((plain as HemBadRequestError).message).toContain('not an HMAC SHA2-256');
+    for (const text of exposed(plain)) expect(text).not.toContain('c2VjcmV0');
+  });
+
+  // verifies: REQ-OPS-018
+  it('a 400 of the login the kdf call runs keeps its own message', async () => {
+    const fake = new FakeFetch().on('GET', '/api/auth/token', { status: 400 });
+    const error = await loggedInClient(fake).crypto.kdf({ kid: KID, alg: 'HKDF', length: 32 }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemBadRequestError);
+    expect((error as HemBadRequestError).operation).not.toBe('crypto.kdf');
+    expect((error as HemBadRequestError).message).not.toContain('HMAC SHA2');
+  });
+
+  // verifies: REQ-OPS-018
+  it.each([404, 406, 409])('a %i of the kdf route keeps the plain message', async (status) => {
+    const fake = loginDevice().on('POST', '/api/crypto/kdf', { status });
+    const error = await loggedInClient(fake).crypto.kdf({ kid: KID, alg: 'HKDF', length: 32 }).catch((e: unknown) => e);
+    expect((error as HemBadRequestError).status).toBe(status);
+    expect((error as HemBadRequestError).message).toMatch(new RegExp(`^crypto\\.kdf: HTTP ${status} \\([^)]*\\)$`));
+  });
+
   // verifies: REQ-OPS-018, REQ-API-009
   it.each([
     ['31 bytes for 32', 32, bytes(31, 0x5b)],
@@ -504,6 +551,35 @@ describe('crypto.otpGenerate', () => {
     expect((error as HemBadRequestError).status).toBe(status);
   });
 
+  // verifies: REQ-OPS-019, REQ-API-002
+  it('a 400 of the OTP route keeps HemBadRequestError, its status and operation, and its message names a key that is not SHA1', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/hmac/otp', { status: 400 });
+    const error = await loggedInClient(fake).crypto.otpGenerate({ kid: KID, mode: 'HOTP', counter: 0 }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemBadRequestError);
+    const e = error as HemBadRequestError;
+    expect(e.status).toBe(400);
+    expect(e.operation).toBe('crypto.otpGenerate');
+    expect(e.message).toMatch(/^crypto\.otpGenerate: HTTP 400 \(bad request\): /);
+    expect(e.message).toContain('not a SHA1 key');
+    expect(e.message).not.toMatch(/device clock/);
+  });
+
+  // verifies: REQ-OPS-019
+  it('a 400 of the login an OTP call runs keeps its own message; a 404 or 406 of the route keeps the plain one', async () => {
+    const login = await loggedInClient(new FakeFetch().on('GET', '/api/auth/token', { status: 400 }))
+      .crypto.otpGenerate({ kid: KID, mode: 'HOTP', counter: 0 })
+      .catch((e: unknown) => e);
+    expect(login).toBeInstanceOf(HemBadRequestError);
+    expect((login as HemBadRequestError).operation).not.toBe('crypto.otpGenerate');
+    expect((login as HemBadRequestError).message).not.toContain('SHA1');
+    for (const status of [404, 406]) {
+      const error = await loggedInClient(loginDevice().on('POST', '/api/crypto/hmac/otp', { status }))
+        .crypto.otpGenerate({ kid: KID, mode: 'HOTP', counter: 0 })
+        .catch((e: unknown) => e);
+      expect((error as HemBadRequestError).message).toMatch(new RegExp(`^crypto\\.otpGenerate: HTTP ${status} \\([^)]*\\)$`));
+    }
+  });
+
   // verifies: REQ-OPS-019, REQ-NET-003
   it('is refused over plain HTTP before any request', async () => {
     const fake = otpDevice();
@@ -604,6 +680,26 @@ describe('crypto.otpVerify', () => {
   ])('a %i raises %o, never false', async (status, ErrorClass) => {
     const fake = loginDevice().on('POST', '/api/crypto/hmac/otp', { status });
     await expect(loggedInClient(fake).crypto.otpVerify({ kid: KID, mode: 'HOTP', counter: 0, code: '123456' })).rejects.toThrow(ErrorClass);
+  });
+
+  // verifies: REQ-OPS-020, REQ-API-002, REQ-API-009
+  it('a 400 of the OTP route keeps HemBadRequestError, its status and operation, and its message names a key that is not SHA1 and carries no code', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/hmac/otp', { status: 400 });
+    const error = await loggedInClient(fake).crypto.otpVerify({ kid: KID, mode: 'HOTP', counter: 0, code: '987654' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemBadRequestError);
+    const e = error as HemBadRequestError;
+    expect(e.status).toBe(400);
+    expect(e.operation).toBe('crypto.otpVerify');
+    expect(e.message).toContain('not a SHA1 key');
+    for (const text of exposed(error)) expect(text).not.toContain('987654');
+  });
+
+  // verifies: REQ-OPS-020
+  it('a 400 of the login an OTP check runs keeps its own message', async () => {
+    const fake = new FakeFetch().on('GET', '/api/auth/token', { status: 400 });
+    const error = await loggedInClient(fake).crypto.otpVerify({ kid: KID, mode: 'HOTP', counter: 0, code: '987654' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemBadRequestError);
+    expect((error as HemBadRequestError).message).not.toContain('SHA1');
   });
 
   // verifies: REQ-OPS-020

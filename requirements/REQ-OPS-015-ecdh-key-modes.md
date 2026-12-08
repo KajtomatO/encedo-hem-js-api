@@ -1,10 +1,10 @@
 ---
 id: REQ-OPS-015
 title: ECDH-agreed keys for HMAC, cipher and wrap
-status: verified
+status: needs-reverify
 priority: must
-revision: 6
-source: start_point M2.1; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 85-86, 385-387, 497-501, 5306-5317, 6000-6012, 6305-6316, 11642-11679, 11724-11749); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
+revision: 7
+source: start_point M2.1; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 85-86, 385-387, 497-501, 5306-5317, 5348-5351, 5405-5410, 6000-6012, 6305-6316, 11642-11679, 11724-11749); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-001", "REQ-OPS-002", "REQ-OPS-003", "REQ-OPS-005", "REQ-OPS-008", "REQ-OPS-009", "REQ-API-019"]
 supersedes: null
 superseded_by: null
@@ -52,6 +52,10 @@ only with a peer (the device validates and ignores them with a stored key
 [OAS] 11724-11749; no `alg` on HMAC with a stored key (quirk 10). Empty
 values are refused (REQ-API-019). Introduced in M2; revised in M4 for
 firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
+Revision 7 (M4B, STEP-M4B-030): a new criterion — with a peer, the message
+of the HMAC route's 406 names the agreed-key readings [OAS] 5405-5410;
+class, status and body are unchanged. Re-approved: user decision 2026-12-08
+(impact analysis of STEP-M4B-030, approved with OTP).
 
 **Acceptance criteria:**
 - [x] HMAC hash and verify, encrypt, decrypt, wrap and unwrap each accept a
@@ -99,3 +103,9 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
       device decrypts locally under the HKDF-SHA512 key
       (`encedo-encrypt:v1:aes256-gcm:`) and on the device, another salt or
       context 406; the agreed-key HMAC (32 bytes) equals the local one.
+- [ ] With a peer, a 406 of `crypto.hmac` keeps `HemOperationFailedError` with
+      its status, operation and body, and its message names an unknown `kid`
+      or a repository that is not ready, a `kid` that is not an ECDH private
+      key, an `ext_kid` not found, without ECDH or on another curve, a peer
+      key of the wrong length or not a valid point, an ECDH or HMAC failure,
+      and not the stored-key key-type reading [OAS] 5348-5351, 5405-5410.

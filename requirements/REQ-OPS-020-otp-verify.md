@@ -1,10 +1,10 @@
 ---
 id: REQ-OPS-020
 title: HOTP and TOTP code checked on the device
-status: verified
+status: needs-reverify
 priority: must
-revision: 3
-source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 5572-5733, 5578-5583, 11856-11886); https://github.com/KajtomatO/encedo-hem-c-api
+revision: 4
+source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 5572-5733, 5578-5583, 5682-5690, 11856-11886); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-019", "REQ-OPS-004"]
 supersedes: null
 superseded_by: null
@@ -35,6 +35,10 @@ step the caller has to store. `verified` is read as REQ-OPS-004 defines; a
 error ([C-SDK] checks the same) — Claude's proposal, on the STEP-M4A-290
 review list for the user. `window` is sent only when given. Introduced in
 M4. Approved: user decision 2026-11-29 (standing approval).
+Revision 4 (M4B, STEP-M4B-030): a new criterion — the 400 message of
+REQ-OPS-019 holds for a check too; class, status and body are unchanged.
+Re-approved: user decision 2026-12-08 (impact analysis of STEP-M4B-030,
+approved with OTP).
 
 **Acceptance criteria:**
 - [x] The body is REQ-OPS-019's plus `code` and `window` when given; the
@@ -59,3 +63,7 @@ M4. Approved: user decision 2026-11-29 (standing approval).
       (`tests/attended/short-gaps-m4.test.ts`, gap-totp): a code computed on
       the device clock (REQ-OPS-019) verified without `time`, `verified:
       true` with step 59888668.
+- [ ] A 400 of the OTP route keeps `HemBadRequestError` with its status,
+      operation and body, and its message names a stored key that is not a
+      `SHA1` key; a 400 of the login keeps its own message; the message
+      carries no code [OAS] 5682-5690.

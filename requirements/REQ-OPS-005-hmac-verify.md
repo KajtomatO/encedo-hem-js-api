@@ -1,9 +1,9 @@
 ---
 id: REQ-OPS-005
 title: Verify an HMAC
-status: verified
+status: needs-reverify
 priority: must
-revision: 7
+revision: 8
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 5437-5570, 5491-5494, 5542-5550, 11761-11806); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-004", "REQ-AUTH-005", "REQ-API-005", "REQ-API-002"]
 supersedes: null
@@ -31,6 +31,11 @@ answers 404 for the asymmetric key in stored-key mode where the reference
 says `false`, a difference [C-SDK] recorded; the physical device settles it.
 The agreed-key modes are REQ-OPS-015. Introduced in M2; revised in M4 for
 firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
+Revision 8 (M4B, STEP-M4B-030): a new criterion — in stored-key mode the
+message of the route's 404 names the key readings, which a bare "not found"
+misstates for an AES key; class, status and body are unchanged. Re-approved:
+user decision 2026-12-08 (impact analysis of STEP-M4B-030, approved with
+OTP).
 
 **Acceptance criteria:**
 - [x] The body is `{kid, msg, mac}` with no `alg` in stored-key mode
@@ -60,3 +65,9 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
       MAC `true`, an altered MAC and another message `false`; stored-key
       verify with an asymmetric key gave `verified: false`, the reference's
       outcome (the virtual HEM's 404 is row D-10).
+- [ ] In stored-key mode, a 404 of the `crypto.hmacVerify` route keeps
+      `HemNotFoundError` with its status, operation and body, and its message
+      names an unknown key, a key repository that is not ready or unreadable,
+      and a symmetric key that is not an HMAC key (AES, `SHA1`); with a peer,
+      and for a 404 of the login the call ran, the message is unchanged [OAS]
+      5491-5494, 5542-5546.

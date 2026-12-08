@@ -563,6 +563,18 @@ surface is frozen again and only grows within 1.x.
   `-DEBUG`, as the contract says for an R&D build (OAS 35, 287), and the
   400 on every other build. The physical unit runs such a build; it was
   the one failure of its integration run (difference-log row D-32).
+- **Changed — the key-type reading in the messages of `crypto.kdf`,
+  `crypto.hmac` and `crypto.hmacVerify`** (and of `crypto.otpGenerate` /
+  `crypto.otpVerify`): a device error of the call's own route now says what
+  the contract gives that status for, instead of a bare status — the `kdf`
+  400 names a key that is not an HMAC `SHA2-256` / `SHA2-384` / `SHA2-512`
+  key (OAS 6822-6829); the `hmac` 406 names the stored-key readings without
+  `peer` and the agreed-key readings with it (OAS 5405-5410); the stored-key
+  `hmacVerify` 404 names an unknown key, a repository that is not ready and
+  a symmetric key that is not an HMAC key (OAS 5542-5546); the OTP 400 names
+  a key that is not `SHA1` (OAS 5682-5690). The class, status, operation and
+  body are unchanged, the old message stays as the prefix, and a login's
+  error keeps its own message. Reported by the first consumer.
 
 ### Milestone M3, the full specification
 

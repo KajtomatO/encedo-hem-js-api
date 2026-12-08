@@ -198,6 +198,9 @@ describeDevice('random bytes, KDF output and HOTP / TOTP', () => {
     expect(hex(h128.subarray(0, 16))).toBe(hex(h16));
     expect(refused).toBeInstanceOf(HemBadRequestError);
     expect((refused as HemBadRequestError).status).toBe(400);
+    // The message names the key-type reading (STEP-M4B-030, OAS 6822-6829).
+    expect((refused as HemBadRequestError).operation).toBe('crypto.kdf');
+    expect((refused as HemBadRequestError).message).toContain('not an HMAC SHA2-256 / SHA2-384 / SHA2-512 key');
   }, 120_000);
 
   // verifies: REQ-OPS-019, REQ-OPS-020
@@ -240,6 +243,9 @@ describeDevice('random bytes, KDF output and HOTP / TOTP', () => {
     expect(eight.code.slice(2)).toBe(codes[0]?.code);
     expect(refused).toBeInstanceOf(HemBadRequestError);
     expect((refused as HemBadRequestError).status).toBe(400);
+    // The message names the key-type reading (STEP-M4B-030, OAS 5682-5690).
+    expect((refused as HemBadRequestError).operation).toBe('crypto.otpGenerate');
+    expect((refused as HemBadRequestError).message).toContain('not a SHA1 key');
   }, 120_000);
 
   // verifies: REQ-OPS-020

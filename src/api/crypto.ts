@@ -16,7 +16,16 @@
  */
 import { base64ToBytes, bytesToBase64 } from '../codec/base64.js';
 import { MAX_CIPHERTEXT_BYTES, MAX_JSON_BODY_BYTES, validateKid, validateMessage, validateOptionalBytes } from '../codec/validate.js';
-import { HemDeviceStateError, HemForbiddenError, HemOperationFailedError, HemProtocolError, HemValidationError, copyError } from '../errors.js';
+import {
+  HemBadRequestError,
+  HemDeviceStateError,
+  HemForbiddenError,
+  HemNotFoundError,
+  HemOperationFailedError,
+  HemProtocolError,
+  HemValidationError,
+  copyError,
+} from '../errors.js';
 import type { CallOptions } from '../transport/transport.js';
 import { ANY_TOKEN, type BindingContext, type OperationSpec, type ResponseObject, invoke, readBase64, readInteger, readString } from './core.js';
 import {
@@ -452,6 +461,26 @@ function readHkdfOutputs(r: ResponseObject, lengths: readonly number[]): Uint8Ar
 const RAW_ECDH_403 =
   'without alg the device returns the raw secret only with the device policy raw_ecdh_enabled or for a key created with mode ECDH_RAW (or ECDH_RAW,ExDSA); give alg, use crypto.ecdhHkdf or such a key (a token without the scope keymgmt:use:<kid> is the other reading)';
 
+/**
+ * The reading added to a 400 of the KDF route (REQ-OPS-018). Every field cause
+ * of the 400 is refused before sending, so what is left is the key type or a
+ * request the device refused as malformed (OAS 6767-6770, 6822-6829). Fixed
+ * text: the call is `sensitive`, and the message carries no field (REQ-API-009).
+ */
+const KDF_400 =
+  'the key is not an HMAC SHA2-256 / SHA2-384 / SHA2-512 key (a SHA3-*, SHA1, AES or asymmetric key), or the device refused the request as malformed (the fields were checked before sending)';
+
+/** The readings added to a 406 of the HMAC route without a peer (REQ-OPS-001, OAS 5348-5351, 5405-5410). */
+const HMAC_406 =
+  'without a peer this route answers 406 for every failure of the operation: an unknown key, a key repository that is not ready, a stored key that is not an HMAC key (SHA1, AES or asymmetric), or an HMAC failure';
+
+/** The readings added to a 406 of the HMAC route with a peer, the agreed-key mode (REQ-OPS-015, OAS 5348-5351, 5405-5410). */
+const HMAC_406_AGREED =
+  'with a peer this route answers 406 for every failure of the operation: an unknown kid or a key repository that is not ready, a kid that is not an ECDH private key, an ext_kid not found, without ECDH or on another curve, a peer key of the wrong length or not a valid point, or an ECDH or HMAC failure';
+
+/** The readings added to a 404 of the HMAC verify route without a peer (REQ-OPS-005, OAS 5491-5494, 5542-5546). */
+const HMAC_VERIFY_404 = 'an unknown key, a key repository that is not ready or unreadable, or a stored symmetric key that is not an HMAC key (AES or SHA1)';
+
 /** Whether `bytes` starts with the reserved HKDF prefix `encedo-`. */
 function hasReservedHkdfPrefix(bytes: Uint8Array): boolean {
   return bytes.length >= RESERVED_HKDF_PREFIX.length && RESERVED_HKDF_PREFIX.every((byte, i) => bytes[i] === byte);
@@ -743,15 +772,28 @@ function otpBody(params: OtpParams): { kid: string; body: Record<string, unknown
 /** The message added to a 409 of a TOTP request on the device clock (REQ-OPS-019). */
 const TOTP_CLOCK_409 = 'a TOTP request without time uses the device clock, which may not be set: run system.checkin() or pass time (409 also means busy, not initialised or a key repository that is not ready)';
 
-/** Run an OTP request; a 409 of a TOTP request without `time` gets the clock reading in its message. */
+/**
+ * The reading added to a 400 of the OTP route (REQ-OPS-019, REQ-OPS-020). Every
+ * field cause is refused before sending, so what is left is the key type or a
+ * request the device refused as malformed (OAS 5682-5690). Fixed text: the
+ * message never carries the code (REQ-API-009).
+ */
+const OTP_400 = 'the stored key is not a SHA1 key, or the device refused the request as malformed (the fields were checked before sending)';
+
+/**
+ * Run an OTP request; a 409 of a TOTP request without `time` gets the clock
+ * reading in its message, and a 400 the key-type reading.
+ */
+// implements: REQ-OPS-019, REQ-OPS-020
 async function invokeOtp<T>(params: OtpParams, spec: OperationSpec, send: () => Promise<T>): Promise<T> {
   try {
     return await send();
   } catch (error) {
-    // Only the reply of the OTP route itself: a 409 of the login this call ran keeps its own message.
+    // Only the reply of the OTP route itself: a 400 or 409 of the login this call ran keeps its own message.
     if (params.mode === 'TOTP' && params.time === undefined && error instanceof HemDeviceStateError && error.status === 409 && error.operation === spec.name) {
       throw copyError(error, {}, `${error.message}: ${TOTP_CLOCK_409}`);
     }
+    if (error instanceof HemBadRequestError && error.status === 400 && error.operation === spec.name) throw copyError(error, {}, `${error.message}: ${OTP_400}`);
     throw error;
   }
 }
@@ -1377,9 +1419,10 @@ export interface CryptoApi {
    * operation as 406, `HemOperationFailedError` — an unknown key and a key
    * repository that is not ready included, never `HemNotFoundError`; so are
    * an `SHA1` (OTP seed), AES or asymmetric key and, in the agreed-key
-   * mode, every key or ECDH failure (OAS 5348-5351, 5405-5410). A device
-   * that is busy, not initialised or in the self-test failure state raises
-   * `HemDeviceStateError` (409).
+   * mode, every key or ECDH failure (OAS 5348-5351, 5405-5410). The 406's
+   * message names these readings: the stored-key ones without `peer`, the
+   * agreed-key ones with it. A device that is busy, not initialised or in
+   * the self-test failure state raises `HemDeviceStateError` (409).
    *
    * Agreed-key mode (M2): with `peer`, `kid` is a stored ECDH private key,
    * the raw ECDH secret with the peer is the HMAC key, and `alg` chooses
@@ -1408,7 +1451,8 @@ export interface CryptoApi {
    * is not ready, or a symmetric key that is not an HMAC key (AES, `SHA1`)
    * raises `HemNotFoundError` (404); a device that is busy, not initialised
    * or in the self-test failure state `HemDeviceStateError` (409,
-   * OAS 5542-5550). The agreed-key mode (`peer`, `alg`) is as for
+   * OAS 5542-5550). In the stored-key mode the 404's message names these
+   * readings. The agreed-key mode (`peer`, `alg`) is as for
    * {@link CryptoApi.hmac}.
    *
    * Device call: `POST /api/crypto/hmac/verify`. HTTPS only.
@@ -1688,7 +1732,9 @@ export interface CryptoApi {
    * an HMAC SHA2 key (a `SHA3-*` or `SHA1` key included); `HemNotFoundError`
    * (404) for an unknown key; `HemOperationFailedError` (406) when the KDF
    * fails (the output is zeroed); `HemDeviceStateError` (409) for a busy or
-   * uninitialised device or a key repository that is not ready.
+   * uninitialised device or a key repository that is not ready. The 400's
+   * message names the key-type reading, and a request the device refused as
+   * malformed (the fields are checked before sending).
    *
    * Device call: `POST /api/crypto/kdf`. HTTPS only.
    *
@@ -1716,8 +1762,8 @@ export interface CryptoApi {
    * not a `SHA1` key; `HemNotFoundError` (404) for an unknown key;
    * `HemOperationFailedError` (406) when the HMAC fails;
    * `HemDeviceStateError` (409) for a busy or uninitialised device, a key
-   * repository that is not ready, or the unset clock. A master token is
-   * refused (403).
+   * repository that is not ready, or the unset clock. The 400's message
+   * names the key-type reading. A master token is refused (403).
    *
    * Device call: `POST /api/crypto/hmac/otp` without `code`. HTTPS only.
    *
@@ -2025,7 +2071,17 @@ export class CryptoApiImpl implements CryptoApi {
     const msg = validateMessage(params.msg);
     const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg) };
     addHmacMode(body, params);
-    const r = await invoke(this.#context, CRYPTO_HMAC, { params: { kid }, body }, options);
+    let r: ResponseObject;
+    try {
+      r = await invoke(this.#context, CRYPTO_HMAC, { params: { kid }, body }, options);
+    } catch (error) {
+      // implements: REQ-OPS-001, REQ-OPS-015, REQ-API-002 — every failure of this route is 406 (OAS 5348-5351, 5405-5410);
+      // a 406 of the login this call ran keeps its own message.
+      if (error instanceof HemOperationFailedError && error.status === 406 && error.operation === CRYPTO_HMAC.name) {
+        throw copyError(error, {}, `${error.message}: ${params.peer === undefined ? HMAC_406 : HMAC_406_AGREED}`);
+      }
+      throw error;
+    }
     return readBase64(CRYPTO_HMAC, r, 'mac');
   }
 
@@ -2036,7 +2092,16 @@ export class CryptoApiImpl implements CryptoApi {
     const mac = requireNonEmptyBytes(params.mac, 'mac', MAX_MAC_BYTES);
     const body: Record<string, unknown> = { kid, msg: bytesToBase64(msg), mac: bytesToBase64(mac) };
     addHmacMode(body, params);
-    return (await invokeVerify(this.#context, CRYPTO_HMAC_VERIFY, { params: { kid }, body }, options)).verified;
+    try {
+      return (await invokeVerify(this.#context, CRYPTO_HMAC_VERIFY, { params: { kid }, body }, options)).verified;
+    } catch (error) {
+      // implements: REQ-OPS-005, REQ-API-002 — the key readings of the 404 hold in the stored-key mode only; with a peer every key
+      // failure is false, so a 404 is the route (OAS 5491-5494, 5542-5546). A 404 of the login this call ran keeps its own message.
+      if (params.peer === undefined && error instanceof HemNotFoundError && error.status === 404 && error.operation === CRYPTO_HMAC_VERIFY.name) {
+        throw copyError(error, {}, `${error.message}: ${HMAC_VERIFY_404}`);
+      }
+      throw error;
+    }
   }
 
   // implements: REQ-OPS-006
@@ -2149,7 +2214,15 @@ export class CryptoApiImpl implements CryptoApi {
   // implements: REQ-OPS-018, REQ-API-009
   async kdf(params: KdfParams, options?: CallOptions): Promise<Uint8Array> {
     const { kid, length, body } = kdfBody(params);
-    const r = await invoke(this.#context, CRYPTO_KDF, { params: { kid }, body }, options);
+    let r: ResponseObject;
+    try {
+      r = await invoke(this.#context, CRYPTO_KDF, { params: { kid }, body }, options);
+    } catch (error) {
+      // implements: REQ-OPS-018, REQ-API-002 — after the checks before sending, the device's 400 is the key type (OAS 6822-6829);
+      // a 400 of the login this call ran keeps its own message. The added text is fixed (REQ-API-009).
+      if (error instanceof HemBadRequestError && error.status === 400 && error.operation === CRYPTO_KDF.name) throw copyError(error, {}, `${error.message}: ${KDF_400}`);
+      throw error;
+    }
     return readSecretBytes(CRYPTO_KDF, r, 'okm', length);
   }
 

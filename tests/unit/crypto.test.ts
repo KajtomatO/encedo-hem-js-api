@@ -64,6 +64,36 @@ describe('crypto.hmac', () => {
     expect(state).toBeInstanceOf(HemDeviceStateError);
   });
 
+  // verifies: REQ-OPS-001, REQ-API-002
+  it('a 406 of the hmac route without a peer keeps the class, status, operation and body, and its message names the stored-key readings', async () => {
+    const fake = loginDevice().on('POST', '/api/crypto/hmac/hash', { status: 406, body: { note: 'from the device' } });
+    const error = await loggedInClient(fake).crypto.hmac({ kid: KID, msg: bytes(1) }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HemOperationFailedError);
+    const e = error as HemOperationFailedError;
+    expect(e.status).toBe(406);
+    expect(e.operation).toBe('crypto.hmac');
+    expect(e.body).toEqual({ note: 'from the device' });
+    expect(e.message).toMatch(/^crypto\.hmac: HTTP 406 \(operation failed\): without a peer/);
+    for (const text of ['an unknown key', 'a key repository that is not ready', 'a stored key that is not an HMAC key (SHA1, AES or asymmetric)', 'an HMAC failure']) {
+      expect(e.message, text).toContain(text);
+    }
+    expect(e.message).not.toContain('ECDH');
+  });
+
+  // verifies: REQ-OPS-001
+  it('a 406 of the login the hmac call runs, and a 409 of the route, keep their own messages', async () => {
+    const login = await loggedInClient(new FakeFetch().on('GET', '/api/auth/token', { status: 406 }))
+      .crypto.hmac({ kid: KID, msg: bytes(1) })
+      .catch((e: unknown) => e);
+    expect(login).toBeInstanceOf(HemOperationFailedError);
+    expect((login as HemOperationFailedError).operation).not.toBe('crypto.hmac');
+    expect((login as HemOperationFailedError).message).not.toContain('HMAC key');
+    const state = await loggedInClient(loginDevice().on('POST', '/api/crypto/hmac/hash', { status: 409 }))
+      .crypto.hmac({ kid: KID, msg: bytes(1) })
+      .catch((e: unknown) => e);
+    expect((state as HemDeviceStateError).message).toMatch(/^crypto\.hmac: HTTP 409 \([^)]*\)$/);
+  });
+
   // verifies: REQ-OPS-001
   it('refuses alg with a stored key (quirk 10: validated, then ignored by the device) without any request', async () => {
     const fake = loginDevice();
