@@ -3,7 +3,7 @@ id: REQ-OPS-006
 title: ECDSA and EdDSA signature
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 436, 439, 5735-5862, 5816-5838, 11888-11953); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -96,6 +96,10 @@ in M2; revised in M4 for firmware 1.3.1 — re-approved: user decision
       Ed448ph 114; `det: true` twice byte-equal (also prehashed), without
       `det` different; the `ECDH`-mode `SECP256R1` key 400
       `HemBadRequestError`.
-- [ ] (M4B) on the physical 1.3.1 device a P-256 and an Ed25519 signature
+- [x] (M4B) on the physical 1.3.1 device a P-256 and an Ed25519 signature
       verify with Web Crypto without conversion, and two `det: true`
-      signatures are byte-equal.
+      signatures are byte-equal. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/signatures.test.ts`): a P-256 raw `r || s` of 64
+      bytes and an Ed25519 signature of 64 bytes verify with Web Crypto
+      without conversion (P-384 and P-521 too); two `det: true` signatures are
+      byte-equal, two without `det` differ.

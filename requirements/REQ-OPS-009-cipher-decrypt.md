@@ -3,7 +3,7 @@ id: REQ-OPS-009
 title: AES and ChaCha20-Poly1305 decryption
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 440, 6144-6291, 6151-6156, 6236-6270, 12084-12149); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-008", "REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -63,5 +63,8 @@ approval).
       ChaCha20-Poly1305 an altered tag and a different AAD raise
       `HemOperationFailedError`. — STEP-M4A-150 (2026-11-29), run 20261129T115101Z, both policy legs: all as stated (406);
       `tests/integration/cipher.test.ts`.
-- [ ] (M4B) the three round trips and the altered GCM tag on the physical
-      1.3.1 device.
+- [x] (M4B) the three round trips and the altered GCM tag on the physical
+      1.3.1 device. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/cipher.test.ts`): CBC, GCM and ChaCha20-Poly1305
+      round-trip; an altered tag and another AAD 406 `HemOperationFailedError`
+      for GCM and ChaCha20-Poly1305.

@@ -40,6 +40,7 @@ describeAttended('restarts that need a power cycle', () => {
     say('plan: (u) USB mode, then unplug + replug; (s) shutdown, then unplug + replug. Each waits for go.');
   });
 
+  // The restart into USB mode and what the USB host then sees are row D-34 of docs/FW-1.3.1-DIFFERENCES.md.
   // verifies: REQ-SYS-026, REQ-API-013
   it('USB mode: acknowledged, silent on the network, then back after a power cycle', async () => {
     await client.keys.list();

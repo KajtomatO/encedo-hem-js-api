@@ -3,7 +3,7 @@ id: REQ-AUTH-031
 title: Device policy set at provisioning
 status: verified
 priority: must
-revision: 3
+revision: 4
 source: user decision 2026-11-29 (firmware 1.3.x only; virtual HEM policy matrix 0x0 / 0x7; standing approval); OAS 380-384, 939, 1005-1007, 9658-9664 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (device init policy, 2.0.0)
 depends_on: ["REQ-AUTH-022", "REQ-API-005"]
 supersedes: null
@@ -52,5 +52,11 @@ consuming its challenge.
 - [x] Live on a disposable local virtual HEM: a module provisioned with all three
       names reports them in `system.config()`, and a module provisioned with
       none reports an empty policy (the two legs of the policy matrix). — STEP-M4A-060 (2026-11-29): init helper (baseline run 20261129T045940Z, hem-playground f475f49, both policy legs): leg `all` read back ["raw_ecdh_enabled","pubkey_in_search","pubkey_in_list"], leg `none` read back []; the same after the wipe and re-provisioning (`tests/disposable/10-wipe-reinit.test.ts`). Read from the configuration reply below the library until `DeviceConfig.policy` (STEP-M4A-080).
-- [ ] (M4B) attended, physical 1.3.1 device: the policy chosen with the user
-      at provisioning is reported back by `system.config()`.
+- [x] (M4B) attended, physical 1.3.1 device: the policy chosen with the user
+      at provisioning is reported back by `system.config()`. — STEP-M4B-010,
+      integration run 2026-12-05: the unit was provisioned by the user before
+      the step, its own policy read back (user decision 2026-12-05: no wipe,
+      no provisioning); `system.config()` reports
+      `["pubkey_in_search", "pubkey_in_list"]`, the same as the attestation
+      token's `device.policy` (`tests/integration/system.test.ts`,
+      `attestation-token.test.ts`).

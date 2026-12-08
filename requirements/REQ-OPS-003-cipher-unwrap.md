@@ -3,7 +3,7 @@ id: REQ-OPS-003
 title: AES key unwrap
 status: verified
 priority: must
-revision: 7
+revision: 8
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 497-501, 6435-6573, 6521-6553, 12200-12248); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -52,4 +52,8 @@ user decision 2026-11-29 (standing approval).
       unwraps back; an unknown KID raises the not-found class. — STEP-M4A-150 (2026-11-29), run 20261129T115101Z, both policy legs:
       all four as stated (flipped bit 406, unknown KID 404);
       `tests/integration/crypto.test.ts`.
-- [ ] (M4B) the round trip and the flipped bit on the physical 1.3.1 device.
+- [x] (M4B) the round trip and the flipped bit on the physical 1.3.1 device. —
+      STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/crypto.test.ts`): the 32 bytes and a 2048-byte input
+      unwrap back; one flipped bit 406 `HemOperationFailedError`; an unknown
+      KID 404 `HemNotFoundError`.

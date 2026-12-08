@@ -3,7 +3,7 @@ id: REQ-AUTH-009
 title: Login recovery when the device clock is wrong
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: ARCHITECTURE.md §5; https://github.com/KajtomatO/encedo-hem-c-api (uptime-clock rule, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; standing approval); OAS 643-646, 685-687, 741-768, 9387-9389, 9486-9493, 9606-9609 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-001", "REQ-SYS-007"]
 supersedes: null
@@ -43,8 +43,8 @@ device clock from the proof's `iat` (OAS 741-768, 9486-9493) — the client's
 clock becomes the device clock. Applying the old drift test to an uptime
 `exp` would call every 401 "drift" and run a check-in for a wrong
 passphrase; the uptime floor 1631050000 is the contract's own lower bound
-for a clock-setting `iat` (OAS 741-742) and the rule [C-SDK] adopted. The
-1.3.1 drift rate of the physical device is not known yet (M4B box below).
+for a clock-setting `iat` (OAS 741-742) and the rule [C-SDK] adopted. On
+1.3.1 the physical unit's clock ran about 46 ppm slow (M4B box below).
 The M1B evidence is from firmware 1.2.2. Re-approved: user decision
 2026-11-29 (standing approval).
 
@@ -88,6 +88,29 @@ The M1B evidence is from firmware 1.2.2. Re-approved: user decision
       succeeds through the recovery; with `trusted_ts` off the challenge
       `exp` is observed to be an uptime value until the first login sets the
       clock (the virtual HEM reports epoch time here [C-SDK], so only the
-      device can show it).
-- [ ] (M4B) the drift rate of the physical device's clock on 1.3.1 is
-      measured and recorded (1.2.2: about 8 % fast).
+      device can show it). — Recovery after a power cycle, with `trusted_ts`
+      on (the unit's configuration): STEP-M4B-010, attended run 2026-12-05
+      (`tests/attended/power-cycle.test.ts`): after a soft reboot (uptime 7 s)
+      and after an unplug and replug (uptime 8 s) the clock was unset; with
+      `trusted_ts` on the challenge is 403 until the clock is set ([OAS]
+      643-644, 687), and the first call succeeded in 1323 ms and 1601 ms
+      through exactly one automatic check-in and one login each, the clock set
+      afterwards; on 2026-12-07 the first call after the shutdown and power
+      cycle (`tests/attended/restart-modes.test.ts`) and after the reclaim
+      restart (`tests/attended/passphrase-storage.test.ts`) also succeeded
+      with the clock unset before it. The uptime `exp` with `trusted_ts` off
+      ([OAS] 9389) is not observable on this unit: switching `trusted_ts` off
+      is a configuration change the step did not make — that part is
+      carried by the user decision of 2026-12-07.
+- [x] (M4B) the drift rate of the physical device's clock on 1.3.1 is
+      measured and recorded (1.2.2: about 8 % fast). — STEP-M4B-010,
+      read-only status reads against the NTP-synchronised host clock: host −
+      device 1 s, rounded to the whole second, at 2026-12-07T16:14:21Z
+      (`tests/attended/short-gaps-m4.test.ts`, gap-totp; the true offset
+      between about −0.6 and +1.5 s), and between 4.35 and 4.43 s at
+      2026-12-08T12:51:58Z, measured at the tick of the device's whole-second
+      `time` (60 ms round trip), about 74 257 s later with no restart between
+      (uptime 6122 → 80 378 s; the clock last set by the client's automatic
+      check-in after the last restart on 2026-12-07). The device clock runs
+      slow by about 38-68 ppm (about 3.3-5.9 s a day), central estimate about
+      46 ppm (about 4 s a day) — far below the 1.2.2 drift.

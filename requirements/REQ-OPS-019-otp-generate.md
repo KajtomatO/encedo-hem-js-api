@@ -3,7 +3,7 @@ id: REQ-OPS-019
 title: HOTP and TOTP code computed on the device
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 441, 5572-5733, 5578-5583, 5682-5713, 11808-11886); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-009", "REQ-NET-003"]
 supersedes: null
@@ -61,5 +61,13 @@ credential (REQ-API-009). Introduced in M4. Approved: user decision 2026-11-29 (
       gives steps that differ by 1; 8-digit codes have 8 digits; an HMAC
       `SHA2-256` key raises `HemBadRequestError`. (No known-answer vector:
       the seed never leaves the device.) — STEP-M4A-170 (2026-11-29): `tests/integration/random-kdf-otp.test.ts` (HOTP 0 / 1 / 2 six digits, stable, step = counter; TOTP T and T + 30 one step apart; 8 digits; SHA2-256 key 400; also RFC 4226 / 6238 byte-exact on a derived SHA1 key), run 20261129T133248Z, hem-playground f475f49, both policy legs.
-- [ ] (M4B) a TOTP code computed without `time` on the physical 1.3.1
-      device after a check-in, verified through REQ-OPS-020.
+- [x] (M4B) a TOTP code computed without `time` on the physical 1.3.1
+      device after a check-in, verified through REQ-OPS-020. — STEP-M4B-010,
+      attended run 2026-12-07 (`tests/attended/short-gaps-m4.test.ts`,
+      gap-totp): the clock set by the client's automatic check-in after the
+      restart earlier that day, host − device 1 s (rounded) at
+      2026-12-07T16:14:21Z; on a created `SHA1` key, TOTP without `time`
+      (the device clock, [OAS] 11845-11847) gave step 59888668, equal to the
+      step bracketed by the status reads and to the host's step, and the
+      same code as the call with `time` = step × 30; verified without `time`
+      through REQ-OPS-020.

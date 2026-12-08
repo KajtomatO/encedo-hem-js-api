@@ -3,7 +3,7 @@ id: REQ-AUTH-006
 title: Requested token lifetime
 status: verified
 priority: must
-revision: 7
+revision: 8
 source: start_point G11; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 231, 484-489, 741-768, 9474-9493 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-002", "REQ-API-005"]
 supersedes: null
@@ -75,5 +75,7 @@ so. Re-approved: user decision 2026-11-29 (standing approval).
       200 s through the client issued 43 200 s
       (`tests/integration/login-session.test.ts`); no difference from the
       contract.
-- [ ] (M4B) on the physical 1.3.1 device the default lifetime yields
-      `exp − iat` = 28 800 in the issued token.
+- [x] (M4B) on the physical 1.3.1 device the default lifetime yields
+      `exp − iat` = 28 800 in the issued token. — STEP-M4B-010, integration
+      run 2026-12-05 (`tests/integration/login-session.test.ts`): `exp − iat`
+      = 28 800 (`iat` 1796501757, `exp` 1796530557), `sub` `U`.

@@ -3,7 +3,7 @@ id: REQ-KEY-008
 title: Import an external public key
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point §4; user decision 2026-10-27 (SECP default mode); user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 5009-5130 import, 5021-5031 key formats, 5033-5040 flags and modes, 5088-5099 400, 5114-5118 409, 11540-11574 request); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-API-019", "REQ-KEY-014"]
 supersedes: null
@@ -95,5 +95,9 @@ decision 2026-11-29 (standing approval).
       20261129T084519Z, both policy legs: `tests/integration/keys-m2.test.ts`,
       `tests/integration/keys-secp-mode.test.ts` (the ML-KEM-768 key from
       node:crypto).
-- [ ] (M4B) the X25519 duplicate and the P-256 peer cases on the physical
-      1.3.1 device.
+- [x] (M4B) the X25519 duplicate and the P-256 peer cases on the physical
+      1.3.1 device. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/keys-m2.test.ts`, `keys-secp-mode.test.ts`): the
+      same X25519 public key imported twice 409 `HemDeviceStateError`; a P-256
+      public key imported without a mode (`ECDH,SECP256R1`) served as the
+      stored ECDH peer with the same secret.

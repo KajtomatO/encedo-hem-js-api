@@ -3,7 +3,7 @@ id: REQ-OPS-023
 title: HPKE seal
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 252-257, 7333-7486, 7347-7397, 7450-7477, 12541-12653); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-AUTH-029", "REQ-AUTH-030", "REQ-API-002", "REQ-API-005", "REQ-API-019", "REQ-NET-003"]
 supersedes: null
@@ -78,5 +78,10 @@ message length + 16; the 403 message names both causes. Introduced in M4. Approv
       `HPKE` flag raises `HemForbiddenError`; a stored `ED25519` key pair
       gives 400 or 403, both accepted and recorded in
       `docs/FW-1.3.1-DIFFERENCES.md`. — STEP-M4A-190 (2026-11-29): `tests/integration/hpke.test.ts`, run 20261129T151350Z, hem-playground f475f49, both policy legs (the ED25519 key pair answered 403, D-20).
-- [ ] (M4B) a `DHKEM-X25519` and an `MLKEM768` round trip on the physical
-      1.3.1 device, and the status for the `ED25519` key pair recorded.
+- [x] (M4B) a `DHKEM-X25519` and an `MLKEM768` round trip on the physical
+      1.3.1 device, and the status for the `ED25519` key pair recorded. —
+      STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/hpke.test.ts`): `DHKEM-X25519` (suite
+      0020-0001-0001) and `MLKEM768` (0041-0001-0002) seals opened on the
+      device, as did the other KEMs and X-Wing; a seal to an `ED25519` key
+      pair 400 `HemBadRequestError`, the reference's status.

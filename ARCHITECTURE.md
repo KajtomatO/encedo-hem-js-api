@@ -199,8 +199,8 @@ Facts about the device that shape the design (firmware 1.3.1, [OAS]):
   the device clock is the uptime, so the challenge `exp` is uptime + 60 s,
   not an epoch time [OAS] 9389. History: on 1.2.2 login failed with 403
   until a check-in set the clock [YAML], and the clock ran about 8 % fast
-  and was unset after any restart [C-SDK]; the drift rate on 1.3.1 is an M4B item
-  (quirk 17).
+  and was unset after any restart [C-SDK]; the physical 1.3.1 unit ran
+  slow by about 4 s a day (§11 risk 4, quirk 17).
 - **Device policy.** Three policy bits are set once at provisioning and are
   read-only afterwards: `raw_ecdh_enabled`, `pubkey_in_search`,
   `pubkey_in_list` [OAS] 380-384.
@@ -526,10 +526,15 @@ push can approve them all [OAS] 265-268; a `ctx` is bound into the
 request, and the reply must carry the same `ctx` or `ext/token` answers
 401 [OAS] 413-414; the scope the app seals must pass the login's scope
 rules, otherwise 406 [OAS] 487-488; an approved token lives 5 minutes
-unless the reply asks for more, at most 12 hours [OAS] 231. Whether the
-real Encedo app knows scope sets and echoes `ctx`, and quirk 20, are M4B
-items; live tests on the virtual HEM use a simulated authenticator
-(STEP-M4A-200).
+unless the reply asks for more, at most 12 hours [OAS] 231. Live tests on
+the virtual HEM use a simulated authenticator (STEP-M4A-200). On the
+physical unit (2026-12-05, STEP-M4B-010) the real Encedo app, once the
+user had updated it (user statement 2026-12-05), approved a two-value set
+with one push that served both values; what it showed for the set is carried by the user decision of
+2026-12-07 (REQ-AUTH-029). Its reply to a request that carries `ctx` was
+refused with 401 before and after the update, consistent with the app not
+returning `ctx` (D-33, REQ-AUTH-014). Quirk 20 was not re-checked in that
+session.
 
 ## 6. Protocol bindings
 
@@ -626,7 +631,7 @@ the step that retired its 1.2.2 handling; the other rows still apply on
 | 14 | `GET /api/system/status` omits fields rather than sending defaults (`inited` only when false, `ts`/`time` only when the clock is set, `https` only over plain HTTP). | [YAML] | **Still applies**, with new conditional fields (`keystore`, `defrag`, …) and `hostname` depending on the `Host` header [OAS] 1565-1568. | Still applies: parsed into explicit booleans; the new fields parsed (STEP-M4A-080). |
 | 15 | Audit-log files are pipe-delimited text: a `#` banner line with the firmware name, then CRLF-terminated records; served as `text/plain`. The file of the current boot is locked (406) until the next boot. | [C-SDK]; device (2026-10-27) | **Changed**: format v2, every line signed [OAS] 442-443, 8229-8336; the open file is 409 [OAS] 8329. | Still applies (the format changed): returned verbatim, never parsed [BRIEF M2.3]; 409 documented and a body cut short of its `Content-Length` refused (STEP-M4A-210). |
 | 16 | Firmware 1.2.2 acknowledges a certificate delivered by check-in but never installs it. | [C-SDK] | **Fixed**: `newcrt` replaces the stored certificate [OAS] 542-543. | History: documented — `newcrt` renews the certificate (STEP-M4A-080, STEP-M4A-220); TLS import through config write stays the explicit path. |
-| 17 | The device clock runs about 8% fast and is unset after a cold boot. | [C-SDK] | **Changed / unknown**: the clock is still unset after a restart, but with `trusted_ts` off a login sets it from `iat` [OAS] 741-747; the drift rate was measured only on 1.2.2. | Still applies in part: clock recovery (§5.2); with `trusted_ts` off a login sets the clock (STEP-M4A-070); the drift rate is an M4B item. |
+| 17 | The device clock runs about 8% fast and is unset after a cold boot. | [C-SDK] | **Changed**: the clock is still unset after a restart, but with `trusted_ts` off a login sets it from `iat` [OAS] 741-747; the physical unit (2026-12-07 to 2026-12-08, STEP-M4B-010) ran slow by 38-68 ppm (§11 risk 4). | Still applies in part: clock recovery (§5.2); with `trusted_ts` off a login sets the clock (STEP-M4A-070). |
 | 18 | Header names are matched case-sensitively: a lowercase `content-length` gets 411, `content-type` 413, `authorization` is ignored. Node's `fetch` cannot spell `content-length` any other way. | device (2026-10-07) | **Fixed**: header names are case-insensitive [OAS] 51, 426-428. | History: the `node:https` transport is kept by decision (D3, REQ-NET-013) and no longer depends on the spelling (STEP-M4A-260). |
 | 19 | Responses say `connection: keep-alive` but the socket is closed after each response. | device (2026-10-07) | **Fixed**: keep-alive honoured under conditions [OAS] 298-319, 425. | History: one connection per request stays (D3), legal on 1.3.1 (STEP-M4A-260). |
 | 20 | The Encedo app accepts only the scopes it knows: a push for `keymgmt:search` is shown as unknown and cannot be rejected, so the wait times out. | device (2026-10-12) | **Unknown**: app and cloud behaviour, not firmware; [C-SDK] lists it among the broker findings that still hold. | Still unknown: unchanged advice; re-checked at M4B with the real app. |
@@ -661,7 +666,22 @@ HEM differs, `docs/FW-1.3.1-DIFFERENCES.md` records it):
   the configured host name [OAS] 1565-1568.
 - **Idle and DoS limits.** 2 s idle before or between requests, and the
   DoS protection bounds the header block (factory default 2 s); the
-  connection is closed with no HTTP status [OAS] 52, 424.
+  connection is closed with no HTTP status [OAS] 52, 424. At most 32
+  headers, and over HTTPS a header block of at most 11680 B [OAS] 46,
+  51-52, 100. The physical unit (2026-12-08, STEP-M4B-010) closed an idle
+  connection after ~2 s, and answered 33 headers or a ~12 KB header block
+  with no byte and a close, without restarting; 32 headers and an ~8 KB
+  block were served (D-13).
+- **TLS.** TLS 1.3 only, with `TLS_CHACHA20_POLY1305_SHA256` and
+  `TLS_AES_256_GCM_SHA384` [OAS] 46; the reference says nothing about
+  ALPN. The physical unit (2026-12-08, STEP-M4B-010) refused TLS 1.2
+  (alert `protocol_version`) and a client offering only
+  `TLS_AES_128_GCM_SHA256` (alert `handshake_failure`), negotiated both
+  listed suites, and selected no ALPN protocol when `http/1.1` was offered
+  (D-13).
+- **Clock with `trusted_ts` on.** Logins get 403 until the RTC is set
+  (§2), and only a check-in sets it [OAS] 8096-8097. The physical unit has
+  `trusted_ts` on and behaved so after every restart (§11 risk 4).
 - **Login delay.** At least 500 ms per login-proof reply, 1500 ms after
   more than three failures [OAS] 734-739; the challenge is not delayed
   [OAS] 646.
@@ -1156,6 +1176,16 @@ Decomposed 2026-11-29 and approved under that day's standing approval
    login sets the clock itself [OAS] 741-747, so the dependency shrinks to
    provisioning, which needs a set clock [OAS] 863, and to devices with
    `trusted_ts` on; how the physical unit behaves is an M4B item.
+   **RESOLVED for `trusted_ts` on (physical unit, 2026-12-05 and
+   2026-12-07, STEP-M4B-010):** after every reboot and power cycle the
+   clock was unset and logins got 403 until a check-in with
+   `api.encedo.com`; the host's clock cannot set it. The client's automatic
+   recovery got through with one check-in each time. A consumer with
+   recovery off would be locked out after a restart of such a device, and
+   `api.encedo.com` must stay reachable. Drift (2026-12-07 to 2026-12-08,
+   about 20.6 h without a restart, host clock NTP-synchronised): the
+   device clock ran slow by 38-68 ppm, about 4 s a day (3.3-5.9 s),
+   against the ~8 % fast of 1.2.2.
 5. **Undocumented broker.** The mobile-approval broker API was
    reconstructed and can change server-side [C-SDK]. Containment: it is
    isolated behind the approval relay interface.
@@ -1176,6 +1206,8 @@ Decomposed 2026-11-29 and approved under that day's standing approval
    criterion, so the risk closes at the M3B gate. M3B was cancelled
    (2026-11-29); the check is carried to M4B, and on 1.3.1 the check-in
    `newcrt` installs a certificate as well [OAS] 542-543 (quirk 16).
+   STEP-M4B-010 did not run it: not chosen, so carried by the user
+   decision of 2026-12-05; 1.0.0 is not blocked (REQ-SYS-014).
 8. **Largest token lifetime unknown.** 8 hours works [C-SDK]; nothing
    above was tested and no maximum is documented. *Resolved by:* M1B probe.
    **RESOLVED (2026-10-09):** the device copies whatever lifetime is
@@ -1279,3 +1311,21 @@ Decomposed 2026-11-29 and approved under that day's standing approval
     back to IPv4, so Caddy is published on both `127.0.0.1` and `[::1]`
     (loopback only), on a dedicated port (default 18443); the CI runner is
     STEP-M4A-280's.
+21. **USB mode crashes a virtual-machine test host.** On 2026-12-07
+    (STEP-M4B-010) the test host, a QEMU virtual machine with the unit on
+    USB passthrough, crashed after the USB-mode request, when the unit
+    re-enumerated as `04d8:ec95` CDC-ACM instead of `04d8:ec9c` CDC-ECM
+    with mass storage; the client's record was lost, and that its request
+    reached the unit is inferred. A plain detach (shutdown, unplug) did not
+    crash it. The acknowledgement, the restart ~2 s after the 200 and the
+    end of HTTP traffic [OAS] 3114-3115, 3124 stay open (REQ-SYS-026,
+    D-34), to be tested on a host that survives the re-enumeration, e.g.
+    bare metal (user decision 2026-12-07).
+22. **Physical evidence from an R&D build.** The M4B unit runs
+    `Encedo nGINE FW v1.3.1-DIAG-DEBUG`, not a release image
+    [OAS] 34-35. On 2026-12-05 it issued a `storage:disk2` token, as a
+    DEBUG build does [OAS] 287 (D-32); the client refuses that scope before
+    any request on every build (REQ-AUTH-028).
+    `tests/integration/scopes.test.ts` expects a release build's 400
+    [OAS] 810-817 and is to be adapted by STEP-M4B-050; the 400 itself is
+    carried to a release image (user decision 2026-12-07).

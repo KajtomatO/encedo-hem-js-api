@@ -3,7 +3,7 @@ id: REQ-SYS-010
 title: Paged audit-log listing
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; start_point M2.4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 8087-8227 the three list routes, 8090-8108 files, `total` and retention, 8110-8115 build, route and access, 8189-8216 `{limit}`, 9064-9076 `LoggerOffset` / `LoggerLimit`, 12809-12844 `LoggerListReply`)
 depends_on: ["REQ-AUTH-005", "REQ-API-011"]
 supersedes: null
@@ -63,5 +63,8 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
       `offset`, `listed`, `oldest`, `newest`, `current` present, the current
       id not listed; limit 1 → one id; offset 1 → an empty page
       (`tests/integration/config-logger.test.ts`).
-- [ ] (M4B) the listing of the physical unit after its initialisation on
-      1.3.1 is recorded.
+- [x] (M4B) the listing of the physical unit after its initialisation on
+      1.3.1 is recorded. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/config-logger.test.ts`): `total` 4, four ids on the
+      first page, the current file not listed; a limit of 1 gave one id, an
+      offset of `total` an empty page.

@@ -3,7 +3,7 @@ id: REQ-OPS-022
 title: X-Wing decapsulation
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 7256-7331, 7267-7281, 7308-7322, 12517-12539); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-021", "REQ-AUTH-005", "REQ-AUTH-029", "REQ-API-002", "REQ-API-009", "REQ-NET-003"]
 supersedes: null
@@ -48,4 +48,8 @@ proposal, on the STEP-M4A-290 review list for the user. Statuses: 400, 403,
       different secret; a `ct_X` of 32 zero bytes raises
       `HemOperationFailedError`; an `HPKE`-mode `MLKEM768` key raises
       `HemBadRequestError` — STEP-M4A-180 (2026-11-29): `tests/integration/pqc.test.ts`, run 20261129T142602Z, both policy legs, hem-playground f475f49f (same secret; changed ct_M another secret; zero ct_X 406; HPKE-mode MLKEM768 400).
-- [ ] (M4B) the round trip with REQ-OPS-021 on the physical 1.3.1 device.
+- [x] (M4B) the round trip with REQ-OPS-021 on the physical 1.3.1 device. —
+      STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/pqc.test.ts`): decapsulation recovered the secret of
+      REQ-OPS-021's encapsulation (`alg` `X-Wing`, on the same token); a
+      changed `ct_M` gave another secret, a zero `ct_X` 406.

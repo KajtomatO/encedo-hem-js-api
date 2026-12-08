@@ -3,7 +3,7 @@ id: REQ-OPS-024
 title: HPKE open
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 7488-7588, 7500-7513, 7553-7578, 12655-12701); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-023", "REQ-AUTH-005", "REQ-AUTH-029", "REQ-API-002", "REQ-API-009", "REQ-API-019", "REQ-NET-003"]
 supersedes: null
@@ -57,5 +57,8 @@ plaintext is secret material (REQ-API-009). Introduced in M4. Approved: user dec
       raises `HemOperationFailedError`; a private key without the `HPKE`
       flag raises `HemForbiddenError`; an imported public key raises
       `HemBadRequestError`. — STEP-M4A-190 (2026-11-29): `tests/integration/hpke.test.ts`, run 20261129T151350Z, hem-playground f475f49, both policy legs.
-- [ ] (M4B) the round trips of REQ-OPS-023 open on the physical 1.3.1
-      device.
+- [x] (M4B) the round trips of REQ-OPS-023 open on the physical 1.3.1
+      device. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/hpke.test.ts`): every round trip of REQ-OPS-023
+      opened with the default suite; a local seal (0020-0003-0002) opened on
+      the device; another aad, info, aead or one changed `ct` byte 406.

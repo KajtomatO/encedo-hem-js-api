@@ -3,7 +3,7 @@ id: REQ-AUTH-024
 title: Mobile-app pairing step 2
 status: verified
 priority: must
-revision: 4
+revision: 5
 source: start_point §5; https://github.com/KajtomatO/encedo-hem-c-api (ext/validate status texts, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; virtual HEM policy; standing approval); OAS 1133-1231, 1337-1344, 9758-9825 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-005", "REQ-API-002"]
 supersedes: null
@@ -55,4 +55,8 @@ user decision 2026-11-29 (standing approval).
       2026-11-29 from the (M3B) box "attended: a real phone is paired and
       appears in the key list" (M3B cancelled, user decision 2026-11-29). — STEP-M4A-200 (2026-11-29): `tests/disposable/40-ext-authenticator.test.ts`, run 20261129T160017Z, hem-playground f475f49, both policy legs: the record listed with the description `EXTAID` + pid and the `EHEMTEST` label, the same app key again → `HemDeviceStateError` 409 with no second record, the record deleted in teardown.
 - [ ] (M4B) attended, physical 1.3.1 device: a real phone is paired and
-      appears in the key list — carried from M3B — user decision 2026-11-29.
+      appears in the key list — carried from M3B — user decision 2026-11-29. —
+      STEP-M4B-010: not run, the phone already paired with the unit was used
+      and no new pairing was made; a new pairing is carried to a future unit
+      that may be wiped by the user decision of 2026-12-05, confirmed
+      2026-12-07; 1.0.0 is not blocked.

@@ -3,7 +3,7 @@ id: REQ-OPS-018
 title: Key material derived from a stored HMAC key
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 385-387, 441, 6739-6870, 6822-6850, 12364-12417); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-009", "REQ-API-019", "REQ-NET-003"]
 supersedes: null
@@ -54,4 +54,9 @@ Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
       (REQ-OPS-001) of `[1]32 || info || [256]32`; `HKDF` outputs of 16 and
       128 bytes are returned, equal for equal inputs and different for
       another salt; a `SHA3-256` key raises `HemBadRequestError`. — STEP-M4A-170 (2026-11-29): `tests/integration/random-kdf-otp.test.ts` (SP800-108 32 B = the device HMAC of [1]32 || info || [256]32; HKDF 16 / 128 B stable per salt, another salt differs; SHA3-256 key 400; also byte-exact HKDF and SP 800-108 against the local derivation on a derived key), run 20261129T133248Z, hem-playground f475f49, both policy legs.
-- [ ] (M4B) the `SP800-108` / HMAC equality on the physical 1.3.1 device.
+- [x] (M4B) the `SP800-108` / HMAC equality on the physical 1.3.1 device. —
+      STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/random-kdf-otp.test.ts`): `SP800-108` of 32 bytes on
+      a created `SHA2-256` key equals the device HMAC of [1]32 || info ||
+      [256]32; on a derived key it is byte-exact for 16, 32, 64 and 128 bytes
+      and without info.

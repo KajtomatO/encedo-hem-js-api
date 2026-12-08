@@ -3,7 +3,7 @@ id: REQ-KEY-003
 title: Find keys by description
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4411-4544 search, 4420-4425 pattern, 4435-4442 access, 4450-4454 paging, 4529-4530 404, 11338-11361 envelope, 11422-11452 request); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-KEY-005"]
 supersedes: null
@@ -87,5 +87,9 @@ decision 2026-11-29 (standing approval).
       `findByDescription`; a pattern that matches nothing gives an empty page
       whose `total` is the record count — STEP-M4A-100 (2026-11-29), run
       20261129T084519Z, both policy legs: `tests/integration/keys.test.ts`.
-- [ ] (M4B) the same on the physical 1.3.1 device, including an unaligned
-      substring pattern.
+- [x] (M4B) the same on the physical 1.3.1 device, including an unaligned
+      substring pattern. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/keys.test.ts`): a 128-byte description found by a
+      prefix, a suffix and a substring (7 bytes at offset 61); the bytes `ff
+      fe 10` found at the unaligned byte offset 2; a pattern that matches
+      nothing gave an empty page whose `total` is the record count (16).

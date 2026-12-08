@@ -3,7 +3,7 @@ id: REQ-KEY-005
 title: Key type presented as flags and algorithm
 status: verified
 priority: must
-revision: 8
+revision: 9
 source: user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 11229-11243 type table, 11264-11280 type string, 11417-11420 type names); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: []
 supersedes: null
@@ -63,5 +63,9 @@ decision 2026-11-29 (standing approval).
       (`EXTAID` description, OAS 11285-11295) parses with no unknown token —
       for STEP-M4A-200, the first step that creates a pairing record live (the
       fresh module has none). — STEP-M4A-200 (2026-11-29): `tests/disposable/40-ext-authenticator.test.ts`, run 20261129T160017Z, hem-playground f475f49, both policy legs: `ECDH,CURVE25519` in list and get, no unknown token.
-- [ ] (M4B) the same on the physical 1.3.1 device; any token not in the
-      [OAS] is recorded.
+- [x] (M4B) the same on the physical 1.3.1 device; any token not in the
+      [OAS] is recorded. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/keys.test.ts`, `keys-secp-mode.test.ts`):
+      `ATT,AES128`, `ATT,AES256`, `ATT,PKEY,ExDSA,ED25519`, `ATT,SHA2-256`,
+      `CERT,GENERIC_DER`, `ECDH,CURVE25519`, `PKEY,GENERIC_DER` and the 24
+      created types all parsed; no token outside the [OAS].

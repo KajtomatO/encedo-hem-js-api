@@ -3,7 +3,7 @@ id: REQ-TEST-014
 title: Policy-dependent live tests assert the branch of the module's own policy
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: user decision 2026-11-29 (standing approval; decision 5 — policy matrix 0x0 / 0x7, no policy names vs raw_ecdh_enabled + pubkey_in_search + pubkey_in_list); ref/api/hem-api-1.3.1.yaml (OAS 380-384 the policy is set once at init, 9655-9664 `policy` in the init configuration, 4343-4347 `pubkey_in_list`, 4455-4459 `pubkey_in_search`, 6590-6598 and 6700-6703 `raw_ecdh_enabled`); https://github.com/KajtomatO/encedo-hem-c-api (the same two legs for its 2.0.0)
 depends_on: ["REQ-TEST-007", "REQ-TEST-012"]
 supersedes: null
@@ -51,5 +51,10 @@ decision 2026-11-29 (standing approval).
 - [x] Local run: both legs, each on a fresh module, pass the integration
       and disposable suites; the run log shows each leg's policy read back
       (STEP-M4A-290). — STEP-M4A-290 (2026-11-30): gate run 20261130T025205Z on 061df80 (version 1.0.0-rc.1), re-run 20261130T032432Z on the final candidate commit 791813a with the same results (leg `all` 380 s), hem-playground f475f49f0d85c915977a7e0544720f994b75ea17 (manager 171dde8, manager/sdk 612d14c): leg `none` "policy read back [], requested []", integration 26 files / 170 passed, disposable 12 files / 42 passed, 2 skipped (D-25, D-27), 377 s; leg `all` "policy read back ["raw_ecdh_enabled","pubkey_in_search","pubkey_in_list"]" (as requested), the same counts, 379 s; no test `todo`; leak check clean on both legs.
-- [ ] (M4B) on the physical unit the same tests pass with the unit's own
-      policy, recorded in REQ-TEST-009.
+- [x] (M4B) on the physical unit the same tests pass with the unit's own
+      policy, recorded in REQ-TEST-009. — STEP-M4B-010, integration run
+      2026-12-05: the policy read back is `["pubkey_in_search",
+      "pubkey_in_list"]` (REQ-TEST-009); the raw-ECDH tests asserted the 403
+      branch and the list and search tests the public-key branches, and all
+      passed (`tests/integration/ecdh.test.ts`, `keys-secp-mode.test.ts`,
+      `keys-extras.test.ts`).

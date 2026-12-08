@@ -3,7 +3,7 @@ id: REQ-SYS-025
 title: Dashboard activation
 status: verified
 priority: must
-revision: 4
+revision: 5
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 3093-3111 shared upgrade access, 3350-3402 operation, 3370-3377 check order, busy flag and audit)
 depends_on: ["REQ-SYS-017", "REQ-API-011"]
 supersedes: null
@@ -42,4 +42,8 @@ user decision 2026-11-29 (standing approval).
       (`tests/disposable/60-upgrade.test.ts`).
 - [ ] (M4B) attended, only if the user provides an Encedo-signed dashboard
       archive and decides to: upload, check and activation complete on the
-      physical unit.
+      physical unit. — STEP-M4B-010: not run, no Encedo-signed dashboard
+      archive was provided; not chosen, so carried by the user decision of
+      2026-12-05 (the optional checks chosen were reboot and power,
+      passphrase and storage, browser CORS and the approval on the paired
+      phone); 1.0.0 is not blocked.

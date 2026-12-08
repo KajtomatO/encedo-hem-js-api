@@ -3,7 +3,7 @@ id: REQ-AUTH-029
 title: One acquisition for a scope set
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (firmware 1.3.x only; every non-DIAG operation bound; standing approval); OAS 228, 244-251, 263-268, 770-772, 1342, 1446-1448, 7197-7198, 7275-7276, 7376-7377, 7507-7508, 9209-9226 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api (scope sets and prefetch, 2.0.0)
 depends_on: ["REQ-AUTH-001", "REQ-AUTH-002", "REQ-AUTH-004", "REQ-AUTH-028"]
 supersedes: null
@@ -67,4 +67,12 @@ as the values joined by single spaces (OAS 1342). Modelled on [C-SDK]
       both calls.
 - [ ] (M4B) attended, physical 1.3.1 device: one approval on the real phone
       for a two-value set serves calls for both values, and what the app
-      shows for a set is recorded.
+      shows for a set is recorded. — STEP-M4B-010, attended run 2026-12-05
+      (`tests/attended/mobile-approval-m4.test.ts`, push 6, the rerun after
+      the first attempt timed out after 180 s and the user updated the
+      Encedo app — user statement 2026-12-05): one approval for
+      {`keymgmt:list`, `keymgmt:use:<kid>`}, the token's `scope` claim the
+      array of both, served `keys.list` (4 keys) and an HMAC (32 bytes)
+      with one approval request in all. What the app showed for the set was
+      not recorded and the user does not remember it — that part is carried
+      by the user decision of 2026-12-07.

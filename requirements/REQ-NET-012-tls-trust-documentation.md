@@ -3,7 +3,7 @@ id: REQ-NET-012
 title: Custom TLS trust through the caller's fetch documented
 status: verified
 priority: must
-revision: 10
+revision: 11
 source: start_point §6 Q4; start_point G6; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-10-07 (methods built on REQ-NET-013); user decision 2026-11-29 (standing approval; firmware 1.3.x only; the Node.js transport kept); ref/api/hem-api-1.3.1.yaml (OAS 46 TLS 1.3 only and cipher suites, 48 handshake failure, 330 HSTS, 452-463 TLS material after the upgrade, 540-543 certificate replaced by check-in); https://github.com/encedo/hem-playground (Caddy's local CA in front of the local virtual HEM)
 depends_on: ["REQ-NET-001"]
 supersedes: null
@@ -75,7 +75,15 @@ approval). Introduced in M1.
       `Sectigo Public Server Authentication Root E46` to `USERTrust ECC
       Certification Authority`. Default (system) trust works. Firmware
       1.2.2 history.
-- [ ] (M4B) after the upgrade to 1.3.1 and the re-initialisation, the
+- [x] (M4B) after the upgrade to 1.3.1 and the re-initialisation, the
       documented methods reach the device; the certificate's issuer,
       subject and validity and the negotiated TLS version and suite are
-      recorded.
+      recorded. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/reach.test.ts`, `transport.test.ts`), the unit
+      upgraded and initialised again by the user before the step: by host name
+      with an explicit `ca` (Node's bundled roots) and by IP address with the
+      host name as `servername` both reached it; certificate subject
+      `CN=my.ence.do`, issuer `ZeroSSL ECC DV SSL CA 2` (ZeroSSL GmbH, AT),
+      valid 2026-12-02 00:00:00 to 2027-03-02 23:59:59 GMT, chain through
+      `Sectigo Public Server Authentication Root E46` to `USERTrust ECC
+      Certification Authority`; TLSv1.3 with `TLS_CHACHA20_POLY1305_SHA256`.

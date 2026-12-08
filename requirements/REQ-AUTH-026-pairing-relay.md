@@ -3,7 +3,7 @@ id: REQ-AUTH-026
 title: Pairing through a replaceable relay
 status: verified
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; https://github.com/KajtomatO/encedo-hem-c-api; user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled)
 depends_on: ["REQ-AUTH-023", "REQ-AUTH-024", "REQ-AUTH-016"]
 supersedes: null
@@ -48,4 +48,7 @@ is carried to M4B (user decision 2026-11-29).
 - [x] Removing a pairing is a key delete of that key id (REQ-KEY-007).
 - [ ] (M4B) attended, physical 1.3.1 device: a real phone is paired through
       the default relay and then approves a request — carried from M3B —
-      user decision 2026-11-29.
+      user decision 2026-11-29. — STEP-M4B-010: not run, the phone already
+      paired with the unit was used and no new pairing was made; a new
+      pairing is carried to a future unit that may be wiped by the user
+      decision of 2026-12-05, confirmed 2026-12-07; 1.0.0 is not blocked.

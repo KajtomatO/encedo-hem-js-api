@@ -3,7 +3,7 @@ id: REQ-SYS-003
 title: Single health operation
 status: verified
 priority: must
-revision: 7
+revision: 8
 source: start_point M1.5; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 1554-1557 status access, 357 503 soft brick, 10073-10093 `fls_state`, 10113-10121 `defrag`, 10122-10135 `keystore`)
 depends_on: ["REQ-SYS-001", "REQ-NET-006", "REQ-API-002"]
 supersedes: null
@@ -60,6 +60,11 @@ decision 2026-11-29 (standing approval).
 - [x] Live on the local virtual HEM: an initialised module with its clock
       set reports healthy; a freshly created (uninitialised) module reports
       initialised false and healthy false. — STEP-M4A-080 (2026-11-29): run 20261129T071600Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: healthy on the initialised module (`tests/integration/system.test.ts`); the freshly created module reported reachable true, initialised false, healthy false (the init helper `scripts/playground-init.mjs` stops unless it does); the same after the classic wipe (`tests/disposable/10-wipe-reinit.test.ts`).
-- [ ] (M4B) the physical unit on 1.3.1 reports healthy after initialisation
+- [x] (M4B) the physical unit on 1.3.1 reports healthy after initialisation
       and check-in; with the unit unplugged the call reports unreachable
-      within the time limit.
+      within the time limit. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/checkin-health.test.ts`, `system.test.ts`): healthy
+      after check-in (reachable, initialised, self-test ok, clock set);
+      STEP-M4B-010, attended run 2026-12-05
+      (`tests/attended/power-cycle.test.ts`): unplugged, `reachable: false`,
+      `healthy: false` after 2079 ms, cause `ENETUNREACH`.

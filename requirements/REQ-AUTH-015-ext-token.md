@@ -3,7 +3,7 @@ id: REQ-AUTH-015
 title: Mobile approval step 2 — redeem the reply
 status: verified
 priority: must
-revision: 7
+revision: 8
 source: start_point M1.2; https://github.com/KajtomatO/encedo-hem-c-api (seed under the requested set, 300 s fallback, 2.0.0); criterion 1 rewording approved by the user 2026-10-12; user decision 2026-11-29 (firmware 1.3.x only; M3B cancelled; standing approval); OAS 157-166, 228-231, 1404-1538, 9942-10006 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-004", "REQ-AUTH-029", "REQ-API-002"]
 supersedes: null
@@ -62,6 +62,16 @@ narrows a set is an (M4B) observation. The M1B evidence is from firmware
       redeemed, and the token serves `keys.list`; a reply with a `ctx` that
       differs from the request's is refused with `HemUnauthenticatedError`,
       and the right reply is redeemed afterwards. — STEP-M4A-200 (2026-11-29): `tests/disposable/40-ext-authenticator.test.ts`, run 20261129T160017Z, hem-playground f475f49, both policy legs: the redeemed token served `keys.list`; replies with another `ctx` and with none → `HemUnauthenticatedError` 401, the right reply redeemed afterwards, the same reply again 401.
-- [ ] (M4B) attended, physical 1.3.1 device: a token obtained through
+- [x] (M4B) attended, physical 1.3.1 device: a token obtained through
       approval on the real phone is accepted, its lifetime is recorded, and
-      whether the app approves a two-value set unchanged is recorded.
+      whether the app approves a two-value set unchanged is recorded. —
+      STEP-M4B-010, attended run 2026-12-05
+      (`tests/attended/mobile-approval.test.ts`,
+      `mobile-approval-m4.test.ts`): approved tokens were accepted (key list;
+      HMAC on two keys, one push per key), role `app`, lifetime `exp − iat`
+      3599 s (1 h); the two-value set {`keymgmt:list`,
+      `keymgmt:use:<kid>`} got no answer within 180 s on the first attempt
+      (`HemApprovalTimeoutError`); the user then updated the Encedo app (user
+      statement 2026-12-05; the app versions were not recorded) and the rerun
+      was approved unchanged — the token's `scope` claim is the array equal
+      to the set.

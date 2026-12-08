@@ -3,7 +3,7 @@ id: REQ-API-011
 title: Clear error for operations the hardware build does not provide
 status: verified
 priority: must
-revision: 8
+revision: 9
 source: start_point G20; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 26-35 builds, 78 PPA-only routes on EPA, 107 and 3485 EPA uploads, 346 404 meaning, 2624, 2784, 2919, 3091 operations of all builds, 2979, 3151, 3206, 3228, 3278, 3366, 7812, 7877, 7929, 7963, 8110, 8161, 8200, 8293 PPA-only operations); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -81,6 +81,18 @@ re-approved: user decision 2026-11-29 (standing approval).
       `tests/disposable/50-storage.test.ts`). The upgrade flow — STEP-M4A-250 (2026-11-30): run 20261129T220653Z, hem-playground f475f49, both legs
       (`tests/disposable/60-upgrade.test.ts`: both uploads, both checks, the
       install and the activation's 406).
-- [ ] (M4B) the build of the physical 1.3.1 unit (PPA or EPA, from the
+- [x] (M4B) the build of the physical 1.3.1 unit (PPA or EPA, from the
       version and status replies) is recorded, and the PPA-only operations
-      the user allows run on it.
+      the user allows run on it. — STEP-M4B-010: a PPA build (`hwv` `PPA rev
+      2.2`, status `storage` `["60817407:rw", "181936124:-"]`, the storage
+      fields in the configuration; REQ-TEST-009). PPA-only operations run:
+      audit-log listing and download (integration run 2026-12-05,
+      `tests/integration/config-logger.test.ts`), storage lock and unlock of
+      disks 0 and 1 (attended run 2026-12-07,
+      `tests/attended/passphrase-storage.test.ts`, check-l; REQ-SYS-030,
+      REQ-SYS-031); none raised `HemUnsupportedError`. Not run: the
+      provisioning-certificate write and the firmware and dashboard uploads;
+      not chosen, so carried by the user decision of 2026-12-05 (no
+      provisioning; the optional checks chosen were reboot and power,
+      passphrase and storage, browser CORS and the approval on the paired
+      phone).

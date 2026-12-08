@@ -3,7 +3,7 @@ id: REQ-OPS-016
 title: ECDH followed by HKDF on the device
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 385-387, 441, 6575-6737, 6597-6599, 12250-12274, 12276-12362); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-010", "REQ-AUTH-005", "REQ-API-005", "REQ-API-009", "REQ-API-019", "REQ-NET-003"]
 supersedes: null
@@ -59,5 +59,9 @@ Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
       with salt and info, one of 16 bytes, one with defaults) under
       `HKDF-SHA2-256` equal the outputs computed locally with Web Crypto
       HKDF from the locally computed secret, with no 403. — STEP-M4A-160 (2026-11-29): `tests/integration/ecdh.test.ts`, run 20261129T123819Z (hem-playground f475f49), both legs: 32 / 16 / 32 bytes, all equal; also one `HKDF-SHA2-512` derivation of 128 bytes through a stored peer equal to the local one.
-- [ ] (M4B) one derivation on the physical 1.3.1 device equals the local
-      one.
+- [x] (M4B) one derivation on the physical 1.3.1 device equals the local
+      one. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/ecdh.test.ts`): three HKDF-SHA2-256 derivations (32,
+      16 and 32 bytes) equal Web Crypto HKDF over the local secret, and a
+      128-byte SHA-512 one with a stored peer equals the local one; no 403
+      under the unit's policy.

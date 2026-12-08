@@ -3,7 +3,7 @@ id: REQ-OPS-010
 title: ECDH shared secret
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; user decision 2026-11-29 (standing approval; policy matrix 0x0 / 0x7 on the virtual HEM); ref/api/hem-api-1.3.1.yaml (OAS 345, 380-384, 472-477, 6575-6737, 6582-6599, 6685-6715, 11642-11660, 12276-12356); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -88,6 +88,12 @@ re-approved: user decision 2026-11-29 (standing approval).
       48-byte digest of the local secret. — STEP-M4A-160 (2026-11-29): `tests/integration/ecdh.test.ts`, run 20261129T123819Z (hem-playground f475f49), leg `none`: the 403 (message naming both remedies) also for a stored peer and a mode-`ECDH` P-384 key; every equality above held.
 - [x] Live on the local virtual HEM, policy leg 0x7 (`raw_ecdh_enabled`
       set): raw ECDH with an X25519 key of mode `ECDH` returns the secret. — STEP-M4A-160 (2026-11-29): run 20261129T123819Z, leg `all`: equal to the local secret (32 bytes), also through a stored peer, and a mode-`ECDH` P-384 key gives the local 48-byte secret; the `ECDH_RAW` and digest results as on leg 0x0.
-- [ ] (M4B) on the physical 1.3.1 device: raw ECDH with a key of mode `ECDH`
+- [x] (M4B) on the physical 1.3.1 device: raw ECDH with a key of mode `ECDH`
       gives the 403 or the secret as the device's provisioned policy says,
-      and the raw secret of an `ECDH_RAW` X25519 key equals the local one.
+      and the raw secret of an `ECDH_RAW` X25519 key equals the local one. —
+      STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/ecdh.test.ts`), policy without `raw_ecdh_enabled`:
+      raw ECDH with keys of mode `ECDH` (X25519 by public key and by stored
+      peer, P-384) 403 `HemForbiddenError`, the message naming the policy; the
+      raw secret of an `ECDH_RAW` X25519 key (32 bytes) equals the local Web
+      Crypto one, also through the stored peer.

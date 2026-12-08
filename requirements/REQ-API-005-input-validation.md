@@ -3,7 +3,7 @@ id: REQ-API-005
 title: Inputs validated against the documented hard limits before sending
 status: verified
 priority: must
-revision: 10
+revision: 11
 source: start_point G17; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 104-106 request limits, 377-378 KIDs, 11397-11415 label and description, 5391, 5819, 6091, 6239, 6384, 6524 message sizes); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -61,4 +61,7 @@ measured is REQ-API-020. Introduced in M1; revised in M4 for firmware 1.3.1
       and a 128-byte description is listed with both unchanged — STEP-M4A-100
       (2026-11-29), run 20261129T084519Z, both policy legs:
       `tests/integration/keys.test.ts`.
-- [ ] (M4B) the same on the physical 1.3.1 device.
+- [x] (M4B) the same on the physical 1.3.1 device. — STEP-M4B-010, integration
+      run 2026-12-05 (`tests/integration/keys.test.ts`): a key with a
+      64-character label and a 128-byte description was listed with both
+      unchanged.

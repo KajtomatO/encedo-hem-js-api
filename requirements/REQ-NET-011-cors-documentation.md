@@ -3,7 +3,7 @@ id: REQ-NET-011
 title: Browser use and the device's origin allow-list documented
 status: verified
 priority: must
-revision: 7
+revision: 8
 source: start_point §6 Q6; user decision 2026-11-29 (standing approval; M3B cancelled, carried boxes re-labelled); ref/api/hem-api-1.3.1.yaml (OAS 52 DoS protection, 103 Origin length, 168-202 CORS, 351 status 412, 418-420 CORS changes, 9601 / 10378 / 10571 config field `origin`)
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -75,7 +75,7 @@ approval). Introduced in M1.
       virtual HEM does not model the CORS check of [OAS] 168-202, that is
       recorded in `docs/FW-1.3.1-DIFFERENCES.md` and the case is settled by
       the (M4B) criterion alone.
-- [ ] (M4B) attended: a call from a browser page is made with an allowed and
+- [x] (M4B) attended: a call from a browser page is made with an allowed and
       with a disallowed origin against the 1.3.1 device (the allow-list
       narrowed by a configuration write and restored afterwards); the
       outcomes, the error class of the disallowed call and the device's
@@ -87,4 +87,17 @@ approval). Introduced in M1.
       so the disallowed-origin case was carried to M3B (user decision
       2026-10-12). Also found then: Chromium blocks every request from
       another origin to the device's local address until the user allows
-      local network access (documented in the README).
+      local network access (documented in the README). — STEP-M4B-010,
+      attended run 2026-12-07 (`tests/attended/browser-cors-m4.test.ts`,
+      headless Chromium). The device's allow-list was `*.ence.do
+      *.encedo.com *.onchato.com encedo.github.io`, which already admits the
+      test's allowed origin `https://app.ence.do` and refuses its other
+      origin `https://app.example`. No narrowing write was made and nothing
+      had to be restored: the user accepted the unit's own allow-list in
+      place of the narrowing configuration write (user decision
+      2026-12-07). Allowed origin: status and a login with `keys.list` (3 keys)
+      succeeded (REQ-NET-009). Disallowed origin: the preflight was 412 with
+      only `X-Request-ID` echoed, no `Access-Control-Allow-Origin` ([OAS]
+      180-183); in the page both the status call and the login failed with
+      `HemUnreachableError` (cause `TypeError: Failed to fetch`), as the
+      README says.

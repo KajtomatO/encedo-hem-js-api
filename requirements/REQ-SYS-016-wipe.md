@@ -3,7 +3,7 @@ id: REQ-SYS-016
 title: Device wipe
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §5; start_point M3.2; start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 46 HTTPS listener, 452-463 upgrade from 1.2.2, 540-543 classic wipe keeps `/tmp`, 2163-2168 no FLS check, 2318-2328 `wipeout`, 10547-10558 `wipeout` field)
 depends_on: ["REQ-API-012", "REQ-API-013"]
 supersedes: null
@@ -55,4 +55,7 @@ re-approved: user decision 2026-11-29 (standing approval).
 - [ ] (M4B) attended and destructive: after the physical unit's upgrade to
       1.3.1, the wipe over plain HTTP brings it to not initialised; whether
       HTTPS is served after the wipe and after the re-initialisation is
-      recorded.
+      recorded. — STEP-M4B-010: not run, the unit was upgraded and provisioned
+      by the user before the step and the step made no wipe; carried to a
+      future unit that may be wiped by the user decision of 2026-12-05,
+      confirmed 2026-12-07; 1.0.0 is not blocked.

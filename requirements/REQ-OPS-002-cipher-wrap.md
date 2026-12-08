@@ -3,7 +3,7 @@ id: REQ-OPS-002
 title: AES key wrap
 status: verified
 priority: must
-revision: 7
+revision: 8
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 497-501, 6293-6433, 6306-6309, 6381-6413, 11711-11722, 12151-12198); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -59,4 +59,8 @@ approval).
       without `alg` raises `HemBadRequestError` and with `alg: 'AES128'`
       succeeds. — STEP-M4A-150 (2026-11-29), run 20261129T115101Z, both policy legs: 32 → 40 bytes; `AES128` key 400 without
       `alg`, 16 → 24 bytes with it; `tests/integration/crypto.test.ts`.
-- [ ] (M4B) the same three cases on the physical 1.3.1 device.
+- [x] (M4B) the same three cases on the physical 1.3.1 device. — STEP-M4B-010,
+      integration run 2026-12-05 (`tests/integration/crypto.test.ts`): 32 → 40
+      bytes with a stored `AES256` key; a stored `AES128` key 400
+      `HemBadRequestError` without `alg` and 16 → 24 bytes with `alg:
+      'AES128'`; also 2048 → 2056 bytes.

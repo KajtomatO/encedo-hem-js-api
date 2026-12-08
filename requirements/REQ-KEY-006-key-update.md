@@ -3,7 +3,7 @@ id: REQ-KEY-006
 title: Change a key's label or description
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 478-483 update per field, 4883-5007 update, 4898-4904 rewrite, 4906-4915 read-only and pairing records, 4959-4998 statuses, 11509-11538 request); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-API-019", "REQ-KEY-014"]
 supersedes: null
@@ -85,6 +85,13 @@ re-approved: user decision 2026-11-29 (standing approval).
       20261129T092347Z, both policy legs:
       `tests/integration/keys-m2.test.ts`; the updated key kept its list
       position on the virtual HEM (difference row D-19).
-- [ ] (M4B) the same on the physical 1.3.1 device, and whether an updated
+- [x] (M4B) the same on the physical 1.3.1 device, and whether an updated
       record moves to the end of the listing ([OAS] 4898-4899) is recorded
-      in the difference log.
+      in the difference log. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/keys-m2.test.ts`): a label-only update kept the
+      17-byte description, a description-only update kept the label and its
+      19 bytes were read back, an empty description removed it (in get and
+      list); an unknown key id 404 `HemNotFoundError` for a rename and a
+      removal. After the label-only update the key moved to the end of the
+      listing, from fourth to fifth of five records, as the reference says;
+      recorded in `docs/FW-1.3.1-DIFFERENCES.md`, row D-19.

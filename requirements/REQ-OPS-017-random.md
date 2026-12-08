@@ -3,7 +3,7 @@ id: REQ-OPS-017
 title: Random bytes from the device
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 250-257, 289-296, 6872-7005, 6886-6900, 6919-6923, 9038-9048, 12419-12428); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-030", "REQ-SYS-017", "REQ-NET-003", "REQ-API-009"]
 supersedes: null
@@ -48,5 +48,8 @@ Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
       for 1 and 8192 bytes give those lengths, and two calls differ; on a
       fresh uninitialised disposable module (behind
       `EHEM_TEST_DISPOSABLE=1`) the call succeeds without a token. — STEP-M4A-170 (2026-11-29): `tests/integration/random-kdf-otp.test.ts` (32, 1, 8192 bytes, two 8192-byte draws differ) and `tests/disposable/10-wipe-reinit.test.ts` (32 and 64 bytes without a token after the wipe), run 20261129T133248Z, hem-playground f475f49, both policy legs.
-- [ ] (M4B) 32 and 8192 bytes on the physical 1.3.1 device with a cached
-      token of another scope.
+- [x] (M4B) 32 and 8192 bytes on the physical 1.3.1 device with a cached
+      token of another scope. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/random-kdf-otp.test.ts`): after an HMAC with a
+      `keymgmt:use:<kid>` token, `random(32)` and `random(8192)` ran with no
+      further login, on the same bearer.

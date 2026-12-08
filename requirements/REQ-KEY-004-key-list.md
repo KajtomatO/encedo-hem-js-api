@@ -3,7 +3,7 @@ id: REQ-KEY-004
 title: Paged key listing
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point §3; start_point M1.4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4122-4329 list routes, 4127-4134 record set, 4149-4152 paging, 4205-4234 statuses, 9008-9036 offset / limit, 11332-11361 envelope); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-KEY-005", "REQ-API-006"]
 supersedes: null
@@ -78,4 +78,7 @@ re-approved: user decision 2026-11-29 (standing approval).
       both policy legs: `tests/integration/keys.test.ts` (17 records, pages of
       15 and 2; the search envelope lacks `invalid` on the simulator,
       difference row D-18).
-- [ ] (M4B) the same on the physical 1.3.1 device.
+- [x] (M4B) the same on the physical 1.3.1 device. — STEP-M4B-010, integration
+      run 2026-12-05 (`tests/integration/keys.test.ts`): 17 records across
+      pages of 15 and 2, `listAll` 17, none unreadable; each reply carried the
+      four counters (`deleted` 126, `invalid` 0).

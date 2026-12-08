@@ -3,7 +3,7 @@ id: REQ-SYS-029
 title: Device reboot
 status: verified
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; start_point M3.3; user decision 2026-11-29 (M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 3858-3907 operation, 3869-3886 access, effect and bootloader reset counter, 216-221 per-boot session key)
 depends_on: ["REQ-API-013", "REQ-SYS-017"]
 supersedes: null
@@ -32,6 +32,10 @@ refreshed for firmware 1.3.1 in M4 (record-only edit, meaning unchanged).
 - [x] The scope used is `system:config`.
 - [x] A dropped connection after the request is handled per REQ-API-013.
 - [x] A 409 (install in progress) raises `HemDeviceStateError`.
-- [ ] (M4B) attended and disruptive: the physical unit is rebooted and the
+- [x] (M4B) attended and disruptive: the physical unit is rebooted and the
       time until it answers again is recorded — carried from M3B — user
-      decision 2026-11-29.
+      decision 2026-11-29. — STEP-M4B-010, attended run 2026-12-05
+      (`tests/attended/power-cycle.test.ts`): `system.reboot()` answered
+      `acknowledged: true`; unreachable on the way, it answered again 14 s
+      after the request with uptime 7 s and the clock cleared; the next call
+      succeeded in 1323 ms with one login and one automatic check-in.

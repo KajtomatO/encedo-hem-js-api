@@ -3,7 +3,7 @@ id: REQ-AUTH-014
 title: Mobile approval step 1 — authorization request
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point M1.2; https://github.com/KajtomatO/encedo-hem-c-api (strict epk, byte limits, ctx binding, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; standing approval); OAS 362-372, 413-414, 1298-1402, 9844-9873 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-API-005", "REQ-API-018", "REQ-API-020", "REQ-AUTH-028", "REQ-AUTH-029"]
 supersedes: null
@@ -60,5 +60,12 @@ approval).
 - [x] Live on the local virtual HEM: the device returns an authorization request for
       `keymgmt:list`, for the set {`keymgmt:list`, `keymgmt:gen`} and with a
       `ctx` and a `note` of the maximum byte length. — STEP-M4A-200 (2026-11-29): `tests/integration/ext-auth.test.ts`, run 20261129T160017Z, hem-playground f475f49, both policy legs: each `authreq` verified with X25519(relay key, EID); `ctx` (64 bytes) and `note` (128 bytes) of multi-byte UTF-8 echoed; lifetime 3600 s.
-- [ ] (M4B) attended: whether the real Encedo app echoes a requested `ctx`
-      in its reply, so that the approval is redeemed, is recorded.
+- [x] (M4B) attended: whether the real Encedo app echoes a requested `ctx`
+      in its reply, so that the approval is redeemed, is recorded. —
+      STEP-M4B-010, attended runs 2026-12-05
+      (`tests/attended/mobile-approval-m4.test.ts`, push 7): the user
+      approved a request with `ctx` and redeeming the app's reply gave 401
+      `HemUnauthenticatedError` at 20:40Z and, after the user had updated
+      the Encedo app (user statement 2026-12-05; the app versions were not
+      recorded), again at 20:47Z — consistent with the app not echoing
+      `ctx`; the 401 does not show why the reply was refused.

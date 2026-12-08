@@ -3,7 +3,7 @@ id: REQ-OPS-021
 title: X-Wing encapsulation
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 264-268, 7171-7254, 7232-7245, 12493-12515); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-AUTH-029", "REQ-API-002", "REQ-API-009", "REQ-NET-003"]
 supersedes: null
@@ -57,4 +57,8 @@ Statuses: 400 for field and key-type errors, 403 for a missing scope or role
       1120 bytes after one login for both scopes, and REQ-OPS-022 recovers
       the same secret; an `ED25519` key as `ext_kid` raises
       `HemBadRequestError` — STEP-M4A-180 (2026-11-29): `tests/integration/pqc.test.ts`, run 20261129T142602Z, both policy legs, hem-playground f475f49f (one login, one bearer with the two-value scope; 32 / 1120 B; decaps the same secret; ED25519 ext_kid 400; HPKE-mode MLKEM768 encapsulates).
-- [ ] (M4B) the round trip with REQ-OPS-022 on the physical 1.3.1 device.
+- [x] (M4B) the round trip with REQ-OPS-022 on the physical 1.3.1 device. —
+      STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/pqc.test.ts`): encapsulation gave a 32-byte secret
+      and a 1120-byte ciphertext after one login for both scopes;
+      decapsulation on the same token recovered the secret.

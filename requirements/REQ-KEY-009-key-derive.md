@@ -3,7 +3,7 @@ id: REQ-KEY-009
 title: Derive a key by HKDF from an ECDH secret or an HMAC key
 status: verified
 priority: must
-revision: 7
+revision: 8
 source: start_point §4; start_point G16; user decision 2026-10-27 (SECP default mode); user decision 2026-11-29 (standing approval; the open M2B box); ref/api/hem-api-1.3.1.yaml (OAS 5132-5290 derive, 5142-5153 IKM, 5155-5162 KDF, 5164-5172 target flags, 5174-5176 scope, 5240-5277 statuses, 11576-11640 request); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-API-019", "REQ-KEY-014"]
 supersedes: null
@@ -129,6 +129,12 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
       (`tests/integration/keys-secp-mode.test.ts`); the `HPKE`-only parent
       and a peerless `CURVE25519` parent → 406
       (`tests/integration/keys-derive.test.ts`).
-- [ ] (M4B) on the physical 1.3.1 device: the `SECP256R1` derive without
+- [x] (M4B) on the physical 1.3.1 device: the `SECP256R1` derive without
       `mode` (quirk 21 of 1.2.2) and the byte-exact `SHA2-256` case —
-      carried from M2B — user decision 2026-11-29.
+      carried from M2B — user decision 2026-11-29. — STEP-M4B-010, integration
+      run 2026-12-05 (`tests/integration/keys-secp-mode.test.ts`,
+      `keys-derive.test.ts`): a `SECP256R1` target derived without `mode` is
+      listed `PKEY,ECDH,SECP256R1` and completes an ECDH (32 bytes), the same
+      derive again 409; a `SHA2-256` key from a `CURVE25519` parent and a
+      local X25519 peer is HKDF-SHA512(Z, salt, `encedo-derive:v1:sha2-256`) —
+      HMAC and key id match, without and with a salt.

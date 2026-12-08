@@ -3,7 +3,7 @@ id: REQ-NET-009
 title: Only headers the device's CORS policy allows
 status: verified
 priority: must
-revision: 7
+revision: 8
 source: start_point §6 Q6; user decision 2026-11-29 (standing approval; optional caller-supplied X-Request-ID is in, the header allow-list grows — a decision taken by Claude under that approval); ref/api/hem-api-1.3.1.yaml (OAS 30-31 builds, 107 uploads, 111 X-Request-ID, 195-202 preflight, 418-420 CORS changes)
 depends_on: []
 supersedes: null
@@ -56,7 +56,19 @@ approval). Introduced in M1.
       echoing the origin and allowing `Authorization`. Chromium first
       requires the user's local-network-access permission for the site
       (tests/attended/browser.test.ts). Firmware 1.2.2 history.
-- [ ] (M4B) attended: from a browser page whose origin is on the allow-list
+- [x] (M4B) attended: from a browser page whose origin is on the allow-list
       of the 1.3.1 device, a login and a key list with a caller-supplied
       `X-Request-ID` pass the preflight and succeed; the preflight's
-      `Access-Control-Allow-Headers` is recorded.
+      `Access-Control-Allow-Headers` is recorded. — STEP-M4B-010, attended
+      run 2026-12-07 (`tests/attended/browser-cors-m4.test.ts`, headless
+      Chromium), device allow-list `*.ence.do *.encedo.com *.onchato.com
+      encedo.github.io`: a page at `https://app.ence.do` logged in and
+      listed the keys (3) with the caller-supplied `X-Request-ID`
+      `m4b-cors.1`. The preflight from that origin: 204,
+      `Access-Control-Allow-Origin` the origin echoed,
+      `Access-Control-Allow-Methods` `GET, POST, DELETE, OPTIONS`,
+      `Access-Control-Allow-Headers` `Content-Type, Authorization,
+      X-Request-ID, Content-Disposition`, `Access-Control-Max-Age` 86400,
+      `Vary: Origin`, `Access-Control-Allow-Private-Network: true`,
+      `Private-Network-Access-Name: encedo-ppa`, `X-Request-ID` echoed — as
+      [OAS] 195-202 describes for a PPA.

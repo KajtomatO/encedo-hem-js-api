@@ -3,7 +3,7 @@ id: REQ-SYS-009
 title: Audit-log verification key
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; start_point M2.3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 512-513 labelled proof, 7988-8045 operation, 7994-8003 key and signed message, 8004-8017 build, route, access and key derivation, 8042 409, 12779-12807 `LoggerKeyReply`)
 depends_on: ["REQ-AUTH-005", "REQ-API-004"]
 supersedes: null
@@ -50,5 +50,8 @@ decision 2026-11-29 (standing approval).
       proof verifies with REQ-SYS-041 — STEP-M4A-210 (2026-11-29), run 20261129T170349Z, both legs:
       32 / 32 / 64 bytes, the labelled proof valid and the raw-nonce check
       not (`tests/integration/config-logger.test.ts`).
-- [ ] (M4B) on the physical unit the reply's proof verifies with
-      REQ-SYS-041.
+- [x] (M4B) on the physical unit the reply's proof verifies with
+      REQ-SYS-041. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/config-logger.test.ts`): a 32-byte key and nonce, a
+      64-byte signed nonce; the labelled proof verifies with REQ-SYS-041, the
+      older raw-nonce proof does not.

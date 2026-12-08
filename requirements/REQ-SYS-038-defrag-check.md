@@ -3,7 +3,7 @@ id: REQ-SYS-038
 title: Key-storage reclaim report
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound — defrag named); ref/api/hem-api-1.3.1.yaml (OAS 397 new route, 524-530 append-only key storage, 3946-4015 operation, 3953-3963 broken key chain, 3965-3976 builds, check order, RAM and lock, 4000-4014 statuses, 11169-11216 `SystemOpsDefragReport`); https://github.com/KajtomatO/encedo-hem-c-api (its defrag check, 2.0.0)
 depends_on: ["REQ-AUTH-005", "REQ-API-006", "REQ-API-002"]
 supersedes: null
@@ -59,5 +59,9 @@ run, which this report makes visible. Introduced in M4.
       STEP-M4A-240 (2026-11-29): run 20261129T205029Z, hem-playground f475f49, both legs,
       `tests/integration/defrag-check.test.ts`; the report is in
       `docs/FW-1.3.1-DIFFERENCES.md` (run of STEP-M4A-240, D-30).
-- [ ] (M4B) the report of the physical unit after its initialisation on
-      1.3.1 is recorded.
+- [x] (M4B) the report of the physical unit after its initialisation on
+      1.3.1 is recorded. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/defrag-check.test.ts`): `used` 17856, `keys` 3,
+      `deleted` 36, `deletedSize` 14912, `invalid` 0, `duplicates` 0,
+      `reclaimable` true (14912), `broken` 0, `reserved` `idle`; one create
+      and delete counted (keys 3 → 4 → 3, deleted 36 → 37).

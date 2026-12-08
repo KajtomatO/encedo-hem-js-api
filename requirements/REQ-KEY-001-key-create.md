@@ -3,7 +3,7 @@ id: REQ-KEY-001
 title: Generate a key on the device
 status: verified
 priority: must
-revision: 8
+revision: 9
 source: start_point §3; user decision 2026-10-27 (SECP default mode); user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4730-4881 create, 4742-4761 flags per type, 4762-4765 ECDH_RAW, 4773-4785 check order and storage, 11417-11420 type names, 11475-11507 request); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-019", "REQ-KEY-014"]
 supersedes: null
@@ -106,5 +106,9 @@ decision 2026-11-29 (standing approval).
       with the flags of [OAS] 4742-4761; a device create without `mode` is
       `ATT,PKEY,SECP256R1`; the `ECDH_RAW` key returns its raw secret on both
       legs).
-- [ ] (M4B) the `SECP256R1` cases (no mode, `ECDH_RAW`) and the `SHA1` key
-      on the physical 1.3.1 device give the same flags.
+- [x] (M4B) the `SECP256R1` cases (no mode, `ECDH_RAW`) and the `SHA1` key
+      on the physical 1.3.1 device give the same flags. — STEP-M4B-010,
+      integration run 2026-12-05 (`tests/integration/keys-secp-mode.test.ts`):
+      no mode `ATT,PKEY,ECDH,SECP256R1` (a 32-byte ECDH secret), `ECDH_RAW`
+      `ATT,PKEY,ECDH,ECDH_RAW,SECP256R1`, `SHA1` `ATT,SHA1`; all 24 types
+      listed with the flags of the reference.

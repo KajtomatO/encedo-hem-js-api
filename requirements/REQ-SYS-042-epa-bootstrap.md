@@ -3,7 +3,7 @@ id: REQ-SYS-042
 title: EPA bootstrap of a device that is not initialised
 status: verified
 priority: should
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound; EPA-specific behaviour handled where the OAS defines replies, no EPA slot addressing helpers); ref/api/hem-api-1.3.1.yaml (OAS 26-35 builds, 2163-2168 busy 409, 2170-2176 bootstrap mode, 2191-2227 EPA `tls` / `att` and check order, 2495-2498 406, 2518-2523 409, 10461-10536 `SystemConfigBootstrapTlsEpa`, `SystemConfigBootstrapAtt`, `SystemConfigBootstrapRequest`, `SystemConfigBootstrapReply`)
 depends_on: ["REQ-SYS-017", "REQ-API-004", "REQ-API-009", "REQ-API-012"]
 supersedes: null
@@ -68,4 +68,7 @@ Introduced in M4.
       STEP-M4A-290 review list); `tests/unit/tls-wipe-attestation-docs.node.test.ts`.
 - [ ] (M4B) only if the user provides an EPA module that is not initialised:
       a bootstrap with `att` returns a CSR — otherwise this criterion stays
-      open with that reason.
+      open with that reason. — STEP-M4B-010: not run, no uninitialised EPA
+      module was provided (the unit of the step is a PPA) and the bootstrap
+      was not chosen — open with that reason, carried by the user decision
+      of 2026-12-05 (no wipe, no provisioning); 1.0.0 is not blocked.

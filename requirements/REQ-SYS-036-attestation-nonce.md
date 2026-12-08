@@ -3,7 +3,7 @@ id: REQ-SYS-036
 title: Attestation bound to a caller nonce
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound); ref/api/hem-api-1.3.1.yaml (OAS 398-400 new route, 2891-2966 operation, 2895-2903 `genuine` with nonce, 2905-2907 provisioning refuses it, 2909-2914 routing and check order, 8993-9006 `SystemAttestationNonce`, 10736-10743 `genuine`); https://github.com/KajtomatO/encedo-hem-c-api (its nonce attestation, 2.0.0)
 depends_on: ["REQ-SYS-018", "REQ-SYS-017", "REQ-AUTH-030", "REQ-API-004"]
 supersedes: null
@@ -57,5 +57,10 @@ Introduced in M4.
       (178 / 221 characters, the SKID of the nonce-less token, SIG 64 bytes
       verifying with the key of `crt`, `crt` required by the test), runs 20261129T194508Z and
       20261129T202103Z (after the review fixes), hem-playground f475f49, both policy legs.
-- [ ] (M4B) on the physical unit a nonce-bound token is returned; its
-      signature verifies with the public key of the returned `crt`.
+- [x] (M4B) on the physical unit a nonce-bound token is returned; its
+      signature verifies with the public key of the returned `crt`. —
+      STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/attestation-token.test.ts`): with 32- and 64-byte
+      nonces the `genuine` starts with the sent nonce, has four segments and
+      the same key id as the nonce-less form, and its 64-byte signature
+      verifies with the key of `crt`.

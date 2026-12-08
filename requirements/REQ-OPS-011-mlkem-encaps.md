@@ -3,7 +3,7 @@ id: REQ-OPS-011
 title: ML-KEM encapsulation
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 439, 7006-7091, 7021-7025, 7069-7080, 12430-12468); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-002", "REQ-API-009", "REQ-NET-003"]
 supersedes: null
@@ -53,5 +53,9 @@ decision 2026-11-29 (standing approval).
       `MLKEM768` and `MLKEM1024` keys gives 768, 1088 and 1568-byte
       ciphertexts with 32-byte secrets; an `MLDSA44` key raises
       `HemBadRequestError`; an unknown KID the not-found class — STEP-M4A-180 (2026-11-29): `tests/integration/pqc.test.ts`, run 20261129T142602Z, both policy legs, hem-playground f475f49f (768 / 1088 / 1568 B, 32-B secrets; MLDSA44 400; unknown 404).
-- [ ] (M4B) encapsulation for an `MLKEM768` key on the physical 1.3.1
-      device; the lengths and the key generation time are recorded.
+- [x] (M4B) encapsulation for an `MLKEM768` key on the physical 1.3.1
+      device; the lengths and the key generation time are recorded. —
+      STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/pqc.test.ts`): `MLKEM768` 1088-byte ciphertext,
+      32-byte secret; key generation 1038 ms (`MLDSA65` 177 ms); `MLKEM512`
+      768 and `MLKEM1024` 1568 bytes.

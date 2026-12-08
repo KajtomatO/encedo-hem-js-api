@@ -3,7 +3,7 @@ id: REQ-SYS-014
 title: TLS certificate and key import
 status: verified
 priority: must
-revision: 4
+revision: 5
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 46 HTTPS listener, 540-543 `/tmp` boot copies and check-in renewal, 2170-2189 PPA bootstrap, 2280-2306 TLS import, 10422-10459 `SystemConfigTlsImport`, 1935-1949 check-in `newcrt`); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-018"]
 supersedes: null
@@ -58,4 +58,7 @@ re-approved: user decision 2026-11-29 (standing approval).
       — STEP-M4A-220 (2026-11-29): `SystemApi.importTls`; `tests/unit/tls-wipe-attestation-docs.node.test.ts`.
 - [ ] (M4B) attended: a certificate is installed on the physical unit and
       served after a reboot, if the user chooses to — carried from M3B —
-      user decision 2026-11-29.
+      user decision 2026-11-29. — STEP-M4B-010: not run; not chosen, so
+      carried by the user decision of 2026-12-05 (the optional checks chosen
+      were reboot and power, passphrase and storage, browser CORS and the
+      approval on the paired phone); 1.0.0 is not blocked.

@@ -3,7 +3,7 @@ id: REQ-KEY-007
 title: Delete a key
 status: verified
 priority: must
-revision: 7
+revision: 8
 source: start_point §4; user decision 2026-10-06 (moved from M2A to M1B); user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4650-4728 delete, 4656-4668 record kinds and copies, 4707-4722 statuses, 289-296 TLS required)
 depends_on: ["REQ-AUTH-005", "REQ-NET-003", "REQ-API-002"]
 supersedes: null
@@ -58,4 +58,7 @@ Revised in M4 for firmware 1.3.1 — re-approved: user decision 2026-11-29
       the listing; a second delete and a get of it → not-found class —
       STEP-M4A-100 (2026-11-29), run 20261129T084519Z, both policy legs:
       `tests/integration/keys.test.ts`.
-- [ ] (M4B) the same on the physical 1.3.1 device.
+- [x] (M4B) the same on the physical 1.3.1 device. — STEP-M4B-010, integration
+      run 2026-12-05 (`tests/integration/keys.test.ts`): the deleted key is
+      gone from the list; a second delete and a get of it 404
+      `HemNotFoundError`; no `EHEMTEST` key left after the run.

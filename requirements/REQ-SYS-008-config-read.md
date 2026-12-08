@@ -3,7 +3,7 @@ id: REQ-SYS-008
 title: Read device configuration
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; user decision 2026-11-29 (standing approval; breaking changes allowed in 1.0.0 with migration notes); ref/api/hem-api-1.3.1.yaml (OAS 2038-2154 operation, 2048-2052 access, 2054-2058 check order and `nonce`, 2059-2063 builds and `devid` removed, 10322-10420 `SystemConfigReply`, 10325 required list, 10333-10339 `instanceid`, 10373-10377 `policy`, 10412-10420 `spk` / `nonce`, 437)
 depends_on: ["REQ-AUTH-005", "REQ-API-006", "REQ-AUTH-031"]
 supersedes: null
@@ -66,5 +66,12 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
 - [x] Live on the local virtual HEM, in both policy legs (0x0 and 0x7): the
       configuration parses and `policy` equals the policy the module was
       initialised with (`[]`, or all three names). — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: `policy` `[]` and all three names, equal to the raw reply and to the init helper's request (`tests/integration/system.test.ts`, `tests/disposable/10-wipe-reinit.test.ts`).
-- [ ] (M4B) the configuration of the physical unit after its initialisation
-      on 1.3.1 is read; field presence and `policy` are recorded.
+- [x] (M4B) the configuration of the physical unit after its initialisation
+      on 1.3.1 is read; field presence and `policy` are recorded. —
+      STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/config-logger.test.ts`, `system.test.ts`): `policy`
+      `["pubkey_in_search", "pubkey_in_list"]`; optional fields present
+      `instanceid`, `genuineId`, `storageMode`, `storageDisk0Size`,
+      `storageCapacity`; `origin` `*.ence.do *.encedo.com *.onchato.com
+      encedo.github.io`, `trusted_ts` and `trusted_backend` on, `hsts` off,
+      DoS protection mode 2.

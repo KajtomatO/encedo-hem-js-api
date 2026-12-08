@@ -3,7 +3,7 @@ id: REQ-SYS-037
 title: Signed attestation token with optional key proof of possession
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound — attestation POST named); ref/api/hem-api-1.3.1.yaml (OAS 292-294 TLS required with `kid`, 398-400 new route, 2690-2890 operation, 2701-2716 builds and access, 2718-2725 check order, 2727-2732 key block, 2734-2774 PoP methods and canonical input, 2872-2885 500 `atecc_6`, 10745-10832 body, PoP arguments and reply, 10834-11131 JWT header and payload); https://github.com/KajtomatO/encedo-hem-c-api (its attestation token call, 2.0.0)
 depends_on: ["REQ-SYS-017", "REQ-AUTH-030", "REQ-AUTH-005", "REQ-NET-003", "REQ-API-004", "REQ-API-018"]
 supersedes: null
@@ -88,6 +88,12 @@ attestation key; a signing failure is 500 with the bare tag `atecc_6`
       runs 20261129T194508Z and 20261129T202103Z (after the review fixes),
       hem-playground f475f49, both policy legs; `assurance` `hard` on the virtual HEM is D-29 of
       docs/FW-1.3.1-DIFFERENCES.md.
-- [ ] (M4B) on the physical unit a device-only token and a token with a key
+- [x] (M4B) on the physical unit a device-only token and a token with a key
       proof are returned; `device.assurance` and the header key are
-      recorded.
+      recorded. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/attestation-token.test.ts`): the device-only token's
+      signature verifies; header `ES256`, `typ` `encedo-attest+jwt`, a P-256
+      key whose `kid` is the SHA-1 of its JWK and equals the `genuine` key id;
+      `device.assurance` `hard`, `device.policy` the unit's; with a P-256
+      `ExDSA` key the signature proof verifies over the canonical input, and
+      the ECDH, KEM and HPKE proofs match.

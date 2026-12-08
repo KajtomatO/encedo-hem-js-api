@@ -3,7 +3,7 @@ id: REQ-SYS-028
 title: Device shutdown
 status: verified
 priority: must
-revision: 3
+revision: 4
 source: start_point §5; start_point M3.2; start_point M3.3; user decision 2026-11-29 (M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 3908-3945 operation, 3912-3925 effect and access)
 depends_on: ["REQ-API-012", "REQ-API-013", "REQ-AUTH-005"]
 supersedes: null
@@ -30,6 +30,12 @@ unchanged).
 - [x] The scope used is `system:shutdown`; a token is always sent.
 - [x] A dropped connection after the request is handled per REQ-API-013.
 - [x] A 409 (install in progress) raises `HemDeviceStateError`.
-- [ ] (M4B) attended and disruptive: exercised only if the user decides to,
+- [x] (M4B) attended and disruptive: exercised only if the user decides to,
       as the last action of a session — carried from M3B — user decision
-      2026-11-29.
+      2026-11-29. — STEP-M4B-010, attended run 2026-12-07
+      (`tests/attended/restart-modes.test.ts`, run on its own with `-t
+      shutdown`, the shutdown its last action; the unit was power-cycled
+      afterwards): `acknowledged: true`, silent after 10 s (probe
+      `HemTimeoutError`); the host saw the CDC-ECM device removed and nothing
+      added; after unplug and replug the unit answered with uptime 8 s and the
+      clock unset, and the first call needed exactly one new login.

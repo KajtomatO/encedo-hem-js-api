@@ -3,7 +3,7 @@ id: REQ-SYS-018
 title: Secure-element attestation material
 status: verified
 priority: must
-revision: 4
+revision: 5
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 398-400 attestation on both builds, 436 raw `r||s`, 2561-2689 operation, 2571-2597 builds and reply table, 2599-2612 access, check order and routing, 2614-2619 `genuine` format, 2643-2649 409, 2670-2685 500 tags, 10707-10743 `SystemAttestationGetReply`); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-SYS-017", "REQ-API-004", "REQ-AUTH-030"]
 supersedes: null
@@ -60,6 +60,11 @@ re-approved: user decision 2026-11-29 (standing approval).
       134 characters, SIG 64 bytes verifying as raw `r || s` with the key of
       `crt` (the harness's generated pair, D-12); also without a token on the
       wiped module (`tests/disposable/12-factory-wipe.test.ts`).
-- [ ] (M4B) the physical unit returns attestation material; its `genuine`
+- [x] (M4B) the physical unit returns attestation material; its `genuine`
       signature verifies with the public key of the returned `crt` and the
-      result is recorded.
+      result is recorded. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/csr-attestation.test.ts`): `crt`, `csr` and `key`
+      returned; the 3-segment `genuine`'s 64-byte raw `r || s` signature
+      verifies with the key of `crt`, whose key id matches; `crt` is issued by
+      `Encedo Custody CA` and valid to 2024-10-07 (expired at the run,
+      recorded).

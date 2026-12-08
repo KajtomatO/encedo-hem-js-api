@@ -3,7 +3,7 @@ id: REQ-OPS-012
 title: ML-KEM decapsulation
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; start_point G16; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 7093-7169, 7103-7111, 7145-7158, 12446-12491); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-002", "REQ-API-009", "REQ-NET-003"]
 supersedes: null
@@ -62,6 +62,9 @@ M2; revised in M4 for firmware 1.3.1 — re-approved: user decision
       and `alg` names the key's set; a 768-byte ciphertext on an `MLKEM768`
       key raises `HemBadRequestError`; a tampered ciphertext gives a
       different secret without error — STEP-M4A-180 (2026-11-29): `tests/integration/pqc.test.ts`, run 20261129T142602Z, both policy legs, hem-playground f475f49f (decaps `alg` = the key's set, equal secrets; 768 B on MLKEM768 400; tampered: 200, another secret).
-- [ ] (M4B) on the physical 1.3.1 device the reply's `alg` names the key's
+- [x] (M4B) on the physical 1.3.1 device the reply's `alg` names the key's
       parameter set (quirk 2 fixed) and the secret equals the
-      encapsulation's.
+      encapsulation's. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/pqc.test.ts`): decapsulation's `alg` is `MLKEM512`,
+      `MLKEM768` and `MLKEM1024` (quirk 2 fixed) and each secret equals the
+      encapsulation's; a tampered ciphertext decapsulates to another secret.

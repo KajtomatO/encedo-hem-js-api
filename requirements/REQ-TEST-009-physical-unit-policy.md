@@ -3,7 +3,7 @@ id: REQ-TEST-009
 title: The physical 1.3.1 unit and what tests may do to it
 status: verified
 priority: must
-revision: 1
+revision: 2
 source: user decision 2026-11-29 (standing approval; decisions 2-5 — firmware 1.3.x only, M3B cancelled, M4B validates the release candidate on a 1.3.1 device with the user, disruptive tests on physical modules stay attended); ref/api/hem-api-1.3.1.yaml (OAS 452-463 key storage unreadable after the upgrade, wipe and init again; 40-47 addresses and HTTPS start; 1337, 9974 paired keys carry descr EXTAID<pid>); https://github.com/KajtomatO/encedo-hem-c-api (the same unit, its physical validation of 2.0.0 pending)
 depends_on: ["REQ-TEST-003", "REQ-TEST-004", "REQ-TEST-010"]
 supersedes: REQ-TEST-005
@@ -56,16 +56,51 @@ unit (the virtual HEM: REQ-TEST-007). Introduced in M4. Approved: user
 decision 2026-11-29 (standing approval).
 
 **Acceptance criteria:**
-- [ ] (M4B) the live `version` and `status` replies after the upgrade,
+- [x] (M4B) the live `version` and `status` replies after the upgrade,
       wipe and initialisation are recorded here: `hwv`, `fwv`, bootloader,
       whether the release CIDs are present, the host name, whether the
-      clock was set and how.
-- [ ] (M4B) the unit passes the firmware gate of REQ-TEST-010 with its own
-      `fwv` (recorded).
+      clock was set and how. — STEP-M4B-010, integration run 2026-12-05; the
+      upgrade and the provisioning were done by the user before the step, and
+      the step made no wipe and no provisioning (user decision 2026-12-05)
+      and did not change the policy: `hwv` `PPA rev 2.2`; `fwv` `Encedo nGINE FW
+      v1.3.1-DIAG-DEBUG`, an R&D DIAG/DEBUG build, not a release image ([OAS]
+      34-35); bootloader `Encedo Secure Bootloader v2.0.2`; `fwc` and `blc`
+      present; host name `my.ence.do` (192.168.7.1 over USB, the configured
+      name the same); status initialised, `storage` `["60817407:rw",
+      "181936124:-"]`; policy `["pubkey_in_search", "pubkey_in_list"]`. The
+      clock was set at the start of the run; after every power-up it was unset
+      until the client's automatic check-in set it (attended runs 2026-12-05
+      and 2026-12-07).
+- [x] (M4B) the unit passes the firmware gate of REQ-TEST-010 with its own
+      `fwv` (recorded). — STEP-M4B-010, every run with a surviving log,
+      2026-12-05 to 2026-12-08, integration and attended (the USB-mode
+      attempt of 2026-12-07 left no log): `[gate] target fwv "Encedo nGINE FW
+      v1.3.1-DIAG-DEBUG"`, passed.
 - [ ] Integration tests use only operations permitted unattended; every
       other device test lives under `tests/attended/` or
       `tests/disposable/` (review at the M4B gate, list in the evidence).
-- [ ] (M4B) the protected set is listed before and after the full run and
-      is unchanged; no `EHEMTEST` key remains.
-- [ ] (M4B) the configuration read after the run equals the one read
-      before it, except for fields the user changed during the run.
+- [x] (M4B) the protected set is listed before and after the full run and
+      is unchanged; no `EHEMTEST` key remains. — STEP-M4B-010, snapshots
+      2026-12-05 (before the integration run, after it, after the phone
+      checks), 2026-12-07 (before and after the passphrase, storage and
+      reclaim checks) and a final read-only snapshot 2026-12-08, compared
+      with the one at the start of the step (2026-12-05) and the one before
+      the 2026-12-07 checks: the three protected records `TLS PrivateKey`, `TLS
+      Certificate` and `Samsung SM-S938B (Android)` kept their key ids,
+      types, labels, descriptions and timestamps, also across the reclaim;
+      no `EHEMTEST` key remained, and the final snapshot listed the same
+      three keys and no leftover.
+- [x] (M4B) the configuration read after the run equals the one read
+      before it, except for fields the user changed during the run. —
+      STEP-M4B-010, the same snapshots: the configuration (policy, origin
+      list, host name, address, `trusted_ts`, `trusted_backend`, storage
+      fields), the storage modes and the version are unchanged; only
+      `nonce`, the per-boot `spk` and `updatedAt` moved (besides the uptime,
+      temperature and clock of the status) — `updatedAt` by the writes the
+      runs made and undid: the integration run of 2026-12-05 writes `user`
+      and `allowKeysearch` and restores both
+      (`tests/integration/system.test.ts`), so `updatedAt` moved during the
+      run while every member was the same afterwards; last
+      2026-12-07T14:26:35Z, during the passphrase change and back of
+      `tests/attended/passphrase-storage.test.ts`. No other field changed;
+      the browser check made no configuration write.

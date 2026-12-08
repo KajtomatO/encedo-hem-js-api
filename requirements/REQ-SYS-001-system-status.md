@@ -3,7 +3,7 @@ id: REQ-SYS-001
 title: Device status
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point §3; user decision 2026-11-29 (standing approval; firmware 1.3.x only); ref/api/hem-api-1.3.1.yaml (OAS 1544-1621 operation, 1554-1557 access, 1564-1568 conditional fields and `hostname`, 10008-10135 `SystemStatusReply`, 10011 required list, 10049-10062 `storage`, 10073-10093 `fls_state`, 10094-10103 `logger`, 10104-10108 `cc_mode`, 10113-10121 `defrag`, 10122-10135 `keystore`, 357 503)
 depends_on: ["REQ-API-006"]
 supersedes: null
@@ -73,4 +73,15 @@ approval).
       responses are recorded in `docs/FW-1.3.1-DIFFERENCES.md`, with any
       field the module omits or adds compared with [OAS] 10008-10135. — STEP-M4A-080 (2026-11-29): run 20261129T071600Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: the raw reply field names logged and the reply parsed for the fresh module (`scripts/playground-init.mjs`, before and after its check-in), the initialised one (`tests/integration/system.test.ts`) and the one after the wipe (`tests/disposable/10-wipe-reinit.test.ts`); recorded in `docs/FW-1.3.1-DIFFERENCES.md` (run of STEP-M4A-080): nothing beyond the schema in any state.
 - [ ] (M4B) the status of the physical unit after its upgrade to 1.3.1 is
-      recorded and parses, before and after initialisation.
+      recorded and parses, before and after initialisation. — After
+      initialisation: STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/system.test.ts`): reply fields `cc_mode`, `ctx`,
+      `fls_state`, `storage`, `temp`, `time`, `ts`, `uptime` (no `inited`,
+      no `logger`, `defrag` or `keystore`), parsed as initialised, clock set,
+      `fls_state` 0, `storage` `["60817407:rw", "181936124:-"]`, key storage
+      not locked, key chain not broken; after each restart of the attended
+      runs (2026-12-05, 2026-12-07) the reply without `ts` / `time` parsed as
+      clock unset. Before initialisation: not observable, the unit was
+      provisioned by the user before the step and the step made no wipe
+      (user decision 2026-12-05); needs a unit in factory state — carried by
+      the user decision of 2026-12-07.

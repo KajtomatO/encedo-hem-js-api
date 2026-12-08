@@ -3,7 +3,7 @@ id: REQ-SYS-027
 title: Run the self-test suite
 status: verified
 priority: must
-revision: 4
+revision: 5
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 1699-1799 operation, 1704-1718 what runs and `kat_busy`, 1720-1734 access, check order and concurrency, 1780-1791 403 / 409, 10191-10246 `SystemSelftestReply`, 10194 required list); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-SYS-017", "REQ-API-006"]
 supersedes: null
@@ -53,5 +53,11 @@ decision 2026-11-29 (standing approval).
       two overlapping calls give one result and one `HemDeviceStateError`,
       or the module's different answer is recorded in
       `docs/FW-1.3.1-DIFFERENCES.md`. — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: the self-test parsed; two overlapping runs from two clients gave one result and one `HemDeviceStateError` (409), as the reference says (`tests/integration/system.test.ts`).
-- [ ] (M4B) the self-test runs on the physical unit; its duration is
-      recorded — carried from M3B — user decision 2026-11-29.
+- [x] (M4B) the self-test runs on the physical unit; its duration is
+      recorded — carried from M3B — user decision 2026-11-29. —
+      STEP-M4B-010, attended run 2026-12-07
+      (`tests/attended/short-gaps-m4.test.ts`, gap-selftest): three on-demand
+      self-tests 3 s apart took 1366, 1363 and 1361 ms, each result parsed
+      (`kat`, `trng`, `temp` and `integrity` passed); `fls_state` 0
+      throughout, no restart (uptime grew), the storage modes unchanged;
+      `repo_stats` total 3, deleted 3, fragmented 43, freeslots 24414.

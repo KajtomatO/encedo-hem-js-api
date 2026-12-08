@@ -3,7 +3,7 @@ id: REQ-SYS-035
 title: Factory wipe on explicit request
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 46 HTTPS listener, 2318-2328 `wipeout`, 10547-10558 `wipeout` field); https://github.com/KajtomatO/encedo-hem-c-api (its factory wipe, 2.0.0)
 depends_on: ["REQ-SYS-016", "REQ-API-012"]
 supersedes: null
@@ -50,4 +50,6 @@ printed, not asserted. Introduced in M4.
       harness decision for the user (STEP-M4A-290 review list).
 - [ ] (M4B) not run on the physical unit unless the user decides to (it
       removes the web UI); if run, the plain-HTTP status afterwards is
-      recorded.
+      recorded. — STEP-M4B-010: not run; not chosen, so carried by the user
+      decision of 2026-12-05 (no wipe, no provisioning); 1.0.0 is not
+      blocked.

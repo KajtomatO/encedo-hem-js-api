@@ -3,7 +3,7 @@ id: REQ-SYS-015
 title: Certificate signing request
 status: verified
 priority: must
-revision: 4
+revision: 5
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 444 PKCS#10 v1, 2308-2316 `gen_csr`, 10660-10665 `gen_csr` field, 10693-10705 `csr` and `genuine`)
 depends_on: ["REQ-AUTH-005", "REQ-API-004"]
 supersedes: null
@@ -49,5 +49,7 @@ revised in M4 for firmware 1.3.1 — re-approved: user decision 2026-11-29
       `docs/FW-1.3.1-DIFFERENCES.md` and the (M4B) criterion settles it. —
       STEP-M4A-220 (2026-11-29), run 20261129T181412Z, hem-playground f475f49, both policy legs: `tests/integration/csr-attestation.test.ts`, a 357-byte DER
       SEQUENCE, `genuine` absent (D-24).
-- [ ] (M4B) the physical unit returns a CSR and a `genuine` token; both are
-      recorded.
+- [x] (M4B) the physical unit returns a CSR and a `genuine` token; both are
+      recorded. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/csr-attestation.test.ts`): a 376-byte DER CSR for
+      the stored TLS key, with a `genuine` of 134 characters in 3 segments.

@@ -3,7 +3,7 @@ id: REQ-OPS-020
 title: HOTP and TOTP code checked on the device
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (every non-DIAG 1.3.1 operation bound); ref/api/hem-api-1.3.1.yaml (OAS 5572-5733, 5578-5583, 11856-11886); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-019", "REQ-OPS-004"]
 supersedes: null
@@ -51,4 +51,11 @@ M4. Approved: user decision 2026-11-29 (standing approval).
       counter c verifies as `true` with step c; the code for c + 1 checked
       at c verifies as `false` with `window: 0` and as `true` with step
       c + 1 with `window: 1`; a wrong code gives `false`. — STEP-M4A-170 (2026-11-29): `tests/integration/random-kdf-otp.test.ts` (c true / c; c + 1 at c false with window 0, true / c + 1 with window 1; a wrong code false; the same code verifies again — no replay state), run 20261129T133248Z, hem-playground f475f49, both policy legs.
-- [ ] (M4B) a TOTP code verifies as `true` on the physical 1.3.1 device.
+- [x] (M4B) a TOTP code verifies as `true` on the physical 1.3.1 device. —
+      STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/random-kdf-otp.test.ts`): TOTP codes for the times
+      59, 1111111109 and 1234567890 on a derived `SHA1` key, equal to RFC 6238
+      computed locally, verified `true`. Attended run 2026-12-07
+      (`tests/attended/short-gaps-m4.test.ts`, gap-totp): a code computed on
+      the device clock (REQ-OPS-019) verified without `time`, `verified:
+      true` with step 59888668.

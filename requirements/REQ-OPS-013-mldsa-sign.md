@@ -3,7 +3,7 @@ id: REQ-OPS-013
 title: ML-DSA signature
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 502, 7590-7703, 7596-7625, 7673-7694, 12703-12745); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-API-019", "REQ-NET-003"]
 supersedes: null
@@ -77,7 +77,14 @@ decision 2026-11-29 (standing approval).
       REQ-OPS-014 in its mode; the `ML-DSA-mu` signature also verifies as a
       pure signature of the message; a context changes the signature's
       validity as in revision 3 — STEP-M4A-180 (2026-11-29): `tests/integration/pqc.test.ts`, run 20261129T142602Z, both policy legs, hem-playground f475f49f (five modes, 3309 B each, each verifies in its mode; mu also as pure; HashML-DSA-SHA256 not as pure; context only with the same context).
-- [ ] (M4B) on the physical 1.3.1 device a pure and a `HashML-DSA-SHA256`
+- [x] (M4B) on the physical 1.3.1 device a pure and a `HashML-DSA-SHA256`
       signature verify; two concurrent signatures either both succeed or
       one raises `HemDeviceStateError` (lock), and the outcome and timings
-      are recorded (the virtual HEM has no ML-DSA lock [C-SDK]).
+      are recorded (the virtual HEM has no ML-DSA lock [C-SDK]). —
+      STEP-M4B-010, attended run 2026-12-07
+      (`tests/attended/short-gaps-m4.test.ts`, gap-mldsa), an `MLDSA65` key:
+      two clients signed at the same time, twice — pure + pure 634 / 277 ms,
+      pure + `HashML-DSA-SHA256` over a SHA-256 digest 664 / 533 ms; both
+      signatures succeeded each time (3309 bytes each), no
+      `HemDeviceStateError` (lock) was seen, and all four signatures verified
+      in their modes.

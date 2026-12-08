@@ -3,7 +3,7 @@ id: REQ-SYS-019
 title: Write the attestation certificate
 status: verified
 priority: must
-revision: 4
+revision: 5
 source: start_point §5; start_point M3.2; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 2968-3080 operation, 2976-2977 PPA only, 2979-2981 access, 2983-2990 check order, 2992-3001 `genuine` check, 3003-3006 `crt` check, 3008-3014 slot write order, 2905-2907 nonce-bound tokens refused, 11133-11156 `SystemProvisioningBody`)
 depends_on: ["REQ-API-012", "REQ-API-011"]
 supersedes: null
@@ -55,4 +55,7 @@ re-approved: user decision 2026-11-29 (standing approval).
       409 on the initialised module (`tests/disposable/15-tls-import-recovery.test.ts`),
       406 after the factory wipe (`tests/disposable/12-factory-wipe.test.ts`, D-26).
 - [ ] (M4B) not exercised unless the user provides a PPA in factory state
-      and decides to — carried from M3B — user decision 2026-11-29.
+      and decides to — carried from M3B — user decision 2026-11-29. —
+      STEP-M4B-010: not run, no PPA in factory state was provided; not
+      chosen, so carried by the user decision of 2026-12-05 (no wipe, no
+      provisioning); 1.0.0 is not blocked.

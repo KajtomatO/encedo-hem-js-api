@@ -3,7 +3,7 @@ id: REQ-OPS-008
 title: AES and ChaCha20-Poly1305 encryption
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 440, 497-499, 5988-6142, 6000-6004, 6088-6121, 11694-11709, 12023-12082); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-005", "REQ-API-002", "REQ-NET-003"]
 supersedes: null
@@ -82,4 +82,9 @@ re-approved: user decision 2026-11-29 (standing approval).
       STEP-M4A-150 (2026-11-29), run 20261129T115101Z, both policy legs: all as stated; also `AES256-CBC` and
       ChaCha20-Poly1305 on an `AES128` key 400;
       `tests/integration/cipher.test.ts`.
-- [ ] (M4B) the same lengths on the physical 1.3.1 device.
+- [x] (M4B) the same lengths on the physical 1.3.1 device. — STEP-M4B-010,
+      integration run 2026-12-05 (`tests/integration/cipher.test.ts`),
+      `AES256` key: CBC 47 → 48 bytes, 16-byte IV, no tag; GCM 47 → 47 bytes,
+      12-byte IV, 16-byte tag; ChaCha20-Poly1305 47 → 47 bytes, 12-byte nonce,
+      16-byte tag; two GCM encryptions got different IVs; `AES128-GCM` on the
+      `AES256` key, `AES256-CBC` and ChaCha20-Poly1305 on an `AES128` key 400.

@@ -3,7 +3,7 @@ id: REQ-API-013
 title: Dropped connection after a restart request is not an error
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 298-308 connection close, 341 defrag 202, 3113-3124 usbmode, 3239-3250 install_fw, 3876-3877 reboot, 3912-3931 shutdown, 2318-2321 wipeout, 4026, 4069, 4075 defrag/start)
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -67,4 +67,22 @@ decision 2026-11-29 (standing approval).
 - [ ] (M4B) how `fetch` reports the dropped connection, and whether it can
       be told apart from an unreachable device, is recorded for each
       operation the user chooses to exercise — carried from M3B — user
-      decision 2026-11-29.
+      decision 2026-11-29. — STEP-M4B-010, attended runs 2026-12-05 and
+      2026-12-07: no dropped connection was seen; each operation below was
+      answered before the unit went away. Reboot
+      (`tests/attended/power-cycle.test.ts`, 2026-12-05): `acknowledged:
+      true`, unreachable on the way, answering again 14 s after the request.
+      Shutdown (`tests/attended/restart-modes.test.ts`, 2026-12-07):
+      `acknowledged: true`, then silent, a status probe 10 s later
+      `HemTimeoutError` (no complete response within 3000 ms). Reclaim start
+      (`tests/attended/passphrase-storage.test.ts`, check-d, 2026-12-07): 202
+      with the report ([OAS] 4026, 4074-4075), `started: true`,
+      `acknowledged: true`; the unit answered again 22 s after the request
+      with uptime 14 s. An unplugged unit (2026-12-05): `HemTimeoutError`
+      first, then `HemUnreachableError` with cause `ENETUNREACH`. Open: USB
+      mode (2026-12-07) — no client-side record survived, the test host
+      crashed during the unit's re-enumeration (what the unit presented is in
+      REQ-SYS-026); the acknowledgement, the restart about 2 s after the 200
+      and the end of HTTP traffic stay open, to be tested on a host that
+      survives the re-enumeration, e.g. bare metal (user decision
+      2026-12-07).

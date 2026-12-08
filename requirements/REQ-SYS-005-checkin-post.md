@@ -3,7 +3,7 @@ id: REQ-SYS-005
 title: Check-in step 2
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point M1.3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 1872-2037 operation, 1881-1884 access and busy 409, 1892-1895 trusted backend keys, 1896-1905 `jti` and the `trusted_backend` condition, 1907-1912 check order, 1914-1933 actions, 1935-1949 `newcrt`, 1951-1960 `iat`, 2030-2035 500, 10290-10320 `SystemCheckinReply`, 540-543 `newcrt` fixed)
 depends_on: ["REQ-API-002", "REQ-API-007"]
 supersedes: null
@@ -77,6 +77,14 @@ revised in M4 for firmware 1.3.1 — re-approved: user decision 2026-11-29
 - [x] Live on the local virtual HEM (through `api.encedo.com`): a check-in
       of a freshly created module answers `status` `OK` and the next status
       reports the clock as set. — STEP-M4A-080 (2026-11-29): run 20261129T071600Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: the init helper's check-in of the freshly created module answered `OK` and the next status reported the clock set (`scripts/playground-init.mjs` stops unless it does); the same after the wipe (`tests/disposable/10-wipe-reinit.test.ts`).
-- [ ] (M4B) on the physical unit after its upgrade a check-in answers
+- [x] (M4B) on the physical unit after its upgrade a check-in answers
       `status` `OK` and sets the clock; whether `newcrt` is delivered and
-      answered `OK` is recorded.
+      answered `OK` is recorded. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/checkin-health.test.ts`): `status` `OK` and the
+      clock set afterwards; the backend's reply carried `newuis` and no
+      `newcrt`, so no certificate renewal was delivered (how the unit
+      handles one stays open with difference-log row D-05). Attended run
+      2026-12-05 (`tests/attended/power-cycle.test.ts`): after an unplug and
+      replug the unit answered with uptime 8 s and the clock unset; the first
+      call ran exactly one automatic check-in and one login, and the status
+      afterwards reported the clock set.

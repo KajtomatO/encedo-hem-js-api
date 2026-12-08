@@ -3,7 +3,7 @@ id: REQ-AUTH-021
 title: Provisioning challenge
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §5; user decision 2026-11-29 (firmware 1.3.x only; breaking changes allowed in 1.0.0; M3B cancelled; standing approval); OAS 852-918, 9228-9235, 9408-9433 (ref/api/hem-api-1.3.1.yaml); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -54,4 +54,8 @@ and carried to M4B for the physical unit. Re-approved: user decision
       cancelled, user decision 2026-11-29). — STEP-M4A-060 (2026-11-29): init helper on each fresh module and `tests/disposable/10-wipe-reinit.test.ts` after the wipe (baseline run 20261129T045940Z, hem-playground f475f49, both policy legs): HemForbiddenError 403 before the check-in, the challenge (eid, spk, jti, exp, genuine) after it, HemDeviceStateError 409 at the challenge of a second provisioning.
 - [ ] (M4B) attended, physical 1.3.1 device after its upgrade and wipe: the
       challenge is obtained and carries a non-empty `genuine` token —
-      carried from M3B — user decision 2026-11-29.
+      carried from M3B — user decision 2026-11-29. — STEP-M4B-010: not run,
+      the unit was already provisioned and the step made no wipe; needs a
+      unit in factory state; carried to a future unit that may be wiped by
+      the user decision of 2026-12-05, confirmed 2026-12-07; 1.0.0 is not
+      blocked.

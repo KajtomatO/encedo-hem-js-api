@@ -3,7 +3,7 @@ id: REQ-SYS-039
 title: Request the key-storage reclaim
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; every non-DIAG operation bound — defrag named; disposable virtual HEM policy); ref/api/hem-api-1.3.1.yaml (OAS 216-221 tokens invalid after a restart, 341 202, 4016-4120 operation, 4019-4033 what the reclaim does, 4034-4050 broken ranges and boot result, 4055-4063 check order and bodies, 4068-4114 statuses, 11169-11216 report); https://github.com/KajtomatO/encedo-hem-c-api (its defrag start, 2.0.0)
 depends_on: ["REQ-SYS-038", "REQ-API-012", "REQ-API-013", "REQ-AUTH-004"]
 supersedes: null
@@ -71,5 +71,18 @@ deleted count back to zero). Introduced in M4.
       — STEP-M4A-240 (2026-11-29): run 20261129T205029Z, hem-playground f475f49, both legs,
       `tests/disposable/35-defrag.test.ts` (40 holes, 202, `deleted` 40 → 0,
       the same HMAC from a key created before; then 200).
-- [ ] (M4B) attended, only if the user decides to: a reclaim on the physical
-      unit completes and the keys created before it are still usable.
+- [x] (M4B) attended, only if the user decides to: a reclaim on the physical
+      unit completes and the keys created before it are still usable. —
+      STEP-M4B-010, the user chose it (2026-12-05); attended run 2026-12-07
+      (`tests/attended/passphrase-storage.test.ts`, check-d): report before
+      `used` 67200, `keys` 3, `deleted` 177, `deletedSize` 64256, `invalid`
+      0, `duplicates` 0, `reclaimable` true (64256), `broken` 0, `reserved`
+      `idle`; a test key was created, then the start answered 202 with the
+      report (`keys` 4), `started: true`, `acknowledged: true`. The unit
+      answered again 22 s after the request with uptime 14 s, clock unset,
+      key storage not locked, key chain not broken, disks back `rw` / `-`.
+      Afterwards the test key gave the same HMAC, the same 4 keys were listed
+      (key id, label and type), and the report read `used` 3040, `deleted`
+      0, `deletedSize` 0, `reclaimable` false; the next calls needed 3 new
+      logins (one per scope used: `keymgmt:use`, `keymgmt:list`,
+      `system:config`).

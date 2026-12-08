@@ -3,7 +3,7 @@ id: REQ-API-002
 title: Typed errors that identify the cause of a failure
 status: verified
 priority: must
-revision: 10
+revision: 11
 source: start_point G14; ARCHITECTURE.md §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 334-358 status table, 434-435 status clean-up, 157-166 busy, 4627-4630, 5114-5118, 6541-6546)
 depends_on: []
 supersedes: null
@@ -125,5 +125,14 @@ decision 2026-11-29 (standing approval).
       missing key 404 `HemNotFoundError` (`tests/integration/errors.test.ts`),
       import twice 409 `HemDeviceStateError` (`keys-m2.test.ts`), unwrap of
       an altered blob 406 `HemOperationFailedError` (`crypto.test.ts`).
-- [ ] (M4B) the same five cases on the physical 1.3.1 device map as
-      specified, and each error response is recorded with its status.
+- [x] (M4B) the same five cases on the physical 1.3.1 device map as
+      specified, and each error response is recorded with its status. —
+      STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/errors.test.ts`, `keys-m2.test.ts`,
+      `crypto.test.ts`): a wrong passphrase and an invalid bearer 401
+      `HemUnauthenticatedError`, an HMAC with a `keymgmt:list` token 403
+      `HemForbiddenError`, get and delete of a missing key 404
+      `HemNotFoundError`, importing the same key twice 409
+      `HemDeviceStateError`, unwrap of an altered blob 406
+      `HemOperationFailedError`; the 401, 403 and 404 responses were recorded
+      with their status, each with a 0-byte body.

@@ -3,7 +3,7 @@ id: REQ-OPS-005
 title: Verify an HMAC
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 5437-5570, 5491-5494, 5542-5550, 11761-11806); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-004", "REQ-AUTH-005", "REQ-API-005", "REQ-API-002"]
 supersedes: null
@@ -54,5 +54,9 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
 - [x] Live on the local virtual HEM: stored-key verify with an asymmetric
       key — the outcome (reference: `false`; virtual HEM: 404) is recorded
       in `docs/FW-1.3.1-DIFFERENCES.md`, and the test accepts either. — STEP-M4A-060 (2026-11-29): outcome on the virtual HEM: HemNotFoundError 404 (reference: verified false, OAS 5491-5494), row D-10 of `docs/FW-1.3.1-DIFFERENCES.md`; `tests/integration/signatures.test.ts` accepts either (baseline run 20261129T045940Z, hem-playground f475f49, both policy legs).
-- [ ] (M4B) on the physical 1.3.1 device the `true` / `false` cases above,
-      and which of the two outcomes the asymmetric key gives.
+- [x] (M4B) on the physical 1.3.1 device the `true` / `false` cases above,
+      and which of the two outcomes the asymmetric key gives. — STEP-M4B-010,
+      integration run 2026-12-05 (`tests/integration/signatures.test.ts`): own
+      MAC `true`, an altered MAC and another message `false`; stored-key
+      verify with an asymmetric key gave `verified: false`, the reference's
+      outcome (the virtual HEM's 404 is row D-10).

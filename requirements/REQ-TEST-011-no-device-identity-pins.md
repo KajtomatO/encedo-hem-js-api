@@ -3,7 +3,7 @@ id: REQ-TEST-011
 title: Live tests assume no device identity beyond what the target reports
 status: verified
 priority: must
-revision: 3
+revision: 4
 source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — the same live suite runs on the local virtual HEM, in CI and on the physical 1.3.1 unit); ref/api/hem-api-1.3.1.yaml (OAS 1565-1568 `hostname` in status depends on the `Host` header, 1644-1647 bootloader fields and release CIDs depend on the build, 40-43 factory addresses and host names by build); https://github.com/KajtomatO/encedo-hem-c-api (the same rule and `EHEM_TEST_HOSTNAME` for its 2.0.0)
 depends_on: ["REQ-TEST-003", "REQ-TEST-006", "REQ-TEST-010"]
 supersedes: null
@@ -67,5 +67,15 @@ alone. The C client of the same API adopted the same rule for its port to
 - [x] Live on the local virtual HEM: the host-name test passes once with
       `EHEM_TEST_HOSTNAME` unset and once set to the module's configured
       host name, and a control run with a wrong name fails (run log). — STEP-M4A-060 (2026-11-29): run hostname-20261129T050534Z on a fresh module (f475f49): `config-logger.test.ts` host-name test passed with EHEM_TEST_HOSTNAME unset (printed test.localhost) and with test.localhost, and failed with wrong.example (control).
-- [ ] (M4B) the live suite runs on the physical unit with no source edit,
-      only environment variables.
+- [x] (M4B) the live suite runs on the physical unit with no source edit,
+      only environment variables. — STEP-M4B-010, integration run 2026-12-05,
+      from a clean environment with only `EHEM_TEST_*` set and no source edit:
+      26 files, 169 of 170 tests passed. The one failure
+      (`tests/integration/scopes.test.ts`): the unit accepted a raw login for
+      `storage:disk2` instead of refusing it with 400, as a DEBUG build does
+      ([OAS] 35, 287, 9206-9207: disk 2 exists only in DEBUG builds; row
+      D-32 of `docs/FW-1.3.1-DIFFERENCES.md`). User decision 2026-12-07: a
+      fix step, STEP-M4B-050, makes that test accept `storage:disk2` when the
+      firmware string carries `-DEBUG` (naming row D-32), and the refusal by
+      a release build, not observable on this unit, is carried to a release
+      image.

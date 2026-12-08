@@ -3,7 +3,7 @@ id: REQ-AUTH-022
 title: Device provisioning
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §5; start_point M3.2; https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/KajtomatO/encedo-hem-c-api (device init on 1.3.1, 2.0.0); user decision 2026-11-29 (firmware 1.3.x only; breaking changes allowed in 1.0.0; M3B cancelled; virtual HEM policy; standing approval); OAS 157-166, 920-1056, 9504-9563, 9565-9704 (ref/api/hem-api-1.3.1.yaml)
 depends_on: ["REQ-AUTH-021", "REQ-AUTH-003", "REQ-API-004", "REQ-API-005", "REQ-API-012", "REQ-API-020"]
 supersedes: null
@@ -126,4 +126,8 @@ on the STEP-M4A-290 review list. Re-approved: user decision 2026-11-29
 - [ ] (M4B) attended and destructive, physical 1.3.1 device after its
       upgrade and wipe: the device is provisioned through this call and a
       login with the user passphrase works afterwards — carried from M3B —
-      user decision 2026-11-29.
+      user decision 2026-11-29. — STEP-M4B-010: not run, the unit was
+      provisioned by the user before the step and the step made no wipe and
+      no provisioning; needs a unit in factory state; carried to a future
+      unit that may be wiped by the user decision of 2026-12-05, confirmed
+      2026-12-07; 1.0.0 is not blocked.

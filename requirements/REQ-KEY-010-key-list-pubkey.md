@@ -3,7 +3,7 @@ id: REQ-KEY-010
 title: Key listing with public keys
 status: verified
 priority: must
-revision: 2
+revision: 3
 source: user decision 2026-11-29 (standing approval; bind every non-DIAG 1.3.1 operation; virtual HEM policy matrix 0x0 / 0x7); ref/api/hem-api-1.3.1.yaml (OAS 4331-4409 list with public keys, 380-384 device policy, 11296-11308 pubkey formats, 403-404 changes); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-KEY-004", "REQ-AUTH-031"]
 supersedes: null
@@ -50,5 +50,9 @@ of REQ-KEY-004 already covers it. Introduced in M4.
       returns; with four `MLKEM768` keys the helper returns all of them. — STEP-M4A-130 (2026-11-29): run 20261129T103553Z (`tests/integration/keys-extras.test.ts`): ED25519 32 B, SECP256R1 33 B, imported X25519 32 B equal get's; four MLKEM768 1184 B all returned by the walk; a page from the first ML-KEM key lists 3.
 - [x] Live on the local virtual HEM, policy 0x0 leg: the same call succeeds
       and no entry carries a public key. — STEP-M4A-130 (2026-11-29): run 20261129T103553Z: the walk and the page succeed, no entry carries a public key.
-- [ ] (M4B) on the physical 1.3.1 device the reply matches the policy it was
-      provisioned with.
+- [x] (M4B) on the physical 1.3.1 device the reply matches the policy it was
+      provisioned with. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/keys-extras.test.ts`), policy with `pubkey_in_list`:
+      the public keys of an `ED25519` (32 B), a `SECP256R1` (33 B) and an
+      imported X25519 key (32 B) equal get's; four `MLKEM768` keys (1184 B)
+      all returned by the walk; a page from the first ML-KEM key lists 3.

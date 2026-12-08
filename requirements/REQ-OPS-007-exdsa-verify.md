@@ -3,7 +3,7 @@ id: REQ-OPS-007
 title: Verify an ECDSA or EdDSA signature
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point §4; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 436, 5864-5986, 5943-5967, 11955-12021); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-004", "REQ-OPS-006", "REQ-AUTH-005", "REQ-API-005", "REQ-API-002"]
 supersedes: null
@@ -62,4 +62,10 @@ user decision 2026-11-29 (standing approval).
       signatures true, other message false; the DER form (71-72 bytes) 400
       `HemBadRequestError`; a Web Crypto P-256 signature true on the
       imported `ExDSA` key, false over another message.
-- [ ] (M4B) the `true` / `false` cases on the physical 1.3.1 device.
+- [x] (M4B) the `true` / `false` cases on the physical 1.3.1 device. —
+      STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/signatures.test.ts`): P-256, Ed25519 and Ed448
+      signatures `true`, over another message `false`; Ed25519ctx with another
+      context `false`; a DER P-256 signature 400 `HemBadRequestError`; a Web
+      Crypto P-256 signature `true` on the key imported with mode `ExDSA`,
+      `false` over another message.

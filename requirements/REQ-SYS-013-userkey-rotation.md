@@ -3,7 +3,7 @@ id: REQ-SYS-013
 title: User passphrase change with proof of the current passphrase
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point §5; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 490-496 change since 1.3.0, 2056-2058 config `nonce`, 2247-2255 user-key change, 10412-10420 `spk` / `nonce`, 10605-10639 `userkey`, `userkey_hmac`, `userkey_nonce`, 2232-2233 roles); https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/encedo/encedo-manager
 depends_on: ["REQ-SYS-008", "REQ-AUTH-003", "REQ-AUTH-010", "REQ-AUTH-011"]
 supersedes: null
@@ -72,5 +72,12 @@ decision 2026-11-29 (standing approval).
       succeeds, and it is changed back; a session whose current key is no
       longer the device's gets 400; a master session sets a new user
       passphrase. — STEP-M4A-090 (2026-11-29): run 20261129T075521Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs (`tests/disposable/25-passphrase-change.test.ts`); the simulator's 400 carries no body (difference-log row D-17).
-- [ ] (M4B) attended: the user passphrase of the physical unit is changed
-      and changed back on 1.3.1.
+- [x] (M4B) attended: the user passphrase of the physical unit is changed
+      and changed back on 1.3.1. — STEP-M4B-010, attended run 2026-12-07
+      (`tests/attended/passphrase-storage.test.ts`, check-p): changed to a
+      temporary passphrase in 433 ms; the cached `system:config` token was
+      dropped and the same client continued with the new credential; a login
+      with the new passphrase succeeded, the old one 401
+      `HemUnauthenticatedError`; changed back in 1167 ms, the original
+      passphrase logged in, the key list unchanged (3 keys). The unit ended
+      on its original passphrase.

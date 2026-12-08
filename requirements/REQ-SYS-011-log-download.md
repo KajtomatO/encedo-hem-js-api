@@ -3,7 +3,7 @@ id: REQ-SYS-011
 title: Audit-log download as raw content
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point §4; start_point M2.3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 442 format v2, 514-523 new audit entries, 8229-8336 operation, 8235-8237 current file, 8239-8261 line format, chain and keys, 8293-8303 build, route, access and reply headers, 8325-8333 statuses, 9078-9085 `LoggerFileId`); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-011"]
 supersedes: null
@@ -75,5 +75,9 @@ M2; revised in M4 for firmware 1.3.1 — re-approved: user decision
       the logger key and every line signed (checked in the test); the
       current file 409; LF line ends (D-23)
       (`tests/integration/config-logger.test.ts`).
-- [ ] (M4B) a log file of the physical unit on 1.3.1 is downloaded; its v2
-      header and line terminators are recorded.
+- [x] (M4B) a log file of the physical unit on 1.3.1 is downloaded; its v2
+      header and line terminators are recorded. — STEP-M4B-010, integration
+      run 2026-12-05 (`tests/integration/config-logger.test.ts`): 13 402
+      bytes, `text/plain`, 94 lines terminated by CRLF; a `# Encedo nGINE FW
+      v1.3.1-DIAG-DEBUG` line, then the v2 header certified by the logger key;
+      all 93 lines signed, no sequence gap; the current file 409.

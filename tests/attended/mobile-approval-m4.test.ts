@@ -63,6 +63,7 @@ describeAttended('mobile approval on the paired phone, firmware 1.3.x', () => {
     }
   });
 
+  // The app's reply to a request with ctx is row D-33 of docs/FW-1.3.1-DIFFERENCES.md.
   // verifies: REQ-AUTH-014
   it('push 7 — a request with ctx: does the app echo it (redeemed) or not (401)?', async () => {
     const recorder = new ApprovalRecorder();

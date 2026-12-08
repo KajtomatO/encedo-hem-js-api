@@ -3,7 +3,7 @@ id: REQ-KEY-002
 title: Read one key
 status: verified
 priority: must
-revision: 6
+revision: 7
 source: start_point §3; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 4546-4648 get, 11218-11308 KeyObject, 286 and 4563-4566 scopes, 377-378 KIDs); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-006", "REQ-API-002", "REQ-KEY-005"]
 supersedes: null
@@ -72,4 +72,10 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
       legs: `tests/integration/keys.test.ts` (the TLS key record
       `ATT,PKEY,GENERIC_DER`, its point starting 0x02 or 0x03; the certificate
       DER).
-- [ ] (M4B) the same on the physical 1.3.1 device.
+- [x] (M4B) the same on the physical 1.3.1 device. — STEP-M4B-010, integration
+      run 2026-12-05 (`tests/integration/keys.test.ts`): label and description
+      read back, the `type` equal to the list entry's; an `ED25519` key a
+      32-byte `pubkey`; the TLS key record (listed `PKEY,GENERIC_DER`, without
+      `ATT`) a 33-byte compressed point starting 0x03 and no `der`; the TLS
+      certificate 2565 bytes of `der`; an unknown key id 404
+      `HemNotFoundError`.

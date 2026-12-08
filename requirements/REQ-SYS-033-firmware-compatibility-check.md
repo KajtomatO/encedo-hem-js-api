@@ -3,7 +3,7 @@ id: REQ-SYS-033
 title: Firmware compatibility check
 status: verified
 priority: must
-revision: 3
+revision: 4
 source: user decision 2026-11-29 (standing approval; firmware 1.3.x only, firmware 1.2.2 dropped); ref/api/hem-api-1.3.1.yaml (OAS 11 `info.version`, 14 `APP_NAME`, 1632-1634 version access, 10145-10147 `fwv`, 452-463 key storage after the upgrade); https://github.com/KajtomatO/encedo-hem-c-api (its firmware check, 2.0.0)
 depends_on: ["REQ-SYS-002", "REQ-API-010"]
 supersedes: null
@@ -60,5 +60,7 @@ probe). Introduced in M4.
       upgrade note for 1.2.2 devices. — STEP-M4A-080 (2026-11-29): `SystemApi.checkFirmwareSupport`, `MIN_FIRMWARE_VERSION`; README "Checking compatibility with the device firmware".
 - [x] Live on the local virtual HEM: the check passes and the parsed version
       is recorded. — STEP-M4A-080 (2026-11-29): run 20261129T064916Z, pin f475f49f0d85c915977a7e0544720f994b75ea17, both legs: passed, parsed 1.3.1 (`tests/integration/system.test.ts`).
-- [ ] (M4B) the check passes on the physical unit after its upgrade to
-      1.3.1.
+- [x] (M4B) the check passes on the physical unit after its upgrade to
+      1.3.1. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/system.test.ts`): firmware 1.3.1 against the minimum
+      1.3.0, passed.

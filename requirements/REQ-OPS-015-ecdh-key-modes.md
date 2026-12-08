@@ -3,7 +3,7 @@ id: REQ-OPS-015
 title: ECDH-agreed keys for HMAC, cipher and wrap
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point M2.1; user decision 2026-11-29 (standing approval); ref/api/hem-api-1.3.1.yaml (OAS 85-86, 385-387, 497-501, 5306-5317, 6000-6012, 6305-6316, 11642-11679, 11724-11749); ref/api/hem-api-1.2.2.yaml (history); https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-OPS-001", "REQ-OPS-002", "REQ-OPS-003", "REQ-OPS-005", "REQ-OPS-008", "REQ-OPS-009", "REQ-API-019"]
 supersedes: null
@@ -93,5 +93,9 @@ firmware 1.3.1 — re-approved: user decision 2026-11-29 (standing approval).
       HMAC-SHA256 computed locally with the raw secret as the key, and the
       device verifies the locally computed MAC as `true`. — STEP-M4A-150 (2026-11-29), run 20261129T115101Z, both policy legs:
       `tests/integration/ecdh.test.ts`.
-- [ ] (M4B) the local GCM derivation check and the HMAC equality on the
-      physical 1.3.1 device.
+- [x] (M4B) the local GCM derivation check and the HMAC equality on the
+      physical 1.3.1 device. — STEP-M4B-010, integration run 2026-12-05
+      (`tests/integration/ecdh.test.ts`): agreed-key AES256-GCM made on the
+      device decrypts locally under the HKDF-SHA512 key
+      (`encedo-encrypt:v1:aes256-gcm:`) and on the device, another salt or
+      context 406; the agreed-key HMAC (32 bytes) equals the local one.

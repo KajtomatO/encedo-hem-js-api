@@ -3,7 +3,7 @@ id: REQ-SYS-031
 title: Expose a storage slot
 status: verified
 priority: must
-revision: 4
+revision: 5
 source: start_point §5; start_point M3.6; user decision 2026-11-29 (standing approval; every non-DIAG operation bound; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 248-251 storage prefix match, 266-268 one storage value per token, 287 storage scopes, 7866-7918 plain unlock, 7870-7873 mode from the scope, 7880-7883 routing and check order, 7889-7891 not lasting, 7905-7911 403 / 404 / 409, 7919-7954 `unlock/rw`, 7955-7982 `unlock/ro`); https://github.com/KajtomatO/encedo-hem-api-doc; https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-005", "REQ-API-011", "REQ-AUTH-028"]
 supersedes: null
@@ -64,5 +64,14 @@ re-approved: user decision 2026-11-29 (standing approval).
       `/unlock/rw` and the plain `/unlock` (`ro` and `rw`) of both slots,
       empty 200 each, the status shows the mode
       (`tests/disposable/50-storage.test.ts`).
-- [ ] (M4B) attended: exercised only if the user decides to; what the USB
-      host then sees for each mode is recorded.
+- [x] (M4B) attended: exercised only if the user decides to; what the USB
+      host then sees for each mode is recorded. — STEP-M4B-010, the user
+      chose it (2026-12-05); attended run 2026-12-07
+      (`tests/attended/passphrase-storage.test.ts`, check-l): after a lock of
+      disk 0, unlock disk 0 `ro` → status `ro`, the host's `sdb` 29G
+      read-only; unlock disk 0 `rw` through the plain path → status `rw`, but
+      the Linux host still showed `sdb` read-only (the cause is not
+      verified); unlock disk 1 `ro` →
+      status `ro`, the host's `sdc` 86.8G read-only; disk 1 then locked
+      again (REQ-SYS-030). The unit's status ended in its starting modes
+      (disk 0 `rw`, disk 1 `-`); the host still showed `sdb` read-only.
