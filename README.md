@@ -4,7 +4,7 @@ TypeScript client for the REST API of the **Encedo HEM** hardware security
 module. One package runs in Node.js and in browsers. It needs no runtime
 dependencies and uses only `fetch` and Web Crypto.
 
-> **Status:** the `development` branch is **1.0.0-rc.1**, the first release
+> **Status:** the `development` branch is **1.0.0-rc.2**, the second release
 > candidate of 1.0.0, with its public surface frozen:
 > it targets **firmware 1.3.1** (milestone M4), supports firmware 1.3.x
 > only and breaks the 0.2.1 API where the firmware requires it — see
@@ -12,10 +12,12 @@ dependencies and uses only `fetch` and Web Crypto.
 > firmware serves is bound (milestones M1 to M4) and unit-tested; the live
 > suites run against a local virtual HEM, except what
 > [`docs/FW-1.3.1-DIFFERENCES.md`](docs/FW-1.3.1-DIFFERENCES.md) marks as
-> skipped or as a physical-device check. The run on a physical 1.3.1
-> device (M4B) comes before 1.0.0. The published release is 0.2.1 (npm
-> `@kajtomato/encedo-hem-sdk`), the last one for firmware 1.2.2, verified
-> on a development device in October 2026. `docs/COVERAGE.md` maps the 94
+> skipped or as a physical-device check. It has been run on a physical
+> 1.3.1 unit (M4B, 2026-12-05 to 2026-12-08), and this candidate carries
+> the fixes from that run; 1.0.0 follows the M4B gate. The published
+> release is 0.2.1 (npm `@kajtomato/encedo-hem-sdk`), the last one for
+> firmware 1.2.2, verified on a development device in October 2026.
+> `docs/COVERAGE.md` maps the 94
 > operations of the 1.3.1 contract: 73 to the public call that covers each,
 > the 21 DIAG-only ones out of scope. Device behaviour that the library
 > relies on comes from the vendored API contract
