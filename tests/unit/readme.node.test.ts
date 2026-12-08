@@ -37,6 +37,23 @@ describe('README', () => {
     expect(text).toContain('OAS 452-463');
   });
 
+  // verifies: REQ-API-021, REQ-API-010
+  it('says HEM_API_VERSION is the contract version, not the package version, and shows the import that reads the package version', () => {
+    const text = section('Checking compatibility with the device firmware');
+    expect(text).toMatch(/`HEM_API_VERSION` is the version of the device API contract\s+\(`ref\/api\/hem-api-1\.3\.1\.yaml`, `info\.version`\), not of this package/);
+    expect(text).toContain("import pkg from '@kajtomato/encedo-hem-sdk/package.json' with { type: 'json' };");
+    expect(text).toContain('pkg.version');
+  });
+
+  // verifies: REQ-API-021
+  it('says the same in the TSDoc of HEM_API_VERSION', () => {
+    const source = readFileSync(join(root, 'src', 'index.ts'), 'utf8');
+    const doc = source.slice(source.lastIndexOf('/**', source.indexOf('export const HEM_API_VERSION')), source.indexOf('export const HEM_API_VERSION'));
+    expect(doc.replace(/\n \* ?/g, ' ')).toMatch(/version of the device API contract \(`ref\/api\/hem-api-1\.3\.1\.yaml`, `info\.version`\), not of this package/);
+    expect(doc).toContain("import pkg from '@kajtomato/encedo-hem-sdk/package.json' with { type: 'json' }");
+    expect(doc).not.toContain('@internal');
+  });
+
   // verifies: REQ-API-015, REQ-API-016
   it('states the 1.x promise and links the migration notes', () => {
     const text = section('Checking compatibility with the device firmware');

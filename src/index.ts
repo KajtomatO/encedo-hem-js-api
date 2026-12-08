@@ -22,9 +22,15 @@
  * firmware version reported by the device (`system.version()`) to decide
  * whether the two are compatible.
  *
+ * This is the version of the device API contract
+ * (`ref/api/hem-api-1.3.1.yaml`, `info.version`), not of this package. The
+ * package's own version is read from its `package.json`:
+ * `import pkg from '@kajtomato/encedo-hem-sdk/package.json' with { type: 'json' }`,
+ * then `pkg.version`.
+ *
  * @since M1
  */
-// implements: REQ-API-010
+// implements: REQ-API-010, REQ-API-021
 export const HEM_API_VERSION = '1.3.1';
 
 export {

@@ -575,6 +575,16 @@ surface is frozen again and only grows within 1.x.
   a key that is not `SHA1` (OAS 5682-5690). The class, status, operation and
   body are unchanged, the old message stays as the prefix, and a login's
   error keeps its own message. Reported by the first consumer.
+- **Added — `package.json` as a subpath export**: the `exports` map gains
+  `"./package.json"` beside `"."` (unchanged), so a consumer reads the
+  installed package's version with
+  `import pkg from '@kajtomato/encedo-hem-sdk/package.json' with { type: 'json' }`;
+  before, Node refused the subpath with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
+  `HEM_API_VERSION` is unchanged and is the version of the device API
+  contract (`'1.3.1'`, `info.version`, OAS 11), not of the package; its
+  TSDoc and the README section "Checking compatibility with the device
+  firmware" now say so. No public-surface change. Reported by the first
+  consumer.
 
 ### Milestone M3, the full specification
 

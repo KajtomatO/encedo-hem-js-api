@@ -505,6 +505,24 @@ accepts `MIN_FIRMWARE_VERSION` (`'1.3.0'`) and newer, raises
 the library never probes the version on its own; call it once, before a
 session's real work. It works in any device state, also uninitialised.
 
+<!-- implements: REQ-API-021 — the package version, as opposed to the contract version -->
+
+`HEM_API_VERSION` is the version of the device API contract
+(`ref/api/hem-api-1.3.1.yaml`, `info.version`), not of this package. The
+package's own version is read from its `package.json`, which the package
+exports as a subpath:
+
+```ts
+import { HEM_API_VERSION } from '@kajtomato/encedo-hem-sdk';
+import pkg from '@kajtomato/encedo-hem-sdk/package.json' with { type: 'json' };
+
+console.log(`SDK ${pkg.version}, device API ${HEM_API_VERSION}`);
+```
+
+In TypeScript, with `module: "nodenext"` the `with { type: 'json' }`
+clause is required, and the import fails if `resolveJsonModule` is set to
+`false`.
+
 **Supported firmware.** Version 1.x of this package supports firmware 1.3.x
 only. Devices that stay on firmware 1.2.2 use 0.2.1, the last release for
 that firmware. A device upgraded from 1.2.2 to 1.3.1 cannot read its old

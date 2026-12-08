@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { stripComments } from '../support/surface.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const dist = join(root, 'dist');
@@ -18,14 +19,15 @@ function listFiles(dir: string): string[] {
   });
 }
 
-/** Module specifiers of every static import/export and dynamic import() in an ES module. */
+/** Module specifiers of every static import/export and dynamic import() in an ES module; comments (a TSDoc example) are not code. */
 function moduleSpecifiers(source: string): string[] {
+  const code = stripComments(source);
   const patterns = [
     /\bimport\s+(?:[\w$*{}\s,]+\s+from\s+)?['"]([^'"]+)['"]/g,
     /\bexport\s+(?:[\w$*{}\s,]+\s+)?from\s+['"]([^'"]+)['"]/g,
     /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
   ];
-  return patterns.flatMap((pattern) => [...source.matchAll(pattern)].map((match) => match[1] as string));
+  return patterns.flatMap((pattern) => [...code.matchAll(pattern)].map((match) => match[1] as string));
 }
 
 beforeAll(() => {
@@ -57,8 +59,14 @@ describe('package.json', () => {
   // verifies: REQ-BUILD-001
   it('is an ES module package with typed exports', () => {
     expect(pkg['type']).toBe('module');
+    expect((pkg['exports'] as Record<string, unknown>)['.']).toEqual({ types: './dist/index.d.ts', default: './dist/index.js' });
+  });
+
+  // verifies: REQ-API-021
+  it('exports ./package.json beside an unchanged "."', () => {
     expect(pkg['exports']).toEqual({
       '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+      './package.json': './package.json',
     });
   });
 
