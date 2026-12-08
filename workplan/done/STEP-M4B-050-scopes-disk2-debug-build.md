@@ -7,16 +7,18 @@ traces:
   architecture: ["ARCHITECTURE.md#8-testing-policy", "ARCHITECTURE.md#61-firmware-131-behaviours"]
 depends_on: ["STEP-M4A-290"]
 evidence:
-  commits: []
-  tests: ["verifies: REQ-AUTH-028 (tests/integration/scopes.test.ts, local virtual HEM 2026-12-08, run 20261208T132812Z, both policy legs: 400 branch, fwv Encedo nGINE FW v1.3.1-sim; integration 170/170 and disposable 42 passed, 2 skipped, per leg)"]
+  commits: ["de162f0"]
+  tests: ["verifies: REQ-AUTH-028 (tests/integration/scopes.test.ts, local virtual HEM 2026-12-08, run 20261208T132812Z, both policy legs: 400 branch, fwv Encedo nGINE FW v1.3.1-sim; integration 170/170 and disposable 42 passed, 2 skipped, per leg)", "verifies: REQ-AUTH-028 (tests/integration/scopes.test.ts, physical unit 2026-12-08, started by the user's go: 5/5; DEBUG branch, fwv Encedo nGINE FW v1.3.1-DIAG-DEBUG, storage:disk2 issued a token, the nine-value array refused with 400)"]
   notes: >-
     The case reads `system.version()` once and branches on `fwv` carrying
     `-DEBUG`; on the local virtual HEM it took the release-or-simulator
     branch and both raw logins were refused with 400 on both legs.
-    `npm run check` green before the change (183 files, 7291 tests).
+    `npm run check` green before and after the change (183 files, 7291
+    tests, 2 skipped), surface unchanged.
     D-32's effect column now reads `adapted:`; the CHANGELOG bullet is in
     `### Fixes from the physical run (milestone M4B)` of the 1.0.0 entry.
-    Open: the DEBUG branch on the physical unit, in a run the user starts.
+    The DEBUG branch passed on the physical unit on 2026-12-08 in a run
+    the user started (go of 2026-12-08); the token was not used.
 reopened: []
 cancelled: null
 ---
@@ -82,6 +84,6 @@ cancelled: null
 
 **Definition of done**
 - [x] `tests/integration/scopes.test.ts` expects a token with scope `storage:disk2` when `fwv` carries `-DEBUG` and 400 on any other build; the nine-value 400 and the client refusals hold on every build; the case names D-32 and [OAS] 35, 287, 7821, 9206-9207.
-- [ ] The case passes on a fresh local virtual HEM, both policy legs (400 branch), run quoted in the evidence; the DEBUG branch passes on the physical unit in a run the user started, run quoted in the evidence.
+- [x] The case passes on a fresh local virtual HEM, both policy legs (400 branch), run quoted in the evidence; the DEBUG branch passes on the physical unit in a run the user started, run quoted in the evidence.
 - [x] D-32's effect column reads `adapted:` with this test; the release-build refusal stays carried to a release image (user decision 2026-12-07).
-- [ ] `npm run check` green with the surface unchanged; the CHANGELOG bullet in `### Fixes from the physical run (milestone M4B)` of the 1.0.0 entry, as named in the notes; trace matrix regenerated.
+- [x] `npm run check` green with the surface unchanged; the CHANGELOG bullet in `### Fixes from the physical run (milestone M4B)` of the 1.0.0 entry, as named in the notes; trace matrix regenerated.
