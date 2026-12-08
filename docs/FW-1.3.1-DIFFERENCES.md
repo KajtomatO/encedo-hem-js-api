@@ -135,7 +135,8 @@ D-33. Rows carried: D-03, D-11, D-15, D-22, D-25 to D-28 and D-31 (below),
 and D-05 (user decision 2026-12-08); settled with a part carried by the
 user decision of 2026-12-07: D-02 and D-32. Still open, not carried: D-34, kept
 open by the user decision of 2026-12-07, and, with no row, what the app
-shows for a `keymgmt:search` push (not observed). Seen per row (settled or open)
+offers for a `keymgmt:search` push (its history lists it by name; approve
+or reject not observed). Seen per row (settled or open)
 and for checks with no row:
 
 - Phone (D-33), 2026-12-05, the Encedo app on the already paired Android
@@ -195,8 +196,10 @@ and for checks with no row:
 - Key-search approval push (no row), 2026-12-08,
   `tests/attended/open-items-m4.test.ts` (item-search): one `keymgmt:search`
   push at 14:46:55Z got no answer and ended with `HemApprovalTimeoutError`
-  after 181 s. The user did not see the push, so what the app shows for
-  `keymgmt:search` was not observed; it stays open, with no decision.
+  after 181 s. The push reached the app: its history lists it as
+  `keymgmt:search` (user statement 2026-12-08). Nobody answered it within
+  the 180 s, so whether the app lets it be approved or rejected was not
+  observed; that stays open, with no decision.
 - Load (no row; three HTTPS workers, OAS 46), 2026-12-08,
   `tests/attended/open-items-m4.test.ts` (item-load): one client, back-to-back `system.status()` and
   `keys.list()`, 392 calls in 30.0 s, no error, no new login, latency min

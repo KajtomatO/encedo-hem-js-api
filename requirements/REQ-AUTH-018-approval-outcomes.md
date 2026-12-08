@@ -46,5 +46,7 @@ again. Introduced in M1.
       on firmware 1.3.1, STEP-M4B-010, attended run 2026-12-08
       (`tests/attended/open-items-m4.test.ts`, item-search): one
       `keymgmt:search` push ended in `HemApprovalTimeoutError` after 181 s
-      (180 s limit); the user did not see the push, so what the app shows
-      for it was not observed — quirk 20 (ARCHITECTURE.md §6) stays open.
+      (180 s limit); the push reached the app, whose history lists it as
+      `keymgmt:search` (user statement 2026-12-08); nobody answered it, so
+      whether the app lets it be approved or rejected was not observed —
+      quirk 20 (ARCHITECTURE.md §6) stays open in that part.

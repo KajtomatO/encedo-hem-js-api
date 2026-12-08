@@ -37,8 +37,9 @@ acquisition.
 approval. `keymgmt:list` is chosen for the fallback because it grants only
 read-only key listing and search (OAS 278) and the Encedo app knows it,
 whereas it showed `keymgmt:search` as unknown (quirk 20, ARCHITECTURE.md §6,
-observed 2026-10-12; a re-check on 2026-12-08 timed out without the app's
-display being observed, REQ-AUTH-018);
+observed 2026-10-12; on 2026-12-08 the push reached the app, whose history
+lists it as `keymgmt:search` (user statement 2026-12-08), and timed out
+unanswered, approve or reject not observed, REQ-AUTH-018);
 [C-SDK] uses `keymgmt:search` for the same rule. The choice of
 `keymgmt:list` is Claude's under the standing approval (user decision
 2026-11-29 (standing approval)), on the STEP-M4A-290 review list.

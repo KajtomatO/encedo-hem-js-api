@@ -519,10 +519,12 @@ Recorded behaviour that callers must know [C-SDK]:
 - Tokens approved by the real Encedo app lived 15 minutes when [C-SDK]
   looked; on 2026-10-20 the device gave them 1 hour. A `keymgmt:use:<kid>`
   scope means one push notification per key.
-- The app shows a push for a scope it does not know (observed with
+- The app shows a push for a scope it does not know (observed on 2026-10-12 with
   `keymgmt:search`) as unknown, with nothing to reject: the wait times out
-  (quirk 20). Re-checked on 1.3.1 (2026-12-08): the push timed out, but
-  what the app showed was not observed, so this stays open.
+  (quirk 20). Re-checked on 1.3.1 (2026-12-08): the push reached the app,
+  whose history lists it as `keymgmt:search` (user statement 2026-12-08),
+  and timed out unanswered; whether the app lets it be approved or
+  rejected was not observed, so this part stays open.
 - If no phone is paired, the request still succeeds and the wait simply
   times out.
 - The broker learns the caller's IP address and forwards its geolocation
@@ -644,7 +646,7 @@ the step that retired its 1.2.2 handling; the other rows still apply on
 | 17 | The device clock runs about 8% fast and is unset after a cold boot. | [C-SDK] | **Changed**: the clock is still unset after a restart, but with `trusted_ts` off a login sets it from `iat` [OAS] 741-747; the physical unit (2026-12-07 to 2026-12-08, STEP-M4B-010) ran slow by about 38-63 ppm, and with `trusted_ts` switched off one login set its clock (§11 risk 4). | Still applies in part: clock recovery (§5.2); with `trusted_ts` off a login sets the clock (STEP-M4A-070). |
 | 18 | Header names are matched case-sensitively: a lowercase `content-length` gets 411, `content-type` 413, `authorization` is ignored. Node's `fetch` cannot spell `content-length` any other way. | device (2026-10-07) | **Fixed**: header names are case-insensitive [OAS] 51, 426-428. | History: the `node:https` transport is kept by decision (D3, REQ-NET-013) and no longer depends on the spelling (STEP-M4A-260). |
 | 19 | Responses say `connection: keep-alive` but the socket is closed after each response. | device (2026-10-07) | **Fixed**: keep-alive honoured under conditions [OAS] 298-319, 425. | History: one connection per request stays (D3), legal on 1.3.1 (STEP-M4A-260). |
-| 20 | The Encedo app accepts only the scopes it knows: a push for `keymgmt:search` is shown as unknown and cannot be rejected, so the wait times out. | device (2026-10-12) | **Unknown**: app and cloud behaviour, not firmware; [C-SDK] lists it among the broker findings that still hold. Re-checked on the physical unit (2026-12-08, STEP-M4B-010): the push got no answer and timed out after 181 s, but what the app showed was not observed. | Still unknown, open: unchanged advice. |
+| 20 | The Encedo app accepts only the scopes it knows: a push for `keymgmt:search` is shown as unknown and cannot be rejected, so the wait times out. | device (2026-10-12) | **Unknown**: app and cloud behaviour, not firmware; [C-SDK] lists it among the broker findings that still hold. Re-checked on the physical unit (2026-12-08, STEP-M4B-010): the push reached the app, whose history lists it as `keymgmt:search` (user statement 2026-12-08); it got no answer and timed out after 181 s, so whether the app lets it be approved or rejected was not observed. | Still unknown, open (approve / reject): unchanged advice. |
 | 21 | `POST /api/keymgmt/derive` refuses a `SECP*` target type with 406 whatever the `mode` (none, `ECDH`, `ECDH,ExDSA`) and the source (X25519 or P-256), although [YAML] lists the type; `CURVE25519`, `ED25519`, AES and `SHA*` targets derive. | device (2026-10-27, STEP-M2B-075) | **Obsolete per [OAS]**: SECP targets derive by scalar reduction [OAS] 5158, 5164-5167. | History: `SECP*` targets derive, with the library's `mode: ECDH` default (STEP-M4A-120; REQ-KEY-009 live on the virtual HEM); the physical unit is checked at M4B. |
 
 ### 6.1 Firmware 1.3.1 behaviours
