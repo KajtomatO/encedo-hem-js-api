@@ -31,6 +31,12 @@ cancelled: null
   the staged package; Claude verifies it under `rc` from the registry (an
   install that imports the package and `<package>/package.json`) and the
   tag's `live.yml` run, before the 1.0.0 work below.
+- Tag messages: `git tag -F` cleans the message in `strip` mode and drops
+  every line that starts with `#`; the `v1.0.0-rc.1` message lost its
+  `## Changed` / `## New` headings that way (`git cat-file -p
+  v1.0.0-rc.1`), so its release page has none. From rc.2 the drafts use
+  bold labels instead of `#` headings and are checked with
+  `git stripspace --strip-comments` before the user tags.
 - Gate: STEP-M4B-010 complete; the B gate recorded in ARCHITECTURE.md §10
   M4B; no open row in `docs/FW-1.3.1-DIFFERENCES.md` (REQ-TEST-016).
 - Surface (REQ-API-015): the final build's surface equals the frozen
