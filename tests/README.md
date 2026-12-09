@@ -60,7 +60,8 @@ own module.
 - **Pin** (REQ-TEST-015): `scripts/hem-playground.pin` holds the one 40-hex
   commit (optionally a tag beside it) — until a step changes it
   `f475f49f0d85c915977a7e0544720f994b75ea17`, which reports
-  `Encedo nGINE FW v1.3.1-sim`. The script refuses a pin that is not 40 hex
+  `Encedo nGINE FW v1.3.1-sim`; reviewed and kept at the 1.0.0 release gate
+  (2026-12-09). The script refuses a pin that is not 40 hex
   characters and stops when the checked-out `HEAD` differs from it. A change
   of the pin is a reviewed commit of its own with a local run of both legs on
   the new commit. The CI live job (`live.yml`, STEP-M4A-280) reads the same file.

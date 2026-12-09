@@ -3,7 +3,7 @@ id: REQ-BUILD-008
 title: Live CI job against a virtual HEM the job starts itself
 status: approved
 priority: must
-revision: 5
+revision: 6
 source: "user decision 2026-11-29 (standing approval; decisions 4–6: unattended live runs on a local disposable hem-playground module in M4A, a fresh self-hosted module per CI job on Linux with the policy matrix 0x0 / 0x7, disruptive tests only against the job's own loopback module behind EHEM_TEST_DISPOSABLE=1, api.encedo.com contact allowed, the hosted *.playground.ence.do modules never a target, the live job on workflow_dispatch and v* tags only, hem-playground pinned before the M4B gate, reference commit f475f49 until then); ref/api/hem-api-1.3.1.yaml (OAS 380-384 device policy, 863-905 auth/init needs a set clock); https://github.com/encedo/hem-playground; https://github.com/KajtomatO/encedo-hem-c-api (the same job shape, prototyped and replayed locally for its 2.0.0)"
 depends_on: ["REQ-BUILD-005", "REQ-BUILD-007", "REQ-TEST-003", "REQ-TEST-004", "REQ-API-009"]
 supersedes: null
@@ -113,11 +113,23 @@ repeatable; the pin is reviewed before the release gate (user note
       hem-playground f475f49f0d85c915977a7e0544720f994b75ea17; app base
       node:24-alpine@sha256:da569d43a16b…, caddy:2.10-alpine sha256:aac61abc4024,
       redis:7.4-alpine sha256:bb8953020f65. A green run on a tag push is
-      still to be shown: at the next tag (STEP-M4B-020).
+      still to be shown: at the next tag (STEP-M4B-020). 2026-12-09: the
+      next tag, `v1.0.0-rc.2`, ran green on both legs (Live run
+      48293999624: integration 26 files / 172 tests, disposable 12 files /
+      42 passed and 2 skipped, policy read back as requested, leak check
+      clean, hem-playground `f475f49`); STEP-M4B-020 closes the box with
+      the run of the tag `v1.0.0`.
 - [ ] Whether the release workflow on a tag waits for this job is decided
       by the user and recorded; until then the two run independently.
-- [ ] Before the release gate the playground pin is reviewed and set to a
+- [x] Before the release gate the playground pin is reviewed and set to a
       recorded commit or tag, and the local harness uses the same pin
-      (STEP-M4B-020).
+      (STEP-M4B-020). — STEP-M4B-020 (2026-12-09): reviewed and kept at
+      commit `f475f49f0d85c915977a7e0544720f994b75ea17` in
+      `scripts/hem-playground.pin` (REQ-TEST-015 has the review);
+      `scripts/playground.sh` (the local harness) and `live.yml` read that
+      file and name no ref of their own
+      (`tests/unit/live-scripts.node.test.ts`,
+      `tests/unit/live-workflow.node.test.ts`); both legs passed on it
+      locally (20261208T160622Z) and in CI (48293999624).
 - [x] `tests/README.md` documents the job: triggers, what it contacts, what
       it uploads, and how to replay it locally. — STEP-M4A-280 (2026-11-30): section "The live job in CI (`.github/workflows/live.yml`)".

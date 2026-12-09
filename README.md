@@ -4,19 +4,19 @@ TypeScript client for the REST API of the **Encedo HEM** hardware security
 module. One package runs in Node.js and in browsers. It needs no runtime
 dependencies and uses only `fetch` and Web Crypto.
 
-> **Status:** the `development` branch is **1.0.0-rc.2**, the second release
-> candidate of 1.0.0, with its public surface frozen:
-> it targets **firmware 1.3.1** (milestone M4), supports firmware 1.3.x
-> only and breaks the 0.2.1 API where the firmware requires it — see
-> [`docs/MIGRATION-1.0.md`](docs/MIGRATION-1.0.md). Every operation release
-> firmware serves is bound (milestones M1 to M4) and unit-tested; the live
-> suites run against a local virtual HEM, except what
+> **Status:** the `development` branch is **1.0.0**, the release for
+> **firmware 1.3.1** (milestone M4), with its public surface frozen: it
+> supports firmware 1.3.x only and breaks the 0.2.1 API where the firmware
+> requires it — see [`docs/MIGRATION-1.0.md`](docs/MIGRATION-1.0.md). Every
+> operation release firmware serves is bound (milestones M1 to M4) and
+> unit-tested; the live suites run against a local virtual HEM, except what
 > [`docs/FW-1.3.1-DIFFERENCES.md`](docs/FW-1.3.1-DIFFERENCES.md) marks as
-> skipped or as a physical-device check. It has been run on a physical
-> 1.3.1 unit (M4B, 2026-12-05 to 2026-12-08), and this candidate carries
-> the fixes from that run; 1.0.0 follows the M4B gate. The published
-> release is 0.2.1 (npm `@kajtomato/encedo-hem-sdk`), the last one for
-> firmware 1.2.2, verified on a development device in October 2026.
+> skipped or as a physical-device check. Its first release candidate was
+> run on a physical 1.3.1 unit (M4B, 2026-12-05 to 2026-12-08), and 1.0.0
+> carries the fixes from that run; the rows that log leaves open are
+> carried by user decisions. 0.2.1 (npm `@kajtomato/encedo-hem-sdk`)
+> remains the last release for firmware 1.2.2, verified on a development
+> device in October 2026.
 > `docs/COVERAGE.md` maps the 94
 > operations of the 1.3.1 contract: 73 to the public call that covers each,
 > the 21 DIAG-only ones out of scope. Device behaviour that the library
@@ -177,8 +177,9 @@ record-returning create and derive, the logger key challenge). Every call
 below needs the per-key scope `keymgmt:use:<kid>` unless stated otherwise,
 and is refused over plain HTTP. The M2 calls were verified on hardware in
 October 2026 (firmware 1.2.2-DIAG; findings in `CHANGELOG.md`); on firmware
-1.3.1 everything runs live against the local virtual HEM, and the physical
-run (M4B) comes before 1.0.0.
+1.3.1 everything runs live against the local virtual HEM, and the first
+release candidate of 1.0.0 ran on a physical 1.3.1 unit (M4B, December
+2026).
 
 ```ts
 // Keys: rename, import a peer's public key, derive a shared key on the device.
@@ -605,8 +606,8 @@ page's origin on the device's allow-list is your responsibility.**
   response, its `fetch` rejects, and the library reports a transport
   failure, **`HemUnreachableError`** — the same as a device that cannot be
   reached. If a page that worked stops reaching the device, check the
-  allow-list first. (This browser outcome follows from the reference; it is
-  confirmed on the physical device at milestone M4B.)
+  allow-list first. (This browser outcome follows from the reference; it was
+  confirmed on the physical device at milestone M4B, December 2026.)
 - **Headers:** the device's preflight allows only `Content-Type`,
   `Authorization` and `X-Request-ID`, plus `Content-Disposition` on a PPA
   (OAS 195-199). The library sends nothing else: `Content-Type` with a body,

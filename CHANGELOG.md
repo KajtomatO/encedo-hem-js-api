@@ -6,19 +6,21 @@ candidate of 1.0.0, cut at the M4A gate; versions follow semantic
 versioning and the public surface only grows between releases, except
 for the one break at 1.0.0 (`docs/MIGRATION-1.0.md`).
 
-## 1.0.0 — release candidates 1.0.0-rc.1 (2026-11-30) and 1.0.0-rc.2 (2026-12-08)
+## 1.0.0 — 2026-12-09
 
-This is the entry of 1.0.0. Its first release candidate, `1.0.0-rc.1`, is
-cut at the M4A gate (2026-11-30): every unit suite passes in Node 24 and
-Chromium and the live suites pass on a fresh local virtual HEM
-(hem-playground `f475f49`, `Encedo nGINE FW v1.3.1-sim`) with both policy
-legs. It has since been run on a physical 1.3.1 unit, attended (M4B,
-2026-12-05 to 2026-12-08); the run itself changed no library code, and
-the fixes for what it found are in this entry under "Fixes from the
-physical run". They are staged as the second candidate, `1.0.0-rc.2`
-(2026-12-08), before 1.0.0 (user decision 2026-12-08). Candidates are
-staged under the npm dist-tag `rc` and have no entry of their own; the
-public surface is frozen from `1.0.0-rc.1` on.
+Release 1.0.0 follows two release candidates, staged under the npm
+dist-tag `rc`: `1.0.0-rc.1`, cut at the M4A gate (2026-11-30), when every
+unit suite passed in Node 24 and Chromium and the live suites passed on a
+fresh local virtual HEM (hem-playground `f475f49`, `Encedo nGINE FW
+v1.3.1-sim`) with both policy legs; and `1.0.0-rc.2` (set 2026-12-08,
+published 2026-12-09), with the fixes from the attended run of
+`1.0.0-rc.1` on a physical 1.3.1 unit (M4B, 2026-12-05 to 2026-12-08),
+listed below under "Fixes from the physical run". That physical run
+together with the virtual-HEM runs of `1.0.0-rc.2` is the physical
+validation of 1.0.0 (user decision 2026-12-09). Candidates have no entry of their own; the public surface is
+frozen from `1.0.0-rc.1` on and 1.0.0 has the same surface. The live runs
+are pinned to hem-playground commit
+`f475f49f0d85c915977a7e0544720f994b75ea17`, reviewed at the release gate.
 
 Release 1.0.0 targets **firmware 1.3.1** (the vendored contract
 `ref/api/hem-api-1.3.1.yaml`) and supports firmware 1.3.x only; 0.2.1 stays
@@ -586,6 +588,11 @@ surface is frozen again and only grows within 1.x.
   TSDoc and the README section "Checking compatibility with the device
   firmware" now say so. No public-surface change. Reported by the first
   consumer.
+- **Docs — the `ctx` approval option** (`MobileApprovalOptions.ctx`,
+  `ApprovalDetails.ctx`; TSDoc only): on the physical unit the Encedo app's
+  replies to requests that carry `ctx` were refused with 401 (difference-log
+  row D-33), so the TSDoc and docs/MIGRATION-1.0.md now say to leave it
+  unset for the Encedo app, instead of "not yet confirmed on a real phone".
 
 ### Milestone M3, the full specification
 

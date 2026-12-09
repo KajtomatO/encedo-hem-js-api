@@ -3,7 +3,7 @@ id: REQ-API-015
 title: Public surface re-frozen at 1.0.0
 status: approved
 priority: must
-revision: 3
+revision: 4
 source: user decision 2026-11-29 (standing approval; firmware 1.3.x only, version 1.0.0, first candidate 1.0.0-rc.1, breaking changes allowed in this one release with migration notes, then the public surface re-freezes); ARCHITECTURE.md §4; https://github.com/KajtomatO/encedo-hem-c-api (its 2.0 baseline requirement as the model)
 depends_on: []
 supersedes: REQ-API-008
@@ -93,6 +93,15 @@ back for the whole 1.x line. The C SDK made the same move for its 2.0.0
       surface only grows within 1.x, 1.x targets firmware 1.3.x only, and
       0.2.1 is the last release for firmware 1.2.2. — STEP-M4A-010 (2026-11-29),
       `tests/unit/readme.node.test.ts`.
-- [ ] At the 1.0.0 release gate (STEP-M4B-020) the snapshot is unchanged
+- [x] At the 1.0.0 release gate (STEP-M4B-020) the snapshot is unchanged
       since the last release candidate, or each change is covered by a
-      further candidate and a migration-notes item.
+      further candidate and a migration-notes item. — STEP-M4B-020
+      (2026-12-09), on the build of version 1.0.0: `git diff v1.0.0-rc.2`
+      shows under `src/` only the two `ctx` TSDoc comments (comments only)
+      and no change under `tests/surface/`, and none under
+      `tests/surface/` since `v1.0.0-rc.1`; `npm run surface:update` left
+      `tests/surface/public-api.txt` unchanged and byte-identical to the
+      frozen `tests/surface/public-api-1.0.0.txt` (1004 entries, SHA-256
+      `8f8f6879…fdff91ce`); `tests/unit/surface.node.test.ts` and
+      `tests/unit/surface.test.ts` pass. The `./package.json` subpath of
+      `exports` (REQ-API-021, `1.0.0-rc.2`) is not a surface entry.

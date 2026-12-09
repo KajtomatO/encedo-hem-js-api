@@ -3,7 +3,7 @@ id: REQ-TEST-015
 title: One recorded hem-playground pin for local and CI live runs
 status: approved
 priority: must
-revision: 4
+revision: 5
 source: user decision 2026-11-29 (standing approval; decision 6 — CI and local runs are pinned to a specific hem-playground commit or tag before the final release, reference commit f475f49 until then); user note 2026-11-29; https://github.com/encedo/hem-playground (commit f475f49f0d85c915977a7e0544720f994b75ea17 reports "Encedo nGINE FW v1.3.1-sim")
 depends_on: ["REQ-TEST-007", "REQ-BUILD-008"]
 supersedes: null
@@ -51,4 +51,15 @@ decision 2026-11-29 (standing approval).
       "hem-playground commit f475f49f0d85c915977a7e0544720f994b75ea17" per leg.
 - [ ] Before the 1.0.0 release gate the pin is reviewed and set to a
       recorded commit or tag, and the release text names it
-      (STEP-M4B-020).
+      (STEP-M4B-020). — Partial, STEP-M4B-020 (2026-12-09): reviewed and
+      kept at commit `f475f49f0d85c915977a7e0544720f994b75ea17`, no tag
+      (decided by Claude under the step): upstream `main` (`844366a`) is
+      three commits ahead, touching only `README.md`, a manager test script
+      and the top-level `sdk` submodule, which the server image does not
+      use (that commit's message); the tags `v1.0.0` and `v1.0.1` are
+      ancestors of the pin, from before the 1.3.1 simulator. Both legs
+      passed on it: local run 20261208T160622Z and the CI live run
+      48293999624 of `v1.0.0-rc.2`. No pin change, so no pin commit. The
+      tag-message draft `tmp/tag-v1.0.0.txt` names the commit and
+      https://github.com/encedo/hem-playground; the box closes when
+      `v1.0.0` is tagged with that message.

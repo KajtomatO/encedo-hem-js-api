@@ -126,7 +126,7 @@ Decisions already made and not up for re-litigation. REQs cite these.
 | D15 | MIT license. | `LICENSE` |
 | D16 | The virtual HEM (https://github.com/encedo/hem-playground) is the test vehicle of M4A, not a source (§8 of REQUIREMENTS-MANAGEMENT.md): a fresh self-hosted module per run, locally and per CI job, served on loopback by Docker Compose; differences from [OAS] go to `docs/FW-1.3.1-DIFFERENCES.md`. A hosted module (`*.playground.ence.do`, the user's own included) is never a test target and the harness refuses it by default. Contact with `api.encedo.com` (check-in, broker) is allowed. | user decision 2026-11-29 |
 | D17 | A release candidate may be cut at the M4A gate, before the physical validation (`1.0.0-rc.1`); the final 1.0.0 follows the M4B gate, and further candidates follow if M4B finds defects. Every other release is cut after a B gate. | user decision 2026-11-29 |
-| D18 | Before the final release (M4B gate) the local and CI live runs are pinned to a specific hem-playground commit or tag. Until then the reference commit is `f475f49`, which reports `Encedo nGINE FW v1.3.1-sim`. | user decision 2026-11-29 (user note) |
+| D18 | Before the final release (M4B gate) the local and CI live runs are pinned to a specific hem-playground commit or tag. Until then the reference commit is `f475f49`, which reports `Encedo nGINE FW v1.3.1-sim`. Reviewed at the M4B gate (2026-12-09, STEP-M4B-020) and kept: the pin is commit `f475f49f0d85c915977a7e0544720f994b75ea17` of https://github.com/encedo/hem-playground, no tag. Its `main` (`844366a`) is three commits ahead, touching only `README.md`, a manager test script and the top-level `sdk` submodule, which the server image does not use (that commit's message); its tags `v1.0.0` and `v1.0.1` predate the 1.3.1 simulator. Both legs passed on the pin: local run 20261208T160622Z and the CI live run 48293999624 of `v1.0.0-rc.2`. | user decision 2026-11-29 (user note); review: decided by Claude under STEP-M4B-020 (2026-12-09) |
 | D19 | Scope of the 1.3.1 binding: every operation release firmware serves is bound, including the release routes of the upgrade family, provisioning, attestation with a nonce and signed attestation, defragmentation, random, KDF, OTP, X-Wing, HPKE, the key list with public keys, the logger-key nonce and the list page size; an optional caller-supplied `X-Request-ID` header is supported (REQ-NET-014); EPA-specific behaviour is handled where [OAS] defines the reply (for example the EPA upload 400, [OAS] 107), with no EPA slot-addressing helpers. | user decision 2026-11-29 (standing approval; decided by Claude) |
 
 ## 2. Context & constraints
@@ -850,8 +850,8 @@ The policy follows [C-SDK]'s for its 2.0.0 (user decision 2026-11-29):
   module up and down and initialise it: check-in through `api.encedo.com`
   (a fresh module has no clock, so provisioning would answer 403
   [OAS] 863), provisioning with the policy of the leg, the post-init
-  format wait [OAS] 966-967, and a read-back of the policy. Until the M4B
-  gate the reference commit is `f475f49` (D18).
+  format wait [OAS] 966-967, and a read-back of the policy. The pin is
+  commit `f475f49`, reviewed and kept at the M4B gate (D18).
 - **Not the contract.** [OAS] is the contract; a difference the virtual
   HEM shows is logged in `docs/FW-1.3.1-DIFFERENCES.md` with the [OAS]
   line and settled at M4B. Tests assert the [OAS] behaviour; where the
@@ -1121,6 +1121,29 @@ the user decision of 2026-11-29.
   1.0.0 not blocked (the user's answer of 2026-12-09, "Carry it, like
   D-05"); quirk 20 is closed as resolved (user decision 2026-12-09). Left
   for STEP-M4B-020: the hem-playground pin, the B gate and 1.0.0.
+  **Gate passed 2026-12-09 (STEP-M4B-020)** on version 1.0.0:
+  STEP-M4B-010, STEP-M4B-030, STEP-M4B-040 and STEP-M4B-050 done; the
+  physical validation is rc.1's attended run on the unit together with
+  rc.2's virtual-HEM runs (user decision 2026-12-09); `1.0.0-rc.2`
+  published under `rc` on 2026-12-09. Device criteria: every open
+  `(M4B)` box (17 in 17 REQs) is carried by a recorded user decision
+  (2026-12-05, 2026-12-07 or 2026-12-09), and no difference-log row is
+  open without one — re-read row by row at the gate: D-03, D-11, D-15,
+  D-25, D-26, D-28 (2026-12-05), D-22, D-27 (2026-12-05, confirmed
+  2026-12-07), D-31 (2026-12-05), D-05 (2026-12-08), D-34 (2026-12-09,
+  "Carry it, like D-05") (REQ-TEST-016); quirk 20 closed. The
+  integration suite calls only operations REQ-TEST-009 permits
+  unattended (reviewed at the gate, list in REQ-TEST-009). hem-playground
+  pinned: commit `f475f49`, reviewed and kept (D18; REQ-TEST-015,
+  REQ-BUILD-008). The surface of the 1.0.0 build equals the frozen
+  `tests/surface/public-api-1.0.0.txt` and the migration notes were
+  re-checked against it (REQ-API-015, REQ-API-016); `npm run check`
+  183 files, 7331 passed (2 skipped), Node 24 and headless Chromium. Version 1.0.0 set,
+  CHANGELOG dated 2026-12-09, tag message drafted into a file for the
+  user. Open for the user: the pull request from `development` to
+  `main`, the tag `v1.0.0` on the merged `main`, the staged package and
+  the release page; then the registry check of `latest` 1.0.0 and the
+  tag's live run (STEP-M4B-020).
 
 ### 10.1 M4 decomposition record
 
@@ -1351,7 +1374,10 @@ Decomposed 2026-11-29 and approved under that day's standing approval
     repository that can change its behaviour, image or start-up at any
     commit. *Containment:* runs use the reference commit `f475f49` until
     the M4B gate pins a specific commit or tag (D18); CI starts the pinned
-    commit; the hosted modules are never a target (D16).
+    commit; the hosted modules are never a target (D16). **2026-12-09:**
+    the pin was reviewed at the M4B gate and kept at commit `f475f49`
+    (D18); a later change of it is a commit of its own with a both-leg
+    run (REQ-TEST-015).
 20. **Resolving the virtual module's host name from Node.** The local
     module is reached as a `*.localhost` name behind Caddy; whether Node's
     resolver (used by `node:https`) resolves it to loopback on the

@@ -3,7 +3,7 @@ id: REQ-BUILD-006
 title: A versioned release at the end of each milestone
 status: needs-reverify
 priority: must
-revision: 11
+revision: 12
 source: start_point G4; ARCHITECTURE.md §4; ARCHITECTURE.md §10; user rules 2026-10-28 (release candidate first, tags never moved); user decision 2026-11-03 (annotated tags, tag message drafted for the user); user decision 2026-11-29 (standing approval; firmware 1.3.x only, new version 1.0.0 with first candidate 1.0.0-rc.1, breaking changes with migration notes; M3B cancelled; the release candidate may be cut at the M4A gate, 1.0.0 after M4B)
 depends_on: ["REQ-API-015", "REQ-BUILD-001"]
 supersedes: null
@@ -53,7 +53,11 @@ tagged after the M4B gate. Revised in M4 — re-approved: user decision
       stays, so the M2 release is 0.2.1, preceded by 0.2.1-rc.1
       (STEP-M2B-080); 0.2.1 set and published 2026-11-03 (STEP-M2B-090,
       `npm view @kajtomato/encedo-hem-sdk version` → `0.2.1`). 1.0.0 is
-      checked at the release gate (STEP-M4B-020).
+      checked at the release gate (STEP-M4B-020). 1.0.0 set 2026-12-09
+      (STEP-M4B-020), after the B gate recorded in ARCHITECTURE.md §10
+      M4B: `package.json` `1.0.0`, CHANGELOG `1.0.0 — 2026-12-09`, tag
+      message drafted into `tmp/tag-v1.0.0.txt`; the box is checked when
+      1.0.0 is tagged and published (`npm view` → `1.0.0`).
 - [x] `1.0.0-rc.1` is set at the M4A gate (STEP-M4A-290), after every unit
       suite and the live suites on the local virtual HEM (both policy legs)
       passed; its tag message is drafted into a file for the user, and the
@@ -99,7 +103,9 @@ tagged after the M4B gate. Revised in M4 — re-approved: user decision
       entry "1.0.0 — release candidate 1.0.0-rc.1 (2026-11-30)" (the 1.0.0
       entry, no separate candidate entry) states all three;
       `tests/unit/migration-notes.node.test.ts` checks the link. Re-read at
-      the release gate (STEP-M4B-020).
+      the release gate (STEP-M4B-020). Re-read 2026-12-09 (STEP-M4B-020):
+      the entry, now "1.0.0 — 2026-12-09", still states all three and
+      links `docs/MIGRATION-1.0.md`.
 - [x] The packed archive installs into an empty Node 24 project and imports
       — `tests/unit/pack-install.node.test.ts` packs, installs offline into
       a temporary ESM project and imports `HemClient`, `HEM_API_VERSION`

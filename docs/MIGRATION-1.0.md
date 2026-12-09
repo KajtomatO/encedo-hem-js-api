@@ -518,9 +518,11 @@ by `ext/token` with 401 — the reply's nonce is then not consumed, so the
 right reply can still be redeemed (OAS 1318-1323, 1432-1438). On firmware
 1.2.2 the `ctx` was only copied. A `ctx` set in `ApprovalDetails`,
 `ApprovalRequestParams` or `MobileApprovalOptions` therefore works only
-with an app that echoes it; whether the Encedo app does is not yet
-confirmed on a real phone. The library sends no `ctx` unless the caller
-sets one. The errors of `auth.redeemApproval`, `auth.pollApproval`,
+with an app that echoes it. On a physical 1.3.1 unit (2026-12-05) the
+Encedo app's replies to requests that carry `ctx` were refused with 401,
+consistent with the app not returning it (`docs/FW-1.3.1-DIFFERENCES.md`
+row D-33), so leave `ctx` unset for the Encedo app. The library sends no
+`ctx` unless the caller sets one. The errors of `auth.redeemApproval`, `auth.pollApproval`,
 `auth.waitForApproval` and `auth.approve` keep their classes and name the
 1.3.1 causes: 401 (`HemUnauthenticatedError`) "invalid, expired or already
 used, or its ctx differs from the request's", 406
@@ -1265,7 +1267,9 @@ depended on a 404 of the attestation, which 1.3.1 no longer sends (item
 above). The attestation leg runs under the `system:config` token of the
 write that follows, so the recovery needs one login. The token presented to
 the relay carries the 1.3.1 raw `r || s` signature; whether the provisioning
-cloud accepts it is checked on a physical device before 1.0.0.
+cloud accepts it has not been shown on a physical device yet: the check
+is carried past 1.0.0 by a user decision (`docs/FW-1.3.1-DIFFERENCES.md`
+row D-27).
 
 *What to change:* nothing on a PPA; expect `HemUnsupportedError` on an EPA,
 which gets its TLS material through `system.bootstrapEpa` before it is

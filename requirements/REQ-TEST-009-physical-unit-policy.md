@@ -3,7 +3,7 @@ id: REQ-TEST-009
 title: The physical 1.3.1 unit and what tests may do to it
 status: verified
 priority: must
-revision: 3
+revision: 4
 source: user decision 2026-11-29 (standing approval; decisions 2-5 — firmware 1.3.x only, M3B cancelled, M4B validates the release candidate on a 1.3.1 device with the user, disruptive tests on physical modules stay attended); ref/api/hem-api-1.3.1.yaml (OAS 452-463 key storage unreadable after the upgrade, wipe and init again; 40-47 addresses and HTTPS start; 1337, 9974 paired keys carry descr EXTAID<pid>); https://github.com/KajtomatO/encedo-hem-c-api (the same unit, its physical validation of 2.0.0 pending)
 depends_on: ["REQ-TEST-003", "REQ-TEST-004", "REQ-TEST-010"]
 supersedes: REQ-TEST-005
@@ -76,9 +76,50 @@ decision 2026-11-29 (standing approval).
       2026-12-05 to 2026-12-08, integration and attended (the USB-mode
       attempt of 2026-12-07 left no log): `[gate] target fwv "Encedo nGINE FW
       v1.3.1-DIAG-DEBUG"`, passed.
-- [ ] Integration tests use only operations permitted unattended; every
+- [x] Integration tests use only operations permitted unattended; every
       other device test lives under `tests/attended/` or
-      `tests/disposable/` (review at the M4B gate, list in the evidence).
+      `tests/disposable/` (review at the M4B gate, list in the evidence). —
+      STEP-M4B-020 (2026-12-09), every file of `tests/integration/` (26)
+      and the integration global setup read; the operations called:
+      reads — `system.status`, `version`, `config`, `health`,
+      `checkFirmwareSupport`, `selftest` (runs the self-tests, changes
+      nothing, [OAS] 1699-1712), `attestation` (with and without a nonce),
+      `defragCheck` (the read-only report, [OAS] 3946-4015), `generateCsr`
+      (`gen_csr` alone does not change the configuration, [OAS]
+      2314-2316), `logger.key`, `keyChallenge`, `list`, `download`,
+      `keys.list`, `listAll`, `get`, `search`, `findByDescription` (also
+      raw search and list pages through the binding core); logins — the
+      passphrase login, a wrong-passphrase login (401) and, in
+      `scopes.test.ts`, raw challenges and proofs past the client checks
+      (at most a token); raw requests past the client checks — an invalid
+      bearer and a `keymgmt:list` token on `crypto/hmac/hash`
+      (`errors.test.ts`), a `keymgmt:search` token on `keymgmt/list`
+      (`scopes.test.ts`), each refused; `auth.pairingRequest` (`ext/init`) and
+      `auth.identityProof` (`ext/mac`), which store nothing, and
+      `auth.requestApproval` (`ext/request`, the request only: no broker
+      push, no phone); check-in — `system.getCheckin`, `postCheckin`,
+      `checkin` through `api.encedo.com`; keys — `keys.create`,
+      `createWithRecord`, `import`, `derive`, `deriveWithRecord`,
+      `update`, `delete`, only on `EHEMTEST` keys the run created
+      (`tests/support/test-keys.ts`, the start-of-run sweep) or on an
+      unknown key id (404), and through the binding core a raw key create
+      (`keys-secp-mode.test.ts`, an `EHEMTEST` label, tracked) and raw key
+      derives with unsupported targets (`keys-m2.test.ts`, 400, nothing
+      created); every `crypto.*` call of the suite, a raw ML-DSA verify
+      (`pqc.test.ts`) and `system.attestationToken` on those keys; one
+      configuration test — `system.updateConfig` of `user` and
+      `allowKeysearch` in `system.test.ts`, three writes: the change, the
+      same value again, and the restore in `finally`, read back after it. None is a
+      disruptive operation (ARCHITECTURE.md D14, §8) or on this
+      requirement's attended list (no provisioning, wipe, reboot,
+      shutdown, upgrade, USB mode, defragmentation start, TLS import or
+      recovery, provisioning-certificate write, pairing, phone approval,
+      power cycle); none changes the protected set; none reads
+      `EHEM_ALLOW_DISRUPTIVE` or `EHEM_TEST_DISPOSABLE`. The integration
+      project includes `tests/integration/**` only; every other device
+      test is in `tests/attended/` (11 files) or `tests/disposable/` (12
+      files) (`vitest.integration.config.ts`). Every operation is
+      permitted.
 - [x] (M4B) the protected set is listed before and after the full run and
       is unchanged; no `EHEMTEST` key remains. — STEP-M4B-010, snapshots
       2026-12-05 (before the integration run, after it, after the phone

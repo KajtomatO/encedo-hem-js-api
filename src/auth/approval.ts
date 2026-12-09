@@ -51,9 +51,10 @@ export interface ApprovalDetails {
    * Context copied into the request, 1 to 64 bytes as UTF-8 (not
    * characters). Firmware 1.3.x binds it into the request's nonce: the
    * app's reply must carry exactly the same `ctx`, or redeeming it fails
-   * with 401 (`HemUnauthenticatedError`). Whether the Encedo app echoes it
-   * is not yet confirmed on a real phone, so leave it unset unless the
-   * approver's app is known to return it.
+   * with 401 (`HemUnauthenticatedError`). On a physical 1.3.1 unit the
+   * Encedo app's replies to requests with `ctx` were refused with 401
+   * (difference-log row D-33), so leave it unset for the Encedo app and set
+   * it only when the approver's app is known to return it.
    */
   ctx?: string | undefined;
   /** Note shown to the approver, 1 to 128 bytes as UTF-8 (not characters); one-way, not bound and not echoed. */
