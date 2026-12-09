@@ -523,8 +523,10 @@ Recorded behaviour that callers must know [C-SDK]:
   `keymgmt:search`) as unknown, with nothing to reject: the wait times out
   (quirk 20). Re-checked on 1.3.1 (2026-12-08): the push reached the app,
   whose history lists it as `keymgmt:search` (user statement 2026-12-08),
-  and timed out unanswered; whether the app lets it be approved or
-  rejected was not observed, so this part stays open.
+  and timed out unanswered after 181 s; whether the app lets it be approved
+  or rejected was not observed. Quirk 20 is closed as resolved on that
+  observation (user decision 2026-12-09); approving or rejecting such a
+  push was not exercised and nothing more is required.
 - If no phone is paired, the request still succeeds and the wait simply
   times out.
 - The broker learns the caller's IP address and forwards its geolocation
@@ -546,7 +548,7 @@ with one push that served both values; what it showed for the set is carried by 
 2026-12-07 (REQ-AUTH-029). Its reply to a request that carries `ctx` was
 refused with 401 before and after the update, consistent with the app not
 returning `ctx` (D-33, REQ-AUTH-014). Quirk 20 was not re-checked in that
-session.
+session; it was on 2026-12-08 and is closed (above).
 
 ## 6. Protocol bindings
 
@@ -646,8 +648,8 @@ the step that retired its 1.2.2 handling; the other rows still apply on
 | 17 | The device clock runs about 8% fast and is unset after a cold boot. | [C-SDK] | **Changed**: the clock is still unset after a restart, but with `trusted_ts` off a login sets it from `iat` [OAS] 741-747; the physical unit (2026-12-07 to 2026-12-08, STEP-M4B-010) ran slow by about 38-63 ppm, and with `trusted_ts` switched off one login set its clock (§11 risk 4). | Still applies in part: clock recovery (§5.2); with `trusted_ts` off a login sets the clock (STEP-M4A-070). |
 | 18 | Header names are matched case-sensitively: a lowercase `content-length` gets 411, `content-type` 413, `authorization` is ignored. Node's `fetch` cannot spell `content-length` any other way. | device (2026-10-07) | **Fixed**: header names are case-insensitive [OAS] 51, 426-428. | History: the `node:https` transport is kept by decision (D3, REQ-NET-013) and no longer depends on the spelling (STEP-M4A-260). |
 | 19 | Responses say `connection: keep-alive` but the socket is closed after each response. | device (2026-10-07) | **Fixed**: keep-alive honoured under conditions [OAS] 298-319, 425. | History: one connection per request stays (D3), legal on 1.3.1 (STEP-M4A-260). |
-| 20 | The Encedo app accepts only the scopes it knows: a push for `keymgmt:search` is shown as unknown and cannot be rejected, so the wait times out. | device (2026-10-12) | **Unknown**: app and cloud behaviour, not firmware; [C-SDK] lists it among the broker findings that still hold. Re-checked on the physical unit (2026-12-08, STEP-M4B-010): the push reached the app, whose history lists it as `keymgmt:search` (user statement 2026-12-08); it got no answer and timed out after 181 s, so whether the app lets it be approved or rejected was not observed. | Still unknown, open (approve / reject): unchanged advice. |
-| 21 | `POST /api/keymgmt/derive` refuses a `SECP*` target type with 406 whatever the `mode` (none, `ECDH`, `ECDH,ExDSA`) and the source (X25519 or P-256), although [YAML] lists the type; `CURVE25519`, `ED25519`, AES and `SHA*` targets derive. | device (2026-10-27, STEP-M2B-075) | **Obsolete per [OAS]**: SECP targets derive by scalar reduction [OAS] 5158, 5164-5167. | History: `SECP*` targets derive, with the library's `mode: ECDH` default (STEP-M4A-120; REQ-KEY-009 live on the virtual HEM); the physical unit is checked at M4B. |
+| 20 | The Encedo app accepts only the scopes it knows: a push for `keymgmt:search` is shown as unknown and cannot be rejected, so the wait times out. | device (2026-10-12) | **Unknown**: app and cloud behaviour, not firmware; [C-SDK] lists it among the broker findings that still hold. Re-checked on the physical unit (2026-12-08, STEP-M4B-010): the push reached the app, whose history lists it as `keymgmt:search` (user statement 2026-12-08); it got no answer and timed out after 181 s, so whether the app lets it be approved or rejected was not observed. | Still unknown whether such a push can be approved or rejected (not exercised); closed as resolved on the 2026-12-08 observation (user decision 2026-12-09), nothing more required: unchanged advice. |
+| 21 | `POST /api/keymgmt/derive` refuses a `SECP*` target type with 406 whatever the `mode` (none, `ECDH`, `ECDH,ExDSA`) and the source (X25519 or P-256), although [YAML] lists the type; `CURVE25519`, `ED25519`, AES and `SHA*` targets derive. | device (2026-10-27, STEP-M2B-075) | **Obsolete per [OAS]**: SECP targets derive by scalar reduction [OAS] 5158, 5164-5167. | History: `SECP*` targets derive, with the library's `mode: ECDH` default (STEP-M4A-120; REQ-KEY-009 live on the virtual HEM); on the physical unit (2026-12-05, STEP-M4B-010) a `SECP256R1` target derived without `mode` and completed an ECDH. |
 
 ### 6.1 Firmware 1.3.1 behaviours
 
@@ -1094,6 +1096,31 @@ the user decision of 2026-11-29.
   **Gate:** B gate (§8); hem-playground pinned to a specific commit or tag
   in the local and CI runs (D18); version 1.0.0, from an approved release
   candidate.
+  **Progress (2026-12-09):** STEP-M4B-010 ran on the user's PPA
+  (`Encedo nGINE FW v1.3.1-DIAG-DEBUG`) from 2026-12-05 to 2026-12-08,
+  without the upgrade, wipe and provisioning (user decision 2026-12-05);
+  its fixes are STEP-M4B-030, STEP-M4B-040 and STEP-M4B-050 (done
+  2026-12-08). Candidate `1.0.0-rc.2` (user decision 2026-12-08), set in
+  e79b1d2, tagged `v1.0.0-rc.2` (annotated) on fabc3dd of `development`:
+  the tag's Release run 48293999595, CI run 48293999621 and Live run
+  48293999624 green (both legs, hem-playground `f475f49`, integration 26
+  files / 172 tests, disposable 12 files / 42 passed and 2 skipped, policy
+  read back as requested, leak check clean). Approved by the user on npm
+  (2026-12-09: "CI Green, package staged and published") and verified
+  from the registry: dist-tags `rc` 1.0.0-rc.2 and `latest` 0.2.1; an
+  install of `@rc` into an empty Node 24 ESM project, its lockfile
+  integrity equal to the registry's, imports the package and
+  `<package>/package.json` (version 1.0.0-rc.2, `HEM_API_VERSION` 1.3.1);
+  its GitHub release is a pre-release, not a draft, with the tag
+  message's bold labels. The physical validation required before 1.0.0
+  is rc.1's attended run on the unit (STEP-M4B-010) together with rc.2's
+  virtual-HEM runs (local 20261208T160622Z and the tag's Live run
+  48293999624), user decision 2026-12-09. Every open difference-log row is
+  carried by a recorded user decision; D-34 (USB mode) by the user
+  decision of 2026-12-09, an open point, not a priority, carried with
+  1.0.0 not blocked (the user's answer of 2026-12-09, "Carry it, like
+  D-05"); quirk 20 is closed as resolved (user decision 2026-12-09). Left
+  for STEP-M4B-020: the hem-playground pin, the B gate and 1.0.0.
 
 ### 10.1 M4 decomposition record
 
@@ -1315,7 +1342,11 @@ Decomposed 2026-11-29 and approved under that day's standing approval
     the M4A gate, on virtual-HEM evidence only (D17). A defect only the
     unit shows reaches the `rc` dist-tag. *Containment:* it is a
     pre-release, staged under `rc` and approved by the user; 1.0.0 follows
-    only the M4B gate; further candidates fix what M4B finds.
+    only the M4B gate; further candidates fix what M4B finds. **2026-12-09:**
+    rc.1 ran on the unit (STEP-M4B-010); `1.0.0-rc.2` carries its fixes
+    and ran on the virtual HEM only; the user accepted rc.1's physical run
+    plus rc.2's virtual-HEM runs as the physical validation before 1.0.0
+    (user decision 2026-12-09), so a physical run of rc.2 is not required.
 19. **Coupling to hem-playground.** The live runs depend on another
     repository that can change its behaviour, image or start-up at any
     commit. *Containment:* runs use the reference commit `f475f49` until
@@ -1341,12 +1372,16 @@ Decomposed 2026-11-29 and approved under that day's standing approval
     crash it. The acknowledgement, the restart ~2 s after the 200 and the
     end of HTTP traffic [OAS] 3114-3115, 3124 stay open (REQ-SYS-026,
     D-34), to be tested on a host that survives the re-enumeration, e.g.
-    bare metal (user decision 2026-12-07).
+    bare metal (user decision 2026-12-07). **2026-12-09:** D-34 stays an
+    open point, not a priority (user decision 2026-12-09); recorded as a
+    carry with 1.0.0 not blocked (the user's answer of 2026-12-09, "Carry it, like D-05"); the USB-mode test stays a to-do for such a host.
 22. **Physical evidence from an R&D build.** The M4B unit runs
     `Encedo nGINE FW v1.3.1-DIAG-DEBUG`, not a release image
     [OAS] 34-35. On 2026-12-05 it issued a `storage:disk2` token, as a
     DEBUG build does [OAS] 287 (D-32); the client refuses that scope before
     any request on every build (REQ-AUTH-028).
-    `tests/integration/scopes.test.ts` expects a release build's 400
-    [OAS] 810-817 and is to be adapted by STEP-M4B-050; the 400 itself is
-    carried to a release image (user decision 2026-12-07).
+    `tests/integration/scopes.test.ts` expected a release build's 400
+    [OAS] 810-817; STEP-M4B-050 adapted it (a token when the firmware
+    string carries `-DEBUG`, the 400 otherwise) and it passed 5/5 on the
+    unit on 2026-12-08; the 400 itself is carried to a release image (user
+    decision 2026-12-07).

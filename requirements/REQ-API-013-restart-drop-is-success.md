@@ -3,7 +3,7 @@ id: REQ-API-013
 title: Dropped connection after a restart request is not an error
 status: verified
 priority: must
-revision: 7
+revision: 8
 source: start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 298-308 connection close, 341 defrag 202, 3113-3124 usbmode, 3239-3250 install_fw, 3876-3877 reboot, 3912-3931 shutdown, 2318-2321 wipeout, 4026, 4069, 4075 defrag/start)
 depends_on: ["REQ-API-002"]
 supersedes: null
@@ -85,4 +85,8 @@ decision 2026-11-29 (standing approval).
       REQ-SYS-026); the acknowledgement, the restart about 2 s after the 200
       and the end of HTTP traffic stay open, to be tested on a host that
       survives the re-enumeration, e.g. bare metal (user decision
-      2026-12-07).
+      2026-12-07). That USB-mode part is left an open point with D-34 by the
+      user decision of 2026-12-09 (not a priority), recorded as a carry,
+      1.0.0 not blocked (the user's answer of 2026-12-09, "Carry it, like D-05");
+      this box stays unchecked; the USB-mode test stays a to-do for such a host
+      (ARCHITECTURE.md §11 risk 21).

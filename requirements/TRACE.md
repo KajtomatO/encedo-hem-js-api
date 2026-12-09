@@ -2,7 +2,7 @@
 
 # Traceability matrix
 
-Generated: Records after 1.0.0-rc.2 was set (2026-12-08): rc.2 build checked locally, tag message drafted
+Generated: Records of the user decisions of 2026-12-09: rc.2 published and verified, D-34 carried, quirk 20 closed, rc.1 physical plus rc.2 virtual-HEM runs accepted
 
 Scan inputs: 170 REQ files (`requirements/`), 128 step files (`workplan/{todo,doing,done}/`: 20 in `todo/`, 1 in `doing/`, 107 in `done/`). Code tags (`implements: REQ-`) scanned across `src/`; test tags (`verifies:`/`supports: REQ-`) scanned across `tests/`. Build/CI, test-infrastructure and README requirements are realised outside `src/` per REQUIREMENTS-MANAGEMENT.md §4.2, so `implements:` tags are also scanned in `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`, `scripts`. Locations present: `src/`, `tests/`, `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`, `scripts`. Unit suite: passed (`npm run check`, 183 files, 7331 tests, 2 skipped) at generation.
 

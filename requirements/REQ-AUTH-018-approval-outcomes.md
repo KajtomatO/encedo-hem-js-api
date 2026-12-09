@@ -3,7 +3,7 @@ id: REQ-AUTH-018
 title: Approval attempts end as approved, rejected or timed out
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §3; https://github.com/KajtomatO/encedo-hem-c-api
 depends_on: ["REQ-AUTH-014", "REQ-AUTH-015", "REQ-AUTH-016"]
 supersedes: null
@@ -48,5 +48,8 @@ again. Introduced in M1.
       `keymgmt:search` push ended in `HemApprovalTimeoutError` after 181 s
       (180 s limit); the push reached the app, whose history lists it as
       `keymgmt:search` (user statement 2026-12-08); nobody answered it, so
-      whether the app lets it be approved or rejected was not observed —
-      quirk 20 (ARCHITECTURE.md §6) stays open in that part.
+      whether the app lets it be approved or rejected was not observed.
+      Quirk 20 (ARCHITECTURE.md §6) is closed as resolved on this
+      observation by the user decision of 2026-12-09; approving or
+      rejecting such a push was not exercised and nothing more is
+      required.

@@ -3,7 +3,7 @@ id: REQ-BUILD-006
 title: A versioned release at the end of each milestone
 status: needs-reverify
 priority: must
-revision: 10
+revision: 11
 source: start_point G4; ARCHITECTURE.md §4; ARCHITECTURE.md §10; user rules 2026-10-28 (release candidate first, tags never moved); user decision 2026-11-03 (annotated tags, tag message drafted for the user); user decision 2026-11-29 (standing approval; firmware 1.3.x only, new version 1.0.0 with first candidate 1.0.0-rc.1, breaking changes with migration notes; M3B cancelled; the release candidate may be cut at the M4A gate, 1.0.0 after M4B)
 depends_on: ["REQ-API-015", "REQ-BUILD-001"]
 supersedes: null
@@ -73,7 +73,15 @@ tagged after the M4B gate. Revised in M4 — re-approved: user decision
 - [ ] `1.0.0` is tagged only after a `1.0.0-rc.N` passed the physical
       validation on a 1.3.1 device (STEP-M4B-010), on a commit whose CI and
       local live runs are pinned to a recorded hem-playground commit or tag
-      (STEP-M4B-020; REQ-BUILD-008).
+      (STEP-M4B-020; REQ-BUILD-008). — 2026-12-09: the physical validation
+      this asks for is met by `1.0.0-rc.1`'s attended run on the unit
+      (STEP-M4B-010) together with `1.0.0-rc.2`'s virtual-HEM runs (local
+      run 20261208T160622Z and the CI Live run 48293999624 of its tag),
+      user decision 2026-12-09. `1.0.0-rc.2` (the fixes of STEP-M4B-030,
+      STEP-M4B-040 and STEP-M4B-050) was staged under `rc` from its tag on
+      `development`, approved by the user and installed from the registry
+      (2026-12-09). Stays unchecked until 1.0.0 is tagged on a pinned
+      commit (STEP-M4B-020).
 - [x] A final version is tagged only after a release candidate of it was
       staged by the workflow, approved on npm and installed from the
       registry; pushed tags are never moved or deleted — first exercised

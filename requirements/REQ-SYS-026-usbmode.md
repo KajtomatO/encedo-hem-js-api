@@ -3,7 +3,7 @@ id: REQ-SYS-026
 title: Reboot into USB mode
 status: verified
 priority: must
-revision: 5
+revision: 6
 source: start_point §5; start_point M3.3; user decision 2026-11-29 (standing approval; M3B cancelled); ref/api/hem-api-1.3.1.yaml (OAS 3082-3138 operation, 3088-3091 bootloader USB mode and builds, 3093-3111 shared upgrade access and check order, 3113-3117 effect); https://github.com/KajtomatO/encedo-hem-api-doc
 depends_on: ["REQ-API-013", "REQ-SYS-017"]
 supersedes: null
@@ -58,4 +58,9 @@ revised in M4 for firmware 1.3.1 — re-approved: user decision 2026-11-29
       200 ([OAS] 3113-3117) and the end of HTTP traffic were not recorded;
       they are to be tested on a host that survives the re-enumeration, e.g.
       bare metal (user decision 2026-12-07); difference-log row D-34 stays
-      open with them.
+      open with them. Left an open point with D-34 by the user decision of
+      2026-12-09 (not a priority), recorded as a carry, 1.0.0 not blocked
+      (the user's answer of 2026-12-09, "Carry it, like D-05"): this box stays
+      unchecked and
+      the USB-mode test stays a to-do for a host that survives the
+      re-enumeration (ARCHITECTURE.md §11 risk 21).

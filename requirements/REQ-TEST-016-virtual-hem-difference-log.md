@@ -3,7 +3,7 @@ id: REQ-TEST-016
 title: Differences between the virtual HEM and the reference are logged and settled on hardware
 status: verified
 priority: must
-revision: 4
+revision: 5
 source: user decision 2026-11-29 (standing approval; decisions 4 and 5 — the virtual HEM is the M4A test vehicle, the physical 1.3.1 unit validates the release candidate in M4B); ref/api/README.md (the virtual HEM is a test vehicle, not a source; differences go to docs/FW-1.3.1-DIFFERENCES.md); https://github.com/encedo/hem-playground; https://github.com/KajtomatO/encedo-hem-c-api (its difference log of the same simulator against the same reference)
 depends_on: ["REQ-TEST-007", "REQ-TEST-009"]
 supersedes: null
@@ -54,7 +54,7 @@ Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
       every row whose effect is a skipped or adapted test names that test
       (unit test cross-checking the two). — STEP-M4A-060 (2026-11-29): `tests/unit/differences-log.node.test.ts` (with negative cases); no live test is skipped on the simulator yet, four adapted tests name their rows (D-01, D-03, D-04, D-10).
 - [x] The README test section and `KNOWN-ISSUES.md` point to the log. — STEP-M4A-060 (2026-11-29): README "Device tests", KNOWN-ISSUES.md introduction, `tests/README.md`; checked by `tests/unit/differences-log.node.test.ts`.
-- [ ] (M4B) every *open* row is settled on the physical unit or carried
+- [x] (M4B) every *open* row is settled on the physical unit or carried
       forward by a recorded user decision; none is left open at the 1.0.0
       release gate. — STEP-M4B-010 (2026-12-05 to 2026-12-08): what the unit
       showed is recorded per row in `docs/FW-1.3.1-DIFFERENCES.md`, among
@@ -74,5 +74,15 @@ Introduced in M4. Approved: user decision 2026-11-29 (standing approval).
       D-22 and D-27 by that decision, confirmed 2026-12-07; D-05 (check-in
       cloud actions and `newcrt`, which only `api.encedo.com` can trigger)
       by the user decision of 2026-12-08, to a later session or unit; 1.0.0
-      is not blocked. Not met: D-34 (USB mode) stays open, to be tested on a
-      host that survives the re-enumeration (user decision 2026-12-07).
+      is not blocked. D-34 (USB mode), with the `usbmode` part of D-31: user
+      decision 2026-12-09 ("For now lets leave D-34 (USB mode) as open
+      point. It is not a priority right now."); carried like D-05 (the
+      user's answer of 2026-12-09, "Carry it, like D-05"), to a host that
+      survives the re-enumeration (ARCHITECTURE.md §11 risk 21), 1.0.0 not
+      blocked. Checked 2026-12-09, every row whose state is *open* and its
+      carrying decision: D-03, D-11, D-15, D-25, D-26, D-28 (2026-12-05);
+      D-22, D-27 (2026-12-05, confirmed 2026-12-07); D-31 (2026-12-05; its
+      `usbmode` part with D-34); D-05 (2026-12-08); D-34 (2026-12-09). Every other *open* row has one; carried
+      rows keep the state *open* with their decision in **Effect**, as the
+      log's rules say. The release gate
+      (STEP-M4B-020) re-reads the log for the gate-time clause.
