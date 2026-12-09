@@ -2,9 +2,9 @@
 
 # Traceability matrix
 
-Generated: Records of the user decisions of 2026-12-09: rc.2 published and verified, D-34 carried, quirk 20 closed, rc.1 physical plus rc.2 virtual-HEM runs accepted
+Generated: STEP-M4B-010 done (2026-12-09): physical validation of 1.3.1; every open difference-log row carried; rc.2 published
 
-Scan inputs: 170 REQ files (`requirements/`), 128 step files (`workplan/{todo,doing,done}/`: 20 in `todo/`, 1 in `doing/`, 107 in `done/`). Code tags (`implements: REQ-`) scanned across `src/`; test tags (`verifies:`/`supports: REQ-`) scanned across `tests/`. Build/CI, test-infrastructure and README requirements are realised outside `src/` per REQUIREMENTS-MANAGEMENT.md §4.2, so `implements:` tags are also scanned in `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`, `scripts`. Locations present: `src/`, `tests/`, `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`, `scripts`. Unit suite: passed (`npm run check`, 183 files, 7331 tests, 2 skipped) at generation.
+Scan inputs: 170 REQ files (`requirements/`), 128 step files (`workplan/{todo,doing,done}/`: 20 in `todo/`, 0 in `doing/`, 108 in `done/`). Code tags (`implements: REQ-`) scanned across `src/`; test tags (`verifies:`/`supports: REQ-`) scanned across `tests/`. Build/CI, test-infrastructure and README requirements are realised outside `src/` per REQUIREMENTS-MANAGEMENT.md §4.2, so `implements:` tags are also scanned in `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`, `scripts`. Locations present: `src/`, `tests/`, `package.json`, `tsconfig.json`, `tsconfig.base.json`, `tsconfig.build.json`, `vitest.config.ts`, `vitest.integration.config.ts`, `tests/support`, `.github/workflows`, `README.md`, `scripts`. Unit suite: passed (`npm run check`, 183 files, 7331 tests, 2 skipped) at generation.
 
 Steps column: step ID and its folder. A REQ listed in several steps becomes `implemented` only when all of them are in `done/` (§3.2). Tests column: `verifies:` locations; `supports …` entries are test support and never count as verification.
 
@@ -183,7 +183,7 @@ Steps column: step ID and its folder. A REQ listed in several steps becomes `imp
 
 ## Coverage report
 
-- Totals: 170 REQs (4 approved, 162 verified, 1 needs-reverify, 3 superseded), 128 steps (20 todo, 1 doing, 107 done; 19 cancelled).
+- Totals: 170 REQs (4 approved, 162 verified, 1 needs-reverify, 3 superseded), 128 steps (20 todo, 0 doing, 108 done; 19 cancelled).
 - By area: API 21, AUTH 31, BUILD 8, KEY 14, NET 14, OPS 24, SYS 42, TEST 16.
 - Steps by milestone: M1A 25, M1B 17, M2A 10, M2B 12, M3A 14, M3B 16, M4A 29, M4B 5.
 - REQs with no step: none.
