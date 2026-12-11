@@ -1,9 +1,9 @@
 ---
 id: REQ-BUILD-006
 title: A versioned release at the end of each milestone
-status: needs-reverify
+status: verified
 priority: must
-revision: 12
+revision: 13
 source: start_point G4; ARCHITECTURE.md §4; ARCHITECTURE.md §10; user rules 2026-10-28 (release candidate first, tags never moved); user decision 2026-11-03 (annotated tags, tag message drafted for the user); user decision 2026-11-29 (standing approval; firmware 1.3.x only, new version 1.0.0 with first candidate 1.0.0-rc.1, breaking changes with migration notes; M3B cancelled; the release candidate may be cut at the M4A gate, 1.0.0 after M4B)
 depends_on: ["REQ-API-015", "REQ-BUILD-001"]
 supersedes: null
@@ -44,7 +44,7 @@ tagged after the M4B gate. Revised in M4 — re-approved: user decision
 2026-11-29 (standing approval). Introduced in M1B.
 
 **Acceptance criteria:**
-- [ ] The version is 0.1.0 after the M1B gate, 0.2.1 after M2B and 1.0.0
+- [x] The version is 0.1.0 after the M1B gate, 0.2.1 after M2B and 1.0.0
       after M4B; M3 ends without a release (M3B cancelled, user decision
       2026-11-29) and 1.0.0 is never released for firmware 1.2.2 — 0.1.0
       set 2026-10-20 (STEP-M1B-150), after the gate of STEP-M1B-140. 0.2.0
@@ -56,8 +56,11 @@ tagged after the M4B gate. Revised in M4 — re-approved: user decision
       checked at the release gate (STEP-M4B-020). 1.0.0 set 2026-12-09
       (STEP-M4B-020), after the B gate recorded in ARCHITECTURE.md §10
       M4B: `package.json` `1.0.0`, CHANGELOG `1.0.0 — 2026-12-09`, tag
-      message drafted into `tmp/tag-v1.0.0.txt`; the box is checked when
-      1.0.0 is tagged and published (`npm view` → `1.0.0`).
+      message drafted into `tmp/tag-v1.0.0.txt`. 1.0.0 tagged and
+      published 2026-12-09 (STEP-M4B-020): the user tagged `v1.0.0` on
+      `main` (47c6cf6, fast-forwarded and pushed directly), Release run 48315798923 staged it and the
+      user approved it; `npm view` dist-tags: `latest` 1.0.0, `rc`
+      1.0.0-rc.2.
 - [x] `1.0.0-rc.1` is set at the M4A gate (STEP-M4A-290), after every unit
       suite and the live suites on the local virtual HEM (both policy legs)
       passed; its tag message is drafted into a file for the user, and the
@@ -74,7 +77,7 @@ tagged after the M4B gate. Revised in M4 — re-approved: user decision
       exports, `npm audit signatures` verified the attestation, and the
       installed `dist/` and `package.json` are byte-identical to the build
       of the tagged commit.
-- [ ] `1.0.0` is tagged only after a `1.0.0-rc.N` passed the physical
+- [x] `1.0.0` is tagged only after a `1.0.0-rc.N` passed the physical
       validation on a 1.3.1 device (STEP-M4B-010), on a commit whose CI and
       local live runs are pinned to a recorded hem-playground commit or tag
       (STEP-M4B-020; REQ-BUILD-008). — 2026-12-09: the physical validation
@@ -84,8 +87,11 @@ tagged after the M4B gate. Revised in M4 — re-approved: user decision
       user decision 2026-12-09. `1.0.0-rc.2` (the fixes of STEP-M4B-030,
       STEP-M4B-040 and STEP-M4B-050) was staged under `rc` from its tag on
       `development`, approved by the user and installed from the registry
-      (2026-12-09). Stays unchecked until 1.0.0 is tagged on a pinned
-      commit (STEP-M4B-020).
+      (2026-12-09). `v1.0.0` tagged 2026-12-09 on 47c6cf6, whose
+      `scripts/hem-playground.pin` holds the reviewed commit `f475f49`
+      (REQ-BUILD-008, REQ-TEST-015), after rc.2 was approved; the tag's
+      Live run 48315798883 checked out that commit on both legs
+      (STEP-M4B-020).
 - [x] A final version is tagged only after a release candidate of it was
       staged by the workflow, approved on npm and installed from the
       registry; pushed tags are never moved or deleted — first exercised
@@ -93,6 +99,8 @@ tagged after the M4B gate. Revised in M4 — re-approved: user decision
       `v0.2.1-rc.1`, approved by the user and installed from the registry
       on 2026-11-03; the tag `v0.2.1` was created the same day, after the
       rc check, on a later commit (STEP-M2B-090); the rc tag is untouched.
+      1.0.0: `1.0.0-rc.2` was staged, approved and installed from the
+      registry before `v1.0.0` (STEP-M4B-020).
 - [x] The changelog entry lists the operations the release adds —
       `CHANGELOG.md`, 0.1.0 entry (2026-10-20) and 0.2.1 entry (which
       notes the skipped 0.2.0), each with the device findings callers must

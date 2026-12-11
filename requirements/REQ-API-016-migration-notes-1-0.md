@@ -1,9 +1,9 @@
 ---
 id: REQ-API-016
 title: Migration notes from 0.2.1 to 1.0.0
-status: approved
+status: verified
 priority: must
-revision: 5
+revision: 6
 source: user decision 2026-11-29 (standing approval; breaking changes allowed in 1.0.0 with migration notes); ref/api/hem-api-1.3.1.yaml (OAS 108, 339, 346, 434-438, 452-463, 478-480, 11397-11415, 11662-11679, 11708-11709); https://github.com/KajtomatO/encedo-hem-c-api (its "Migrating from 1.x" notes as the model)
 depends_on: ["REQ-API-015"]
 supersedes: null

@@ -1140,10 +1140,19 @@ the user decision of 2026-11-29.
   re-checked against it (REQ-API-015, REQ-API-016); `npm run check`
   183 files, 7331 passed (2 skipped), Node 24 and headless Chromium. Version 1.0.0 set,
   CHANGELOG dated 2026-12-09, tag message drafted into a file for the
-  user. Open for the user: the pull request from `development` to
-  `main`, the tag `v1.0.0` on the merged `main`, the staged package and
-  the release page; then the registry check of `latest` 1.0.0 and the
-  tag's live run (STEP-M4B-020).
+  user. **1.0.0 released 2026-12-09.** The user fast-forwarded `main`
+  to 47c6cf6 and pushed it directly, without a pull request (a mistake,
+  user 2026-12-11; the pull-request rule stands). They tagged `v1.0.0`
+  there, pushed it and approved the staged package. The tag's Release run 48315798923, CI run 48315798863
+  and Live run 48315798883 succeeded. In the Live run, both legs were
+  green with the same counts as rc.2, and the leg `all` passed on its
+  second attempt, after the hosted runner's port 443 was found taken.
+  Verified 2026-12-11 from the registry: dist-tags `latest` 1.0.0 and `rc`
+  1.0.0-rc.2. An install into an empty Node 24 project imports through
+  ESM and CommonJS and reads `<package>/package.json`, with lockfile
+  integrity equal to the registry's and a verified attestation. The
+  GitHub release `v1.0.0` is a full release, not a pre-release. M4 is
+  complete (STEP-M4B-020 done).
 
 ### 10.1 M4 decomposition record
 

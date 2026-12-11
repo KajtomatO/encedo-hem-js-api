@@ -1,9 +1,9 @@
 ---
 id: REQ-API-015
 title: Public surface re-frozen at 1.0.0
-status: approved
+status: verified
 priority: must
-revision: 4
+revision: 5
 source: user decision 2026-11-29 (standing approval; firmware 1.3.x only, version 1.0.0, first candidate 1.0.0-rc.1, breaking changes allowed in this one release with migration notes, then the public surface re-freezes); ARCHITECTURE.md §4; https://github.com/KajtomatO/encedo-hem-c-api (its 2.0 baseline requirement as the model)
 depends_on: []
 supersedes: REQ-API-008

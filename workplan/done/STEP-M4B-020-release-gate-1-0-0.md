@@ -7,8 +7,8 @@ traces:
   architecture: ["ARCHITECTURE.md#8-testing-policy", "ARCHITECTURE.md#10-milestones", "ARCHITECTURE.md#4-public-api--conventions"]
 depends_on: ["STEP-M4B-010", "STEP-M4B-030", "STEP-M4B-040", "STEP-M4B-050"]
 evidence:
-  commits: []
-  tests: ["verifies: REQ-API-015 (tests/unit/surface.node.test.ts, tests/unit/surface.test.ts; npm run surface:update on the 1.0.0 build: no change, equal to tests/surface/public-api-1.0.0.txt)", "verifies: REQ-API-016 (tests/unit/migration-notes.node.test.ts on the 1.0.0 build)", "verifies: REQ-TEST-015, REQ-BUILD-008 (tests/unit/live-scripts.node.test.ts, tests/unit/live-workflow.node.test.ts: the local script and live.yml read scripts/hem-playground.pin)", "verifies: REQ-TEST-016 (tests/unit/differences-log.node.test.ts)", "npm run check 2026-12-09: 183 files, 7331 passed (2 skipped)"]
+  commits: ["d43807f", "47c6cf6"]
+  tests: ["verifies: REQ-API-015 (tests/unit/surface.node.test.ts, tests/unit/surface.test.ts; npm run surface:update on the 1.0.0 build: no change, equal to tests/surface/public-api-1.0.0.txt)", "verifies: REQ-API-016 (tests/unit/migration-notes.node.test.ts on the 1.0.0 build)", "verifies: REQ-TEST-015, REQ-BUILD-008 (tests/unit/live-scripts.node.test.ts, tests/unit/live-workflow.node.test.ts: the local script and live.yml read scripts/hem-playground.pin)", "verifies: REQ-TEST-016 (tests/unit/differences-log.node.test.ts)", "npm run check 2026-12-09: 183 files, 7331 passed (2 skipped)", "1.0.0 from the registry 2026-12-11: empty-project install, ESM and CommonJS import, the package.json subpath, lockfile integrity equal to the registry, npm audit signatures (1 verified attestation)", "Live run 48315798883 of the tag v1.0.0: both legs green (policy all on its second attempt)"]
   notes: >-
     1.0.0-rc.2, 2026-12-09: approved by the user ("CI Green, package staged
     and published", user decision 2026-12-09) and verified from the
@@ -29,7 +29,15 @@ evidence:
     2026-12-09", README status, tag message drafted into
     tmp/tag-v1.0.0.txt (bold labels, unchanged by git stripspace
     --strip-comments), for the user as git tag -a v1.0.0 -F
-    tmp/tag-v1.0.0.txt on the merged main.
+    tmp/tag-v1.0.0.txt on the merged main. Release, 2026-12-09: the user
+    fast-forwarded main to 47c6cf6 and pushed it directly, without a
+    pull request (a mistake, user 2026-12-11; the pull-request rule
+    stands). They tagged v1.0.0 there with the drafted message, pushed
+    it and approved the staged package; the Release workflow published
+    the release page itself; verified by Claude on 2026-12-11 from the registry, the release page
+    and the tag's runs (DoD 5). REQ-BUILD-006, REQ-BUILD-008, REQ-TEST-015,
+    REQ-API-015 and REQ-API-016 set to verified in the §4.3 run that closed
+    this step.
 reopened: []
 cancelled: null
 ---
@@ -113,7 +121,9 @@ cancelled: null
   is tagged and pushed on `development`), approves the staged package and the release
   page; Claude verifies `latest` 1.0.0 from the registry and the tag's
   `live.yml` run. Never push, never touch a tag. Size M.
-- Release, open for the user (2026-12-09): (1) the TSDoc of
+- Release, open for the user (2026-12-09): item (1) was settled by the
+  gate commit 47c6cf6, item (2) by the release (Notes, Release done).
+  (1) the TSDoc of
   `MobileApprovalOptions.ctx` and `ApprovalDetails.ctx` said whether the
   Encedo app echoes `ctx` "is not yet confirmed on a real phone" (stale
   since D-33 was settled 2026-12-05); corrected by Claude in the gate
@@ -122,11 +132,35 @@ cancelled: null
   REQ-BUILD-006 and ARCHITECTURE.md §10 M4B) assumes the tag is pushed on
   2026-12-09; if the merge and tag slip, the date is updated in a commit
   on `development` before the pull request is merged.
+- Release done (2026-12-09, verified 2026-12-11).
+  - **Date.** The tag `v1.0.0` is dated 2026-12-09, so the CHANGELOG
+    date stands.
+  - **Merge route.** `main` was fast-forwarded from c82c3ce to 47c6cf6
+    and pushed directly, not through a GitHub pull request as the Notes
+    plan and the user decision of 2026-10-27 describe. The user called
+    this a mistake (2026-12-11); the pull-request rule stands for later
+    releases.
+  - **Release page.** The Release run 48315798923 published the release
+    page itself at 13:48Z; only the npm package waited for the user's
+    approval (14:47Z).
+- Hosted-runner port (2026-12-09, observed): in the tag's Live run
+  48315798883 the leg `all` first stopped at the port guard of
+  `scripts/playground.sh`, because something on the runner already
+  listened on port 443. This happened before any module or test ran, and
+  re-running the job passed. The guard did what it is for. Nothing is
+  changed under this step. A later step may move the CI module off port
+  443 (as the local replay does with 18443) if this recurs.
 
 **Definition of done**
 - [x] `1.0.0-rc.2` staged under `rc` from its tag on `development`, verified from the registry and by its `live.yml` run (user decision 2026-12-08). The annotated tag `v1.0.0-rc.2` on fabc3dd (= origin/development); the tag's Release run 48293999595, CI run 48293999621 and Live run 48293999624 success (both legs, hem-playground f475f49, integration 26 files / 172 tests, disposable 12 files / 42 passed and 2 skipped, policy read back as requested, leak check clean); CI 48293996903 of the `development` push success. Approved by the user on 2026-12-09 ("CI Green, package staged and published"). Verified 2026-12-09: npm dist-tags `rc` 1.0.0-rc.2, `latest` 0.2.1; `@kajtomato/encedo-hem-sdk@rc` installed into an empty Node 24 ESM project (lockfile integrity equal to the registry's `sha512-Oskefytj...`) imports the package and `@kajtomato/encedo-hem-sdk/package.json` with `{ type: 'json' }`: version 1.0.0-rc.2, `HEM_API_VERSION` 1.3.1, `HemClient` a function; the GitHub release `v1.0.0-rc.2` is a pre-release, not a draft, with the bold labels **Changed**, **Added** and **Tests** (no library change).
 - [x] Pin reviewed and set to a commit or tag; both-leg local run on it; `live.yml` and the local script read it. Reviewed 2026-12-09 and kept at commit `f475f49f0d85c915977a7e0544720f994b75ea17`, no tag (Notes, Pin review); both-leg local run 20261208T160622Z on it (and CI Live 48293999624 on `v1.0.0-rc.2`); `scripts/playground.sh` and `live.yml` read `scripts/hem-playground.pin` (`tests/unit/live-scripts.node.test.ts`, `tests/unit/live-workflow.node.test.ts`). No pin change, so no pin commit.
 - [x] B gate recorded in §10; no open difference-log row. As of 2026-12-09 every open row is carried by a recorded user decision (D-34 by the user's answer of 2026-12-09, "Carry it, like D-05"; Notes, Gate). Re-read 2026-12-09 row by row: settled D-01, D-02, D-04, D-06, D-07, D-10, D-13, D-14, D-16 to D-21, D-23, D-24, D-30, D-32, D-33; simulator only D-08, D-09, D-12, D-29; open and carried D-03, D-11, D-15, D-25, D-26, D-28 (2026-12-05), D-22, D-27 (2026-12-05, confirmed 2026-12-07), D-31 (2026-12-05), D-05 (2026-12-08), D-34 (2026-12-09). REQ-TEST-009's integration-operations box reviewed and ticked (list in the REQ). B gate recorded in ARCHITECTURE.md §10 M4B ("Gate passed 2026-12-09").
-- [x] Surface frozen and equal to the final build; migration notes re-checked; `npm run check` green. On the 1.0.0 build: `npm run surface:update` left `tests/surface/public-api.txt` unchanged, byte-identical to `tests/surface/public-api-1.0.0.txt` (1004 entries; under `src/` only the two `ctx` TSDoc comments changed since `v1.0.0-rc.2`, none under `tests/surface/` since `v1.0.0-rc.1`); the `./package.json` subpath is not a surface entry. Migration notes: `tests/unit/migration-notes.node.test.ts` passes; nothing from STEP-M4B-030/040/050 is a removal, incompatible change or changed outcome; two stale sentences corrected: TLS recovery ("checked on a physical device before 1.0.0") to the carried check (D-27), and mobile approval ("not yet confirmed on a real phone") to the unit's finding that the Encedo app's replies to requests with `ctx` are refused with 401 (D-33, settled). The same `ctx` wording in the TSDoc of `MobileApprovalOptions.ctx` (`src/client.ts`) and `ApprovalDetails.ctx` (`src/auth/approval.ts`) is not changed (Notes, Release). `npm run check` 183 files, 7331 passed (2 skipped).
-- [ ] Version 1.0.0, CHANGELOG dated, tag message draft handed to the user; published as `latest` and verified from the registry; the tag's `live.yml` run green (this also closes the REQ-BUILD-008 box left open at STEP-M4A-290: the `v1.0.0-rc.1` tag run was red only in its job summary). Partial, 2026-12-09: `package.json` `1.0.0`, CHANGELOG "1.0.0 — 2026-12-09", README status, tag message drafted into `tmp/tag-v1.0.0.txt` (names the pin and links the migration notes). Open: the user's pull request `development` → `main`, `git tag -a v1.0.0 -F tmp/tag-v1.0.0.txt` on the merged `main`, the push, the approval of the staged package and the release page; then the registry check and the tag's `live.yml` run.
-- [ ] REQ-BUILD-006 complete; trace matrix regenerated.
+- [x] Surface frozen and equal to the final build; migration notes re-checked; `npm run check` green. On the 1.0.0 build: `npm run surface:update` left `tests/surface/public-api.txt` unchanged, byte-identical to `tests/surface/public-api-1.0.0.txt` (1004 entries; under `src/` only the two `ctx` TSDoc comments changed since `v1.0.0-rc.2`, none under `tests/surface/` since `v1.0.0-rc.1`); the `./package.json` subpath is not a surface entry. Migration notes: `tests/unit/migration-notes.node.test.ts` passes; nothing from STEP-M4B-030/040/050 is a removal, incompatible change or changed outcome; two stale sentences corrected: TLS recovery ("checked on a physical device before 1.0.0") to the carried check (D-27), and mobile approval ("not yet confirmed on a real phone") to the unit's finding that the Encedo app's replies to requests with `ctx` are refused with 401 (D-33, settled). The same `ctx` wording in the TSDoc of `MobileApprovalOptions.ctx` (`src/client.ts`) and `ApprovalDetails.ctx` (`src/auth/approval.ts`) was corrected in the gate commit 47c6cf6, comments only (Notes, Release). `npm run check` 183 files, 7331 passed (2 skipped).
+- [x] Version 1.0.0, CHANGELOG dated, tag message draft handed to the user; published as `latest` and verified from the registry; the tag's `live.yml` run green (this also closes the REQ-BUILD-008 box left open at STEP-M4A-290: the `v1.0.0-rc.1` tag run was red only in its job summary). Partial, 2026-12-09: `package.json` `1.0.0`, CHANGELOG "1.0.0 — 2026-12-09", README status, tag message drafted into `tmp/tag-v1.0.0.txt` (names the pin and links the migration notes). Open: the user's pull request `development` → `main`, `git tag -a v1.0.0 -F tmp/tag-v1.0.0.txt` on the merged `main`, the push, the approval of the staged package and the release page; then the registry check and the tag's `live.yml` run. Done 2026-12-09, verified 2026-12-11.
+  - **Tag and merge.** The user fast-forwarded `main` to 47c6cf6 (the same commit as `development`) and pushed it directly, without a pull request. They tagged `v1.0.0` on it with `tmp/tag-v1.0.0.txt` unchanged: annotated, dated 2026-12-09, four bold labels.
+  - **Runs on the tag.** Release run 48315798923, CI run 48315798863 and Live run 48315798883 succeeded; the `main` push ran CI 48315753470, also green.
+  - **Live run.** Both legs green; the leg `all` passed on the job's second attempt, after the first stopped at the runner's port 443 (Notes, Hosted-runner port). Per leg: integration 26 files / 172 tests, disposable 12 files / 42 passed and 2 skipped, policy read back as requested, leak check clean, hem-playground `f475f49`. This closes the REQ-BUILD-008 box.
+  - **Registry.** The user approved the staged package (registry time 2026-12-09T14:47Z). npm dist-tags: `latest` 1.0.0, `rc` 1.0.0-rc.2; `gitHead` 47c6cf6.
+  - **Fresh install.** `@kajtomato/encedo-hem-sdk@latest` went into an empty Node 24 project. The lockfile integrity equals the registry's (`sha512-yiWMOSa2...`). It imports through ESM and CommonJS (107 exports each, `HemClient` a function), and `@kajtomato/encedo-hem-sdk/package.json` with `{ type: 'json' }` reads 1.0.0. `npm audit signatures`: 1 package with a verified attestation.
+  - **Release page.** Published by the Release workflow itself: a release, not a pre-release or draft, published 2026-12-09T13:48Z. Its text is the tag message plus the workflow's install section, with the four bold labels, and it names the pin.
+- [x] REQ-BUILD-006 complete; trace matrix regenerated. REQ-BUILD-006 rev 13: both open boxes ticked; needs-reverify → verified in the §4.3 run of 2026-12-11. In that run REQ-API-015, REQ-API-016, REQ-BUILD-008 and REQ-TEST-015 also go to verified: every step that lists them is in `done/`, they have code and test tags, and `npm run check` is green. REQ-API-015 and REQ-BUILD-008 keep one open box each, as other verified REQs do. For REQ-API-015 it is the M4A-commit record; for REQ-BUILD-008 it is the user's decision whether the release workflow waits for the Live job.
